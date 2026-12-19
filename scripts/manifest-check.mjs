@@ -13,6 +13,22 @@ const REQUIRED_LLMS_LINKS = [
   'docs/agents/coexistence.md',
 ]
 
+const REQUIRED_ADRS = [
+  'adr/0000-package-name.md',
+  'adr/0001-package-layout.md',
+  'adr/0002-scope.md',
+  'adr/0003-presets-and-tables.md',
+  'adr/0004-dispatch.md',
+  'adr/0005-identifiers.md',
+  'adr/0006-audiences.md',
+  'adr/0007-actions-and-replies.md',
+  'adr/0008-providers.md',
+  'adr/0009-threats.md',
+  'adr/0010-templates.md',
+  'adr/0011-agent-surface.md',
+  'adr/0012-runtime-config.md',
+]
+
 const REQUIRED_LLMS_PHRASES = [
   'Headless notification SDK, no account, no control plane.',
   'AuthVora is identity',
@@ -112,4 +128,16 @@ for (const name of ENTRY_POINTS) {
 
 for (const relativePath of REQUIRED_LLMS_LINKS) {
   if (!existsSync(path.join(root, relativePath))) fail(`required agent page is missing: ${relativePath}`)
+}
+
+if (!llms.includes('## ADRs')) fail('llms.txt must contain an ADRs heading.')
+for (const relativePath of REQUIRED_ADRS) {
+  const absolute = path.join(root, relativePath)
+  if (!existsSync(absolute)) fail(`required ADR is missing: ${relativePath}`)
+  const text = readFileSync(absolute, 'utf8')
+  if (!/^## Status\n\nAccepted\./m.test(text)) fail(`${relativePath} must have status Accepted.`)
+  if (!text.includes('## Context') || !text.includes('## Decision') || !text.includes('## Consequences')) {
+    fail(`${relativePath} must contain Context, Decision, and Consequences.`)
+  }
+  if (!llms.includes(relativePath)) fail(`llms.txt must link ${relativePath}.`)
 }

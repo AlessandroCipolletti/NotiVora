@@ -20,3 +20,21 @@ Nothing is tested yet. Do not send production mail with this package until a pre
 - [Host integration](docs/agents/host-integration.md)
 - [Limitations](docs/limitations.md)
 - [Coexistence](docs/agents/coexistence.md)
+
+## ADRs
+
+Decisions below are accepted. Code that contradicts them needs a new ADR.
+
+- [0000 Package name](adr/0000-package-name.md)
+- [0001 Package layout](adr/0001-package-layout.md)
+- [0002 Scope](adr/0002-scope.md)
+- [0003 Presets and tables](adr/0003-presets-and-tables.md)
+- [0004 Dispatch](adr/0004-dispatch.md)
+- [0005 Identifiers](adr/0005-identifiers.md)
+- [0006 Audiences](adr/0006-audiences.md)
+- [0007 Actions and replies](adr/0007-actions-and-replies.md)
+- [0008 Providers](adr/0008-providers.md)
+- [0009 Threats](adr/0009-threats.md)
+- [0010 Templates](adr/0010-templates.md)
+- [0011 Agent surface](adr/0011-agent-surface.md)
+- [0012 Runtime config](adr/0012-runtime-config.md)
