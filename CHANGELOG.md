@@ -14,6 +14,8 @@
 - Claim due deliveries, retry with backoff, and honor `sendAt`.
 - Bind stored provider secrets to their row and reject blank secret values.
 - Keep `send` independent of stored provider secrets and keep the recipient snapshot for dispatch.
+- Add the authenticated in-app inbox and mark `in_app` deliveries sent immediately.
+- Mount inbox routes from the workspace feature set and ignore a spoofed inbox body.
 
 ## 0.0.0 - 2026-12-19
 

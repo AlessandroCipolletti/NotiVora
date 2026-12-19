@@ -36,6 +36,7 @@ GitHub Actions: **`.github/workflows/ci.yml`** runs `pnpm run ci` on push/PR to 
 - Runtime feature overrides live in `notivora_feature_config`. Resolution is workspace, then install, then environment. Disable does not drop tables.
 - Runtime provider secrets live encrypted in `notivora_provider_secrets`. Reads return only `configured`. Never log secret values.
 - `send` stores one notification per idempotency key. Replay returns the original notification and does not send again.
+- An `in_app` delivery is sent immediately. Inbox HTTP lists that subject and marks rows read. The body cannot choose the subject.
 - `dispatch` claims due queued rows with SQL, retries on a fixed backoff, and `notivora dispatch` runs one batch.
 - `docs/agents/capabilities.json` must match `packages/notivora/capabilities.json` (`pnpm manifest:check`).
 - `scripts/release-lib.ts` holds `VERSION_FILES`, `NPM_PACKAGE_NAME`, and tarball rules.
