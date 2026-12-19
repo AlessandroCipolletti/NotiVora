@@ -33,6 +33,7 @@
 - Keep Brevo List-Unsubscribe headers, optional sender name, and a 4xx body that echoes the API key out of stored errors.
 - Pick channels from a routing policy when send omits them, stop fallback after the first accepted send, and mark `routing` tested. Preset `product` stays untested.
 - Keep fallback walking when email is unconfigured or opted out, store the first fallback delivery with the notification, and treat a due `sendAt` as ready to dispatch.
+- Fail doctor when Resend or SMTP is missing `NOTIVORA_EMAIL_FROM`, keep a Resend 4xx body from storing the API key, and document that AuthVora mail needs inline email.
 
 ## 0.0.0 - 2026-12-19
 

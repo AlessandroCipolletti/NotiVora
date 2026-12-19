@@ -101,7 +101,10 @@ export async function runDoctor(options: {
       resendSecrets.NOTIVORA_RESEND_API_KEY?.trim() ||
         (features.includes('resend') && options.resendFallback?.apiKey?.trim()),
     )
-    const resendMissing = features.includes('resend') && !resendConfigured
+    const resendFrom = Boolean(
+      resendSecrets.NOTIVORA_EMAIL_FROM?.trim() || (features.includes('resend') && options.resendFallback?.from?.trim()),
+    )
+    const resendMissing = features.includes('resend') && (!resendConfigured || !resendFrom)
     const smtpSecrets = features.includes('smtp')
       ? await resolveProviderCredentials({
           databaseUrl,
@@ -136,8 +139,10 @@ export async function runDoctor(options: {
     const hints = [
       ...(missing.length > 0 ? [`Set secrets for ${missing.join(', ')}`] : []),
       ...(unsubscribeMissing ? ['Set NOTIVORA_UNSUBSCRIBE_SECRET and NOTIVORA_UNSUBSCRIBE_BASE_URL'] : []),
-      ...(resendMissing ? ['Set NOTIVORA_RESEND_API_KEY'] : []),
-      ...(smtpMissing ? ['Set NOTIVORA_SMTP_URL'] : []),
+      ...(resendMissing && !resendConfigured ? ['Set NOTIVORA_RESEND_API_KEY'] : []),
+      ...(resendMissing && resendConfigured && !resendFrom ? ['Set NOTIVORA_EMAIL_FROM'] : []),
+      ...(smtpMissing && !smtpConfigured ? ['Set NOTIVORA_SMTP_URL'] : []),
+      ...(smtpMissing && smtpConfigured && !smtpFrom ? ['Set NOTIVORA_EMAIL_FROM'] : []),
       ...(brevoMissing && !brevoConfigured ? ['Set NOTIVORA_BREVO_API_KEY'] : []),
       ...(brevoMissing && brevoConfigured && !brevoFrom ? ['Set NOTIVORA_EMAIL_FROM'] : []),
     ]

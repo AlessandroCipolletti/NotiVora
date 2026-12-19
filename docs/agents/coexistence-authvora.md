@@ -19,6 +19,8 @@ export const sendMail = createAuthvoraSendMail({
 
 Pass `sendMail` to AuthVora. A host with real user ids can pass `subjectIdFor`. When that option is omitted, the subject id is the email address.
 
+The built-in templates are inline email copy. Use `resend` or `smtp`. `brevo` rejects inline copy with `TEMPLATE_DATA_INVALID`.
+
 ## Mail types
 
 | Type | Category | Action URL |

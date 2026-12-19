@@ -4,7 +4,7 @@ Feature `resend` sends email with `fetch` to `POST https://api.resend.com/emails
 
 `from` is `NOTIVORA_EMAIL_FROM`. The API key is `NOTIVORA_RESEND_API_KEY`. Read each value from the workspace secret, then the install secret, then the environment. Never log the key. Doctor reports `resendConfigured` and never includes the key.
 
-If `resend` is selected and the key is empty, doctor `ok` is false. `send` to email throws `PROVIDER_NOT_CONFIGURED`. Construction does not throw.
+If `resend` is selected and the key or `NOTIVORA_EMAIL_FROM` is empty, doctor `ok` is false. `send` to email throws `PROVIDER_NOT_CONFIGURED`. Construction does not throw. A 4xx body that echoes the API key is stored as `PROVIDER_REJECTED`.
 
 HTTP 2xx marks the delivery `sent` and stores the returned id as `provider_message_id`. HTTP 4xx marks `failed`. HTTP 5xx or a thrown fetch retries with the dispatch backoff. The POST body is `{ from, to, subject, text, html }`. A template that only has `providerTemplateId` is rejected.
 

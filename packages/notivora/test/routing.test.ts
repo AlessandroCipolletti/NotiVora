@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import type { Clock } from '../dist/clock.js'
 import { createNotivora, defineTemplates } from '../dist/server/index.js'
 import { createNotivoraWithOptions } from '../dist/server/create.js'
 import { createNotivoraForTests } from '../dist/testing/index.js'
@@ -26,6 +27,15 @@ const templates = defineTemplates({
     },
   },
 })
+
+function createClock(start = '2026-01-01T00:00:00.000Z'): Clock {
+  const current = new Date(start)
+  return {
+    now() {
+      return current
+    },
+  }
+}
 
 const CORE_TABLES = [
   'notivora_deliveries',
@@ -427,6 +437,27 @@ test('an empty channels list throws NO_ROUTE when routing is off', async () => {
       }),
     (error: unknown) => error instanceof Error && 'code' in error && error.code === 'NO_ROUTE',
   )
+})
+
+test('fallback with a future sendAt creates only the first channel queued', async () => {
+  const clock = createClock()
+  const { notifications } = await createNotivoraForTests({
+    features: [...FEATURES],
+    clock,
+    routing: {
+      transactional: { mode: 'fallback', channels: ['email', 'in_app'] },
+    },
+  })
+  const sent = await notifications.send({
+    idempotencyKey: 'fallback-scheduled',
+    to: { subjectId: 'user-1', email: 'a@example.com' },
+    category: 'transactional',
+    sendAt: '2026-01-01T01:00:00.000Z',
+    inline: { title: 'Hello', body: 'World' },
+  })
+  assert.equal(sent.deliveries.length, 1)
+  assert.equal(sent.deliveries[0]?.channel, 'email')
+  assert.equal(sent.deliveries[0]?.status, 'queued')
 })
 
 test('routing adds no table', async () => {

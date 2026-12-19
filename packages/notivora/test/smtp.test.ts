@@ -254,6 +254,20 @@ test('createNotivora does not throw when smtp is selected and the URL is empty',
   })
 })
 
+test('a missing FROM makes doctor not ok even when the SMTP URL is set', async () => {
+  await withEnv({ NOTIVORA_SMTP_URL: PLANTED, NOTIVORA_EMAIL_FROM: undefined }, async () => {
+    const client = createNotivora({
+      databaseUrl: sqliteMemoryUrl(`doctor-smtp-from-${Date.now()}`),
+      features: [...FEATURES_SMTP],
+    })
+    await client.migrate()
+    const report = await client.doctor()
+    assert.equal(report.ok, false)
+    assert.equal(report.smtpConfigured, true)
+    assert.equal(JSON.stringify(report).includes('secret-password'), false)
+  })
+})
+
 test('an empty SMTP URL makes doctor not ok when smtp is selected', async () => {
   await withEnv({ NOTIVORA_SMTP_URL: undefined, NOTIVORA_EMAIL_FROM: undefined }, async () => {
     const client = createNotivora({

@@ -4,7 +4,7 @@ Feature `smtp` sends email through a host mail server. It is send-only. SMTP can
 
 `from` is `NOTIVORA_EMAIL_FROM`. The server URL is `NOTIVORA_SMTP_URL`, for example `smtp://user:password@host:587`. Read each value from the workspace secret, then the install secret, then the environment. Never log the URL. Doctor reports `smtpConfigured` and never includes the URL.
 
-If `smtp` is selected and the URL is empty, doctor `ok` is false. `send` to email throws `PROVIDER_NOT_CONFIGURED`. Construction does not throw.
+If `smtp` is selected and the URL or `NOTIVORA_EMAIL_FROM` is empty, doctor `ok` is false. `send` to email throws `PROVIDER_NOT_CONFIGURED`. Construction does not throw.
 
 Selecting `smtp` migrates `notivora_suppressions`. It does not migrate `notivora_provider_events`. If a previous Resend migrate already created `notivora_suppressions`, the SMTP baseline sees that table and does not create a second one.
 

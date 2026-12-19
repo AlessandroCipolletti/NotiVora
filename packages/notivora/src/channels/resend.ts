@@ -50,11 +50,19 @@ export async function requireResendCredentials(options: {
   return credentials
 }
 
-function errorCodeFromBody(body: unknown): string {
+function errorCodeFromBody(body: unknown, apiKey: string): string {
   if (body !== null && typeof body === 'object' && !Array.isArray(body)) {
     const record = body as { name?: unknown; code?: unknown }
-    if (typeof record.name === 'string' && record.name.trim() !== '') return record.name
-    if (typeof record.code === 'string' && record.code.trim() !== '') return record.code
+    const raw =
+      typeof record.name === 'string' && record.name.trim() !== ''
+        ? record.name.trim()
+        : typeof record.code === 'string' && record.code.trim() !== ''
+          ? record.code.trim()
+          : ''
+    if (raw) {
+      if (apiKey && raw.includes(apiKey)) return 'PROVIDER_REJECTED'
+      return raw
+    }
   }
   return 'PROVIDER_REJECTED'
 }
@@ -108,10 +116,11 @@ export async function postResendEmail(options: {
       body !== null && typeof body === 'object' && !Array.isArray(body) && typeof (body as { id?: unknown }).id === 'string'
         ? (body as { id: string }).id
         : undefined
-    return { retry: false, ...(id ? { providerMessageId: id } : {}) }
+    const safeId = id && options.credentials.apiKey && id.includes(options.credentials.apiKey) ? undefined : id
+    return { retry: false, ...(safeId ? { providerMessageId: safeId } : {}) }
   }
   if (response.status >= 400 && response.status < 500) {
-    return { retry: false, errorCode: errorCodeFromBody(body) }
+    return { retry: false, errorCode: errorCodeFromBody(body, options.credentials.apiKey) }
   }
   return { retry: true, errorCode: `HTTP_${response.status}` }
 }

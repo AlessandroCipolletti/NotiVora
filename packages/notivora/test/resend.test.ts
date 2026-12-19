@@ -5,6 +5,7 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import type { Clock } from '../dist/clock.js'
 import { createNotivora } from '../dist/server/index.js'
+import { createNotivoraWithOptions } from '../dist/server/create.js'
 import { defineTemplates } from '../dist/server/index.js'
 import { createNotivoraForTests, createResendFakeFetch } from '../dist/testing/index.js'
 import { openDriver, sqliteMemoryUrl } from '../dist/storage/driver.js'
@@ -420,6 +421,57 @@ test('CLI doctor JSON reports resendConfigured and never prints the env key', as
   assert.equal(result.stdout.includes(PLANTED), false)
   const report = JSON.parse(result.stdout) as { resendConfigured: boolean }
   assert.equal(report.resendConfigured, true)
+})
+
+test('a missing FROM makes doctor not ok even when the Resend key is set', async () => {
+  await withEnv({ NOTIVORA_RESEND_API_KEY: PLANTED, NOTIVORA_EMAIL_FROM: undefined }, async () => {
+    const client = createNotivora({
+      databaseUrl: sqliteMemoryUrl(`doctor-resend-from-${Date.now()}`),
+      features: [...FEATURES],
+    })
+    await client.migrate()
+    const report = await client.doctor()
+    assert.equal(report.ok, false)
+    assert.equal(report.resendConfigured, true)
+    assert.equal(JSON.stringify(report).includes(PLANTED), false)
+  })
+})
+
+test('a 4xx code that echoes the API key is not stored', async () => {
+  const fake = createResendFakeFetch({
+    status: 401,
+    body: { name: PLANTED, message: `unauthorized ${PLANTED}` },
+  })
+  const databaseUrl = sqliteMemoryUrl(`resend-echo-${Date.now()}`)
+  const client = createNotivoraWithOptions({
+    databaseUrl,
+    features: [...FEATURES],
+    templates,
+    fetch: fake.fetch,
+    resendFallback: { apiKey: PLANTED, from: 'noreply@notivora.test' },
+    resendIncludeEnv: false,
+  })
+  await client.migrate()
+  const sent = await client.send({
+    idempotencyKey: 'resend-echo',
+    to: { subjectId: 'user-1', email: 'a@example.com' },
+    category: 'transactional',
+    channels: ['email'],
+    template: 'invoice-paid',
+    data: { invoiceId: 'inv_1' },
+  })
+  assert.equal(sent.deliveries[0]?.status, 'failed')
+  const driver = await openDriver(databaseUrl)
+  try {
+    const row = await driver.get<{ last_error_code: string | null }>(
+      'SELECT last_error_code FROM notivora_deliveries WHERE notification_id = ?',
+      [sent.notificationId],
+    )
+    assert.equal(row?.last_error_code, 'PROVIDER_REJECTED')
+    assert.equal(JSON.stringify(row).includes(PLANTED), false)
+  } finally {
+    await driver.close()
+  }
 })
 
 test('an empty Resend key makes doctor not ok when resend is selected', async () => {

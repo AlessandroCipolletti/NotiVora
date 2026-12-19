@@ -71,6 +71,8 @@ for (const file of fixtures) {
     else assert.equal((capture.messages[0]?.body ?? '').includes('https://app.example/'), false)
     if (message.type !== 'tenant_invite') {
       assert.equal(capture.messages[0]?.headers, undefined)
+    } else {
+      assert.equal(typeof capture.messages[0]?.headers?.['List-Unsubscribe'], 'string')
     }
     const category = await notificationCategory(databaseUrl)
     assert.equal(category, message.type === 'tenant_invite' ? 'transactional' : 'security')
@@ -140,6 +142,36 @@ test('toNotivoraRecipient maps id to subjectId', () => {
 
 test('notivora/types exports createAuthvoraSendMail', () => {
   assert.equal(typeof createAuthvoraSendMailFromTypes, 'function')
+})
+
+test('sendMail delivers through SMTP when smtp is the email provider', async () => {
+  const { notifications, smtp } = await createNotivoraForTests({
+    features: ['in-app', 'smtp', 'templates', 'preferences'],
+  })
+  const sendMail = createAuthvoraSendMail({
+    notifications,
+    publicBaseUrl: 'https://app.example',
+    appName: 'Example',
+  })
+  await sendMail(loadFixture('email_verification.json'))
+  assert.equal(smtp.messages.length, 1)
+  assert.equal((smtp.messages[0]?.data ?? '').includes('verify-email?token=verify-token-1'), true)
+})
+
+test('sendMail with Brevo throws TEMPLATE_DATA_INVALID because the built-in copy is inline', async () => {
+  const { notifications, brevo } = await createNotivoraForTests({
+    features: ['in-app', 'brevo', 'templates', 'preferences'],
+  })
+  const sendMail = createAuthvoraSendMail({
+    notifications,
+    publicBaseUrl: 'https://app.example',
+    appName: 'Example',
+  })
+  await assert.rejects(
+    () => sendMail(loadFixture('email_verification.json')),
+    (error: unknown) => error instanceof Error && 'code' in error && error.code === 'TEMPLATE_DATA_INVALID',
+  )
+  assert.equal(brevo.requests.length, 0)
 })
 
 test('the notivora package does not depend on authvora', () => {
