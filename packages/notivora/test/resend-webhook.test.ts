@@ -240,8 +240,18 @@ test('a bounce cancels a queued sibling and a new send does not create an email 
     data: { invoiceId: 'inv_2' },
     sendAt: '2026-01-02T00:00:00.000Z',
   })
+  const queuedSecurity = await notifications.send({
+    idempotencyKey: 'webhook-bounce-2-security',
+    to: { subjectId: 'user-2b', email: 'a@example.com' },
+    category: 'security',
+    channels: ['email'],
+    template: 'invoice-paid',
+    data: { invoiceId: 'inv_2b' },
+    sendAt: '2026-01-02T00:00:00.000Z',
+  })
   assert.equal(first.deliveries[0]?.status, 'sent')
   assert.equal(queued.deliveries[0]?.status, 'queued')
+  assert.equal(queuedSecurity.deliveries[0]?.status, 'queued')
   const bounce = await handler(
     webhookRequest({
       id: 'msg_bounce',
@@ -251,6 +261,7 @@ test('a bounce cancels a queued sibling and a new send does not create an email 
   assert.equal(bounce.status, 200)
   assert.equal((await deliveryByNotification(databaseUrl, first.notificationId))?.status, 'bounced')
   assert.equal((await deliveryByNotification(databaseUrl, queued.notificationId))?.status, 'cancelled')
+  assert.equal((await deliveryByNotification(databaseUrl, queuedSecurity.notificationId))?.status, 'cancelled')
 
   const blocked = await notifications.send({
     idempotencyKey: 'webhook-bounce-3',
@@ -317,6 +328,16 @@ test('a complaint suppresses the address with reason complaint', async () => {
     template: 'invoice-paid',
     data: { invoiceId: 'inv_1' },
   })
+  const queued = await notifications.send({
+    idempotencyKey: 'webhook-complaint-queued',
+    to: { subjectId: 'user-1b', email: 'b@example.com' },
+    category: 'security',
+    channels: ['email'],
+    template: 'invoice-paid',
+    data: { invoiceId: 'inv_1b' },
+    sendAt: '2026-01-02T00:00:00.000Z',
+  })
+  assert.equal(queued.deliveries[0]?.status, 'queued')
   const response = await handler(
     webhookRequest({
       id: 'msg_complaint',
@@ -325,6 +346,7 @@ test('a complaint suppresses the address with reason complaint', async () => {
   )
   assert.equal(response.status, 200)
   assert.equal((await deliveryByNotification(databaseUrl, sent.notificationId))?.status, 'bounced')
+  assert.equal((await deliveryByNotification(databaseUrl, queued.notificationId))?.status, 'cancelled')
   const blocked = await notifications.send({
     idempotencyKey: 'webhook-complaint-2',
     to: { subjectId: 'user-2', email: 'b@example.com' },
@@ -413,6 +435,73 @@ test('the webhook route is absent when resend is not selected', async () => {
     }),
   )
   assert.equal(response.status, 404)
+})
+
+test('a workspace that enables resend keeps the install webhook mounted', async () => {
+  const previous = {
+    config: process.env.NOTIVORA_CONFIG_SECRET,
+    key: process.env.NOTIVORA_RESEND_API_KEY,
+    from: process.env.NOTIVORA_EMAIL_FROM,
+    webhook: process.env.NOTIVORA_RESEND_WEBHOOK_SECRET,
+  }
+  process.env.NOTIVORA_CONFIG_SECRET = 'notivora-config-secret-for-tests'
+  process.env.NOTIVORA_RESEND_API_KEY = 're_tenant_resend_key'
+  process.env.NOTIVORA_EMAIL_FROM = 'noreply@example.com'
+  process.env.NOTIVORA_RESEND_WEBHOOK_SECRET = TEST_RESEND_WEBHOOK_SECRET
+  try {
+    const fake = createResendFakeFetch()
+    const databaseUrl = sqliteMemoryUrl(`webhook-tenant-resend-${Date.now()}`)
+    const client = createNotivora({
+      databaseUrl,
+      features: 'inbox',
+      fetch: fake.fetch,
+    })
+    await client.migrate()
+    await client.config.setFeatures({
+      tenantId: 'acme',
+      features: [...FEATURES],
+      actorSubjectId: 'admin-1',
+    })
+    const sent = await client.send({
+      idempotencyKey: 'webhook-tenant-resend',
+      tenantId: 'acme',
+      to: { subjectId: 'user-1', email: 'a@example.com' },
+      category: 'transactional',
+      channels: ['email'],
+      inline: { title: 'Invoice inv_1', body: 'Paid inv_1' },
+    })
+    assert.equal(sent.status, 'sent')
+    const handler = createNotivoraHandler({
+      notifications: client,
+      authenticate: async () => null,
+    })
+    const payload = { type: 'email.delivered', data: { email_id: 're_1', to: ['a@example.com'] } }
+    const body = JSON.stringify(payload)
+    const timestamp = String(Math.floor(Date.now() / 1000))
+    const response = await handler(
+      new Request('http://notivora.local/notivora/webhooks/resend', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'svix-id': 'msg_tenant_resend',
+          'svix-timestamp': timestamp,
+          'svix-signature': signPayload(TEST_RESEND_WEBHOOK_SECRET, 'msg_tenant_resend', timestamp, body),
+        },
+        body,
+      }),
+    )
+    assert.equal(response.status, 200)
+    assert.equal((await deliveryByNotification(databaseUrl, sent.notificationId))?.status, 'delivered')
+  } finally {
+    if (previous.config === undefined) delete process.env.NOTIVORA_CONFIG_SECRET
+    else process.env.NOTIVORA_CONFIG_SECRET = previous.config
+    if (previous.key === undefined) delete process.env.NOTIVORA_RESEND_API_KEY
+    else process.env.NOTIVORA_RESEND_API_KEY = previous.key
+    if (previous.from === undefined) delete process.env.NOTIVORA_EMAIL_FROM
+    else process.env.NOTIVORA_EMAIL_FROM = previous.from
+    if (previous.webhook === undefined) delete process.env.NOTIVORA_RESEND_WEBHOOK_SECRET
+    else process.env.NOTIVORA_RESEND_WEBHOOK_SECRET = previous.webhook
+  }
 })
 
 test('an install webhook secret validates the install path and config.get never returns it', async () => {

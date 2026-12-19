@@ -27,7 +27,7 @@ import { bindTemplates } from '../template-store.js'
 import { defineTemplates, type TemplateRegistry } from '../templates.js'
 import { createDeliveryTransport } from '../channels/transport.js'
 import { type FetchLike, type ResendCredentials } from '../channels/resend.js'
-import { handleResendWebhook, type ResendWebhookResult } from '../channels/resend-webhook.js'
+import { handleResendWebhook, isResendWebhookEnabled, type ResendWebhookResult } from '../channels/resend-webhook.js'
 import type { SmtpCredentials, SmtpSocketFactory } from '../channels/smtp.js'
 import type { BrevoCredentials } from '../channels/brevo.js'
 import type { TwilioSmsCredentials } from '../channels/twilio-sms.js'
@@ -245,11 +245,10 @@ export function createNotivoraWithOptions<
       })
     },
     async resendWebhookEnabled() {
-      const resolved = await resolveEffectiveFeatures({
+      return isResendWebhookEnabled({
         databaseUrl: config.databaseUrl,
         installFeatures: features,
       })
-      return resolved.features.includes('resend')
     },
     async handleResendWebhook(input) {
       if (autoMigrate) await migrate({ databaseUrl: config.databaseUrl, features })

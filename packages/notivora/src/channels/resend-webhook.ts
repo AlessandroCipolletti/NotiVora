@@ -1,9 +1,10 @@
 import { isoNow, systemClock, type Clock } from '../clock.js'
 import { NotivoraError } from '../errors.js'
 import type { FeatureId } from '../features/ids.js'
-import { withDriver } from '../runtime/config-store.js'
+import { listTenantOverrides, withDriver } from '../runtime/config-store.js'
 import { resolveEffectiveFeatures } from '../runtime/secrets.js'
 import type { SqlDriver } from '../storage/driver.js'
+import { tableExists } from '../storage/migrate.js'
 import { normalizeEmailAddress } from '../suppressions.js'
 import { resolveResendWebhookSecret, type ResendCredentials } from './resend.js'
 import { verifySvixSignature } from './svix.js'
@@ -103,6 +104,30 @@ async function applyEvent(options: {
   )
 }
 
+export async function isResendWebhookEnabled(options: {
+  databaseUrl: string
+  installFeatures: FeatureId[]
+}): Promise<boolean> {
+  const install = await resolveEffectiveFeatures({
+    databaseUrl: options.databaseUrl,
+    installFeatures: options.installFeatures,
+  })
+  if (install.features.includes('resend')) return true
+  return withDriver(options.databaseUrl, async (driver) => {
+    if (!(await tableExists(driver, 'notivora_feature_config'))) return false
+    const tenants = await listTenantOverrides(driver)
+    for (const tenantId of tenants) {
+      const resolved = await resolveEffectiveFeatures({
+        databaseUrl: options.databaseUrl,
+        installFeatures: options.installFeatures,
+        tenantId,
+      })
+      if (resolved.features.includes('resend')) return true
+    }
+    return false
+  })
+}
+
 export async function handleResendWebhook(options: {
   databaseUrl: string
   installFeatures: FeatureId[]
@@ -113,11 +138,11 @@ export async function handleResendWebhook(options: {
   includeEnv?: boolean
 }): Promise<ResendWebhookResult> {
   const clock = options.clock ?? systemClock
-  const resolved = await resolveEffectiveFeatures({
+  const enabled = await isResendWebhookEnabled({
     databaseUrl: options.databaseUrl,
     installFeatures: options.installFeatures,
   })
-  if (!resolved.features.includes('resend')) {
+  if (!enabled) {
     return { status: 404, body: { code: 'NOT_FOUND' } }
   }
   const secret = await resolveResendWebhookSecret({

@@ -46,6 +46,7 @@
 - Send SMS through Vonage with `fetch`, keep Twilio and Vonage from being selected together, and mark `vonage-sms` tested.
 - Keep a Vonage secret out of stored error codes, retry throttle status `1`, and post unicode SMS with `type=unicode`.
 - Post Vonage destinations without a leading `+`, keep GSM text on the default type, and keep the API key out of stored error codes.
+- Keep the Resend webhook mounted when a workspace enables `resend`, and cancel queued security mail on bounce or complaint.
 
 ## 0.0.0 - 2026-12-19
 
