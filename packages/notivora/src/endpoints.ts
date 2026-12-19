@@ -214,18 +214,20 @@ export function createEndpoints(options: {
           throw new NotivoraError('FEATURE_NOT_ENABLED', 'Connection endpoints are not enabled.')
         }
         const revokedAt = isoNow(clock)
-        await driver.run(
-          `UPDATE notivora_endpoints
-           SET revoked_at = ?
-           WHERE scope = 'tenant' AND tenant_id = ? AND channel = ? AND revoked_at IS NULL`,
-          [revokedAt, tenantId, channel],
-        )
         const id = randomUUID()
-        await driver.run(
-          `INSERT INTO notivora_endpoints (id, scope, subject_id, tenant_id, channel, address, metadata_json, revoked_at, session_expires_at)
-           VALUES (?, 'tenant', NULL, ?, ?, ?, NULL, NULL, NULL)`,
-          [id, tenantId, channel, address],
-        )
+        await driver.transaction(async (tx) => {
+          await tx.run(
+            `UPDATE notivora_endpoints
+             SET revoked_at = ?
+             WHERE scope = 'tenant' AND tenant_id = ? AND channel = ? AND revoked_at IS NULL`,
+            [revokedAt, tenantId, channel],
+          )
+          await tx.run(
+            `INSERT INTO notivora_endpoints (id, scope, subject_id, tenant_id, channel, address, metadata_json, revoked_at, session_expires_at)
+             VALUES (?, 'tenant', NULL, ?, ?, ?, NULL, NULL, NULL)`,
+            [id, tenantId, channel, address],
+          )
+        })
         return {
           id,
           scope: 'tenant',

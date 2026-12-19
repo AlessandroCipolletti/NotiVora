@@ -10,7 +10,7 @@ If `telegram` is selected and the bot token or webhook secret is empty, doctor `
 
 `POST /notivora/webhooks/telegram` checks header `X-Telegram-Bot-Api-Secret-Token` against the install webhook secret, then the environment. A mismatch is 401 and writes nothing. A workspace webhook secret does not validate the install path. Workspace callback paths with a tenant id wait for a later step.
 
-On `/start <code>`, NotiVora hashes the code, finds an unconsumed unexpired row, sets `consumed_at`, and inserts a subject-scoped `telegram` endpoint whose address is the chat id from the update. A second `/start` with the same code does not create a second endpoint. Other updates return 200 and are ignored.
+On `/start <code>`, NotiVora hashes the code, finds an unconsumed unexpired row, sets `consumed_at`, and inserts a subject-scoped `telegram` endpoint whose address is the chat id from the update. The chat id is read from the raw JSON so a large integer keeps every digit. A second `/start` with the same code does not create a second endpoint. A later `/start` with a new code revokes the previous chat for that subject. Other updates return 200 and are ignored.
 
 Channel `telegram` loads the unrevoked endpoint for that subject. No row skips that channel with `ADDRESS_MISSING` and continues other channels. The POST is `https://api.telegram.org/bot<token>/sendMessage` with `chat_id` and `text`. HTTP 2xx with `ok: true` marks the delivery `sent` and stores `message_id` as `provider_message_id`. HTTP 4xx other than 429 marks `failed`. HTTP 429, HTTP 5xx, or a thrown fetch retries with the dispatch backoff. A replay of the same idempotency key does not POST again. A revoked endpoint skips Telegram.
 

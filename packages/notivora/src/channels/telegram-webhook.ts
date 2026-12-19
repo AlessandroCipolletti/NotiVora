@@ -35,6 +35,39 @@ function chatIdOf(payload: unknown): string | null {
   return null
 }
 
+function chatObjectSlice(rawBody: string): string | null {
+  const key = /"chat"\s*:\s*\{/.exec(rawBody)
+  if (!key || key.index === undefined) return null
+  let depth = 1
+  let inString = false
+  let escape = false
+  const start = key.index + key[0].length
+  for (let i = start; i < rawBody.length; i += 1) {
+    const ch = rawBody[i]
+    if (inString) {
+      if (escape) escape = false
+      else if (ch === '\\') escape = true
+      else if (ch === '"') inString = false
+      continue
+    }
+    if (ch === '"') inString = true
+    else if (ch === '{') depth += 1
+    else if (ch === '}') {
+      depth -= 1
+      if (depth === 0) return rawBody.slice(start, i)
+    }
+  }
+  return null
+}
+
+export function chatIdFromRaw(rawBody: string): string | null {
+  const object = chatObjectSlice(rawBody)
+  if (!object) return null
+  const match = object.match(/"id"\s*:\s*(?:"(-?\d+)"|(-?\d+))/)
+  const value = match?.[1] ?? match?.[2]
+  return value ? value : null
+}
+
 function textOf(payload: unknown): string {
   if (payload === null || typeof payload !== 'object' || Array.isArray(payload)) return ''
   const text = (payload as { message?: { text?: unknown } }).message?.text
@@ -93,7 +126,7 @@ export async function handleTelegramWebhook(options: {
   }
 
   const code = startCode(textOf(payload))
-  const chatId = chatIdOf(payload)
+  const chatId = chatIdFromRaw(options.rawBody) ?? chatIdOf(payload)
   if (!code || !chatId) return { status: 200, body: { ok: true } }
 
   const clock = options.clock ?? systemClock

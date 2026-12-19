@@ -10,7 +10,7 @@ These routes use the host `authenticate` callback. The callback may return `role
 
 `POST /notivora/endpoints` body is `{ channel: 'slack' | 'discord', url }`. The caller must have `role: 'owner'` and a `tenantId`. Members get 403 `FORBIDDEN` and nothing is inserted. A non-https URL is 400. The stored row uses scope `tenant` and the URL as `address`. A second register for the same tenant and channel revokes the previous unrevoked row, then inserts the new URL. Do not log the URL. Doctor JSON does not include webhook URLs.
 
-`DELETE /notivora/endpoints/:id` sets `revoked_at`. The row must belong to the callback subject, or be a tenant row and the role must be `owner` for that tenant. Otherwise the response is 404.
+`DELETE /notivora/endpoints/:id` sets `revoked_at`. The row must belong to the callback subject, or be a tenant row and the role must be `owner` for that tenant. Otherwise the response is 404. A later list still returns that row with `revokedAt` set.
 
 The same functions are `notifications.endpoints.list`, `notifications.endpoints.revoke`, and `notifications.endpoints.register`. `register` is what a host server uses after its own admin check. A host that only mounts the handler does not reimplement these routes.
 
