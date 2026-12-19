@@ -5,6 +5,7 @@ import { createNotivoraHandler } from '../http/index.js'
 import { createNotivoraWithOptions, type NotivoraClient } from '../server/create.js'
 import { sqliteMemoryUrl } from '../storage/driver.js'
 import type { TransportAdapter, TransportMessage } from '../send/types.js'
+import type { TemplateRegistry } from '../templates.js'
 
 export { PACKAGE_VERSION }
 export type { TransportAdapter, TransportMessage }
@@ -46,6 +47,7 @@ export interface NotivoraTestHelper {
 
 export async function createNotivoraForTests(options?: {
   features?: string | readonly string[]
+  templates?: TemplateRegistry
   databaseUrl?: string
   clock?: Clock
   transport?: TransportAdapter
@@ -55,6 +57,7 @@ export async function createNotivoraForTests(options?: {
   const notifications = createNotivoraWithOptions({
     databaseUrl,
     features: options?.features ?? 'inbox',
+    templates: options?.templates,
     transport: options?.transport ?? capture.adapter,
     clock: options?.clock,
   })

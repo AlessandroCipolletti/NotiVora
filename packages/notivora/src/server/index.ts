@@ -2,7 +2,14 @@ import { PACKAGE_VERSION } from '../version.js'
 
 export { PACKAGE_VERSION }
 export { createNotivora } from './create.js'
-export type { CreateNotivoraConfig, NotivoraClient, NotivoraClientFor } from './create.js'
+export type { CreateNotivoraConfig, NotivoraClient, NotivoraClientFor, SendInputFor } from './create.js'
+export { defineTemplates } from '../templates.js'
+export type {
+  TemplateChannels,
+  TemplateDefinition,
+  TemplateEmail,
+  TemplateRegistry,
+} from '../templates.js'
 export type { ConfigGetResult, RuntimeConfigApi } from '../runtime/config.js'
 export { resolveProviderCredentials } from '../runtime/secrets.js'
 export type { ProviderStatus } from '../runtime/secrets.js'

@@ -54,6 +54,10 @@ test('inbox creates core tables and does not create preferences', async () => {
   assert.deepEqual(await tablesAfter('inbox'), CORE_TABLES)
 })
 
+test('templates adds no table', async () => {
+  assert.deepEqual(await tablesAfter('inbox,templates'), CORE_TABLES)
+})
+
 test('inbox,preferences creates notivora_preferences', async () => {
   assert.deepEqual(await tablesAfter('inbox,preferences'), [...CORE_TABLES, 'notivora_preferences'].sort())
 })

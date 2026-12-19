@@ -15,6 +15,7 @@ import { dispatchDue, type DispatchResult } from '../send/dispatch.js'
 import { sendNotification } from '../send/send.js'
 import type { SendInput, SendResult, TransportAdapter } from '../send/types.js'
 import { createInbox, type InboxApi } from '../inbox.js'
+import type { TemplateRegistry } from '../templates.js'
 import { DEFAULT_AUTO_MIGRATE } from './defaults.js'
 
 export interface CreateNotivoraConfig<
@@ -22,6 +23,7 @@ export interface CreateNotivoraConfig<
 > {
   databaseUrl: string
   features?: F
+  templates?: TemplateRegistry
   autoMigrate?: boolean
   runtimeConfig?: boolean
 }
@@ -77,15 +79,29 @@ type IsWideSelection<F> = [F] extends [undefined]
 
 type MethodEnabled<F, Owner extends string> = Owner extends 'core' ? true : Owner extends SelectedIds<F> ? true : false
 
+type TemplatesSelected<F> = 'templates' extends SelectedIds<F> ? true : false
+
+export type SendInputFor<F, _Runtime extends boolean = true> = IsWideSelection<F> extends true
+  ? SendInput
+  : TemplatesSelected<F> extends true
+    ? SendInput
+    : Omit<SendInput, 'template'> & { template?: never }
+
 type NarrowedMethods<F> = {
-  [M in ClientMethod as MethodEnabled<F, (typeof METHOD_OWNERS)[M]> extends true ? M : never]: NotivoraClient[M]
+  [M in ClientMethod as MethodEnabled<F, (typeof METHOD_OWNERS)[M]> extends true ? M : never]: M extends 'send'
+    ? (input: SendInputFor<F, false>) => Promise<SendResult>
+    : NotivoraClient[M]
 }
 
 export type NotivoraClientFor<F, Runtime extends boolean = true> = Runtime extends false
   ? IsWideSelection<F> extends true
     ? NotivoraClient
     : NarrowedMethods<F> & Pick<NotivoraClient, 'features' | 'config'>
-  : NotivoraClient
+  : IsWideSelection<F> extends true
+    ? NotivoraClient
+    : TemplatesSelected<F> extends true
+      ? NotivoraClient
+      : Omit<NotivoraClient, 'send'> & { send(input: SendInputFor<F, true>): Promise<SendResult> }
 
 function selectedFeatures(config: CreateNotivoraConfig): FeatureId[] {
   const features = config.features ?? process.env.NOTIVORA_FEATURES
@@ -143,6 +159,7 @@ export function createNotivoraWithOptions<
         databaseUrl: config.databaseUrl,
         input,
         features: resolved.features,
+        templates: config.templates,
         transport: config.transport,
         clock: config.clock,
       })

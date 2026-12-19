@@ -20,6 +20,7 @@ Preset inbox is tested. Other channels are not tested. Do not send production ma
 - [Skill](skills/notivora/SKILL.md)
 - [Host integration](docs/agents/host-integration.md)
 - [Inbox preset](docs/agents/presets/inbox.md)
+- [Templates](docs/agents/templates.md)
 - [Limitations](docs/limitations.md)
 - [Coexistence](docs/agents/coexistence.md)
 - [Runtime config](docs/agents/runtime-config.md)

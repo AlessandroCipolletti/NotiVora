@@ -1,5 +1,19 @@
 export { PACKAGE_VERSION } from '../version.js'
 export { NotivoraError, isNotivoraError } from '../errors.js'
+export { defineTemplates } from '../templates.js'
+export type {
+  RenderedChannels,
+  TemplateChannels,
+  TemplateDefinition,
+  TemplateEmail,
+  TemplateEmailInline,
+  TemplateEmailProvider,
+  TemplateInApp,
+  TemplateLocale,
+  TemplateRegistry,
+  TemplateSms,
+  TemplateWhatsApp,
+} from '../templates.js'
 export type {
   SendCategory,
   SendChannel,

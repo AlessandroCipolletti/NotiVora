@@ -7,6 +7,10 @@
     "in-app": {
       "status": "present",
       "tested": true
+    },
+    "templates": {
+      "status": "present",
+      "tested": true
     }
   },
   "presets": {

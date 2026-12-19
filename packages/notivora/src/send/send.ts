@@ -4,11 +4,13 @@ import { NotivoraError } from '../errors.js'
 import type { FeatureId } from '../features/ids.js'
 import { withDriver } from '../runtime/config-store.js'
 import type { SqlDriver } from '../storage/driver.js'
+import { renderTemplate, type RenderedChannels, type TemplateRegistry } from '../templates.js'
 import { addressFor, featureEnablesChannel, isSendChannel } from './channels.js'
 import { dispatchDue } from './dispatch.js'
 import {
   SEND_CATEGORIES,
   type SendChannel,
+  type SendInline,
   type SendInput,
   type SendResult,
   type TransportAdapter,
@@ -66,8 +68,11 @@ function requireSendInput(input: SendInput): void {
   if (!(SEND_CATEGORIES as readonly string[]).includes(input.category)) {
     throw new NotivoraError('INVALID_INPUT', 'category must be security, transactional, or product.')
   }
-  if ('template' in input) {
-    throw new NotivoraError('INVALID_INPUT', 'template is not accepted until step 12. Pass inline copy.')
+  if (input.template !== undefined && typeof input.template !== 'string') {
+    throw new NotivoraError('INVALID_INPUT', 'template must be a string.')
+  }
+  if (input.template !== undefined && input.inline) {
+    throw new NotivoraError('INVALID_INPUT', 'Pass template or inline, not both.')
   }
   if (input.channels) {
     for (const channel of input.channels) {
@@ -118,10 +123,20 @@ function resolveChannels(input: SendInput, features: readonly FeatureId[]): Send
   throw new NotivoraError('NO_ROUTE', 'No channel is available. Enable in-app or pass an enabled channel.')
 }
 
+function renderedInline(channels: RenderedChannels, fallback: SendInline | undefined): SendInline {
+  if (channels.inApp) return { title: channels.inApp.title, body: channels.inApp.body }
+  if (channels.email && 'subject' in channels.email) {
+    return { title: channels.email.subject, body: channels.email.text }
+  }
+  if (channels.sms) return { body: channels.sms.text }
+  return fallback ?? {}
+}
+
 export async function sendNotification(options: {
   databaseUrl: string
   input: SendInput
   features: readonly FeatureId[]
+  templates?: TemplateRegistry
   transport?: TransportAdapter
   clock?: Clock
 }): Promise<SendResult> {
@@ -137,6 +152,23 @@ export async function sendNotification(options: {
     if (existing) return { notificationId: existing.id, replay: true }
 
     requireSendInput(options.input)
+    let inline = options.input.inline ?? {}
+    let rendered: RenderedChannels | undefined
+    let templateId: string | null = null
+    if (typeof options.input.template === 'string' && options.input.template.trim() !== '') {
+      if (!options.features.includes('templates')) {
+        throw new NotivoraError('FEATURE_NOT_ENABLED', 'Feature "templates" is not enabled.')
+      }
+      const renderedTemplate = renderTemplate({
+        templates: options.templates,
+        templateId: options.input.template.trim(),
+        data: options.input.data ?? {},
+        locale: options.input.to.locale,
+      })
+      rendered = renderedTemplate.channels
+      inline = renderedInline(rendered, options.input.inline)
+      templateId = options.input.template.trim()
+    }
     const nextAttemptAt = options.input.sendAt ? new Date(options.input.sendAt).toISOString() : createdAt
     const channels = resolveChannels(options.input, options.features)
     const notificationId = randomUUID()
@@ -150,10 +182,11 @@ export async function sendNotification(options: {
             notificationId,
             idempotencyKey,
             options.input.category,
-            null,
+            templateId,
             JSON.stringify({
               data: options.input.data ?? {},
-              inline: options.input.inline ?? {},
+              inline,
+              ...(rendered ? { rendered } : {}),
               to: {
                 subjectId: options.input.to.subjectId,
                 ...(options.input.to.email ? { email: options.input.to.email } : {}),

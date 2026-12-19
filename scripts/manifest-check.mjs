@@ -48,7 +48,10 @@ const REQUIRED_LLMS_PHRASES = [
 
 const TESTED_ALLOWLIST = {
   'in-app': 'packages/notivora/test/in-app.test.ts',
+  templates: 'packages/notivora/test/templates.test.ts',
 }
+
+const TESTED_FEATURES = ['in-app', 'templates']
 
 const REQUIRED_REPLACES = [
   'notifications',
@@ -112,10 +115,17 @@ const inApp = capabilitiesPkg.features?.['in-app']
 if (inApp?.status !== 'present' || inApp?.tested !== true) {
   fail('feature in-app must be present and tested.')
 }
+const templatesFeature = capabilitiesPkg.features?.templates
+if (templatesFeature?.status !== 'present' || templatesFeature?.tested !== true) {
+  fail('feature templates must be present and tested.')
+}
+if (!existsSync(path.join(root, 'docs/agents/templates.md'))) {
+  fail('docs/agents/templates.md is missing.')
+}
 
 for (const [featureId, feature] of Object.entries(capabilitiesPkg.features ?? {})) {
   if (feature?.tested === true) {
-    if (featureId !== 'in-app') fail(`${featureId} must not be marked tested.`)
+    if (!TESTED_FEATURES.includes(featureId)) fail(`${featureId} must not be marked tested.`)
     const allowlisted = TESTED_ALLOWLIST[featureId]
     if (!allowlisted) fail(`${featureId} is marked tested without an allowlisted test file.`)
     if (!existsSync(path.join(root, allowlisted))) {
@@ -148,8 +158,11 @@ if (canon(integrationRoot.imports) !== canon(ENTRY_POINTS.map((name) => `notivor
 if (!Array.isArray(integrationRoot.tested_features) || !integrationRoot.tested_features.includes('in-app')) {
   fail('integration tested_features must include in-app.')
 }
-if (integrationRoot.tested_features.some((id) => id !== 'in-app')) {
-  fail('integration tested_features must not include a feature other than in-app.')
+if (!integrationRoot.tested_features.includes('templates')) {
+  fail('integration tested_features must include templates.')
+}
+if (integrationRoot.tested_features.some((id) => id !== 'in-app' && id !== 'templates')) {
+  fail('integration tested_features must not include a feature other than in-app or templates.')
 }
 if (!integrationRoot.presets?.inbox) fail('integration file must include preset inbox.')
 if (!Array.isArray(integrationRoot.presets.inbox.routes) || integrationRoot.presets.inbox.routes.length === 0) {

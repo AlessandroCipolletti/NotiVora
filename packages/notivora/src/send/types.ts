@@ -33,6 +33,7 @@ export interface SendInput {
   category: SendCategory
   channels?: SendChannel[]
   inline?: SendInline
+  template?: string
   data?: Record<string, string>
   sendAt?: string
   tenantId?: string

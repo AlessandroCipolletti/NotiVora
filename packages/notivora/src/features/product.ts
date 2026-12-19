@@ -11,7 +11,7 @@ export const PRODUCT_FEATURES = {
     env: [],
     tasks: [],
     liveState: 'No live state blocks disable.',
-    docs: 'docs/agents/features/templates.md',
+    docs: 'docs/agents/templates.md',
     inbound: false,
     providerGroup: null,
     endpointScope: null,

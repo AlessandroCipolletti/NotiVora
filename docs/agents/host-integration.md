@@ -8,6 +8,8 @@ Start with `notivora inspect --json`, then `notivora init --preset <name> --dry-
 
 Runtime feature changes are described in [runtime config](runtime-config.md). The host `authenticate` callback returns `configureScope`.
 
+`send` accepts `inline` or `template` plus `data`. Templates are described in [templates](templates.md).
+
 `send` requires `idempotencyKey`. A replay of the same key returns the original notification and does not send again. An explicit channel whose feature is off throws `CHANNEL_NOT_ENABLED`. With no channels, send uses `in_app` when that feature is on, otherwise `NO_ROUTE`. Title, body, and the recipient snapshot live in `data_json` as `{ data, inline, to }`. An `in_app` delivery is `sent` immediately because there is no provider. `read_at` stays null. `sendAt` stores `next_attempt_at`. `dispatch()` and `notivora dispatch` claim due queued rows with SQL and retry at 1m, 5m, 30m, then 2h. A production client with no adapter leaves provider rows `queued`. `GET /notivora/health` returns `{ ok: true }` and does not require authenticate.
 
 `authenticate(request)` returns `{ subjectId, tenantId?, role?, configureScope? }` or `null`. `null` or a throw is 401 `UNAUTHENTICATED`. Inbox routes ignore `configureScope`, and they ignore `subjectId` and `tenantId` in the query or body.

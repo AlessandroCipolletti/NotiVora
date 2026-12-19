@@ -12,7 +12,7 @@
     "notivora/manifest",
     "notivora/mcp"
   ],
-  "tested_features": ["in-app"],
+  "tested_features": ["in-app", "templates"],
   "tested_presets": ["inbox"],
   "presets": {
     "inbox": {

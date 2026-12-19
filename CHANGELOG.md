@@ -18,6 +18,7 @@
 - Mount inbox routes from the workspace feature set and ignore a spoofed inbox body.
 - Mark preset inbox tested. Add the inbox preset page, `createNotivoraForTests` handler, the express-minimal example, and the `inbox-send` recipe.
 - Keep the inbox test helper independent of env features and secrets, and fail `manifest:check` when the in-app allowlist or preset page drifts.
+- Render code templates with escaped HTML placeholders. Templates add no table.
 
 ## 0.0.0 - 2026-12-19
 
