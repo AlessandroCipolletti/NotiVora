@@ -165,9 +165,14 @@ test('sendAt is stored on next_attempt_at and a future row stays queued', async 
       'SELECT data_json FROM notivora_notifications WHERE id = ?',
       [result.notificationId],
     )
-    const payload = JSON.parse(notification?.data_json ?? '{}') as { data: Record<string, string>; inline: { title?: string } }
+    const payload = JSON.parse(notification?.data_json ?? '{}') as {
+      data: Record<string, string>
+      inline: { title?: string }
+      to: { subjectId: string }
+    }
     assert.deepEqual(payload.data, {})
     assert.equal(payload.inline.title, 'Later')
+    assert.equal(payload.to.subjectId, 'user-1')
   } finally {
     await driver.close()
   }
@@ -323,6 +328,60 @@ test('invalid sendAt throws INVALID_INPUT', async () => {
       }),
     (error: unknown) => error instanceof Error && 'code' in error && error.code === 'INVALID_INPUT',
   )
+})
+
+test('send still works when a stored secret cannot be read', async () => {
+  const previous = process.env.NOTIVORA_CONFIG_SECRET
+  process.env.NOTIVORA_CONFIG_SECRET = 'notivora-config-secret-for-tests'
+  const databaseUrl = sqliteMemoryUrl(`send-secret-${Date.now()}`)
+  const client = createNotivora({ databaseUrl, features: 'inbox' })
+  await client.migrate()
+  try {
+    await client.config.setFeatures({
+      features: ['in-app', 'resend'],
+      actorSubjectId: 'admin-1',
+    })
+    await client.config.setSecret({
+      provider: 'resend',
+      values: {
+        NOTIVORA_RESEND_API_KEY: 're_test_send_secret',
+        NOTIVORA_EMAIL_FROM: 'noreply@example.com',
+      },
+      actorSubjectId: 'admin-1',
+    })
+    delete process.env.NOTIVORA_CONFIG_SECRET
+    const result = await client.send({
+      idempotencyKey: 'send-without-config-secret',
+      to: { subjectId: 'user-1' },
+      category: 'transactional',
+      inline: { title: 'Queued' },
+    })
+    assert.equal(result.status, 'queued')
+    await assert.rejects(
+      () => client.config.get(),
+      (error: unknown) => error instanceof Error && 'code' in error && error.code === 'CONFIG_SECRET_MISSING',
+    )
+  } finally {
+    if (previous === undefined) delete process.env.NOTIVORA_CONFIG_SECRET
+    else process.env.NOTIVORA_CONFIG_SECRET = previous
+  }
+})
+
+test('dispatch keeps email, phone, and locale from the stored recipient', async () => {
+  const { client, capture } = await createNotivoraForTests({ features: ['in-app', 'resend'] })
+  await client.send({
+    idempotencyKey: 'recipient-snapshot',
+    to: { subjectId: 'user-1', email: 'a@example.com', phone: '+15555550100', locale: 'it' },
+    category: 'transactional',
+    channels: ['email'],
+    inline: { title: 'Mail', body: 'Hi' },
+  })
+  assert.deepEqual(capture.messages[0]?.to, {
+    subjectId: 'user-1',
+    email: 'a@example.com',
+    phone: '+15555550100',
+    locale: 'it',
+  })
 })
 
 test('GET /notivora/health returns ok without auth', async () => {

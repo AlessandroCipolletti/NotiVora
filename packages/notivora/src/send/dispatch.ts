@@ -28,19 +28,25 @@ export interface DispatchResult {
   failed: number
 }
 
-function recipientFrom(row: DueDeliveryRow): SendRecipient {
-  const to: SendRecipient = { subjectId: row.subject_id }
-  if (row.channel === 'email' && row.address) to.email = row.address
-  if ((row.channel === 'sms' || row.channel === 'whatsapp') && row.address) to.phone = row.address
+function recipientFrom(row: DueDeliveryRow, stored?: SendRecipient): SendRecipient {
+  const to: SendRecipient = { subjectId: stored?.subjectId ?? row.subject_id }
+  if (stored?.email) to.email = stored.email
+  if (stored?.phone) to.phone = stored.phone
+  if (stored?.locale) to.locale = stored.locale
+  if (!to.email && row.channel === 'email' && row.address) to.email = row.address
+  if (!to.phone && (row.channel === 'sms' || row.channel === 'whatsapp') && row.address) to.phone = row.address
   return to
 }
 
-function readInline(dataJson: string): { title?: string; body?: string } {
+function readPayload(dataJson: string): { inline: { title?: string; body?: string }; to?: SendRecipient } {
   try {
-    const parsed = JSON.parse(dataJson) as { inline?: { title?: string; body?: string } }
-    return parsed.inline ?? {}
+    const parsed = JSON.parse(dataJson) as {
+      inline?: { title?: string; body?: string }
+      to?: SendRecipient
+    }
+    return { inline: parsed.inline ?? {}, to: parsed.to }
   } catch {
-    return {}
+    return { inline: {} }
   }
 }
 
@@ -139,16 +145,16 @@ export async function dispatchDue(options: {
         'SELECT data_json FROM notivora_notifications WHERE id = ?',
         [row.notification_id],
       )
-      const inline = readInline(notification?.data_json ?? '{}')
+      const payload = readPayload(notification?.data_json ?? '{}')
 
       let outcome: { ok: true } | { ok: false; retry: boolean; errorCode: string }
       try {
         outcome = classify(
           await options.transport?.send({
             channel: current.channel as SendChannel,
-            to: recipientFrom(current),
-            title: inline.title,
-            body: inline.body,
+            to: recipientFrom(current, payload.to),
+            title: payload.inline.title,
+            body: payload.inline.body,
           }),
         )
       } catch {

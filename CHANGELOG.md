@@ -13,6 +13,7 @@
 - Keep notification and delivery inserts on one database connection for Postgres and MySQL.
 - Claim due deliveries, retry with backoff, and honor `sendAt`.
 - Bind stored provider secrets to their row and reject blank secret values.
+- Keep `send` independent of stored provider secrets and keep the recipient snapshot for dispatch.
 
 ## 0.0.0 - 2026-12-19
 

@@ -8,6 +8,7 @@ import {
 } from '../features/registry.js'
 import { runDoctor, type DoctorReport } from '../doctor.js'
 import { createRuntimeConfig, type RuntimeConfigApi } from '../runtime/config.js'
+import { resolveEffectiveFeatures } from '../runtime/secrets.js'
 import { migrate, migrateStatus, type MigrateStatus } from '../storage/migrate.js'
 import type { Clock } from '../clock.js'
 import { dispatchDue, type DispatchResult } from '../send/dispatch.js'
@@ -120,7 +121,11 @@ export function createNotivoraWithOptions<
     },
     async send(input) {
       if (autoMigrate) await migrate({ databaseUrl: config.databaseUrl, features })
-      const resolved = await runtime.get(input.tenantId ? { tenantId: input.tenantId } : undefined)
+      const resolved = await resolveEffectiveFeatures({
+        databaseUrl: config.databaseUrl,
+        installFeatures: features,
+        tenantId: input.tenantId,
+      })
       return sendNotification({
         databaseUrl: config.databaseUrl,
         input,

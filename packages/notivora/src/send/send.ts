@@ -50,6 +50,19 @@ function requireSendInput(input: SendInput): void {
   if (!input.to || typeof input.to.subjectId !== 'string' || input.to.subjectId.trim() === '') {
     throw new NotivoraError('INVALID_INPUT', 'to.subjectId is required.')
   }
+  for (const field of ['email', 'phone', 'locale'] as const) {
+    if (input.to[field] !== undefined && typeof input.to[field] !== 'string') {
+      throw new NotivoraError('INVALID_INPUT', `to.${field} must be a string.`)
+    }
+  }
+  if (input.inline) {
+    if (input.inline.title !== undefined && typeof input.inline.title !== 'string') {
+      throw new NotivoraError('INVALID_INPUT', 'inline.title must be a string.')
+    }
+    if (input.inline.body !== undefined && typeof input.inline.body !== 'string') {
+      throw new NotivoraError('INVALID_INPUT', 'inline.body must be a string.')
+    }
+  }
   if (!(SEND_CATEGORIES as readonly string[]).includes(input.category)) {
     throw new NotivoraError('INVALID_INPUT', 'category must be security, transactional, or product.')
   }
@@ -141,6 +154,12 @@ export async function sendNotification(options: {
             JSON.stringify({
               data: options.input.data ?? {},
               inline: options.input.inline ?? {},
+              to: {
+                subjectId: options.input.to.subjectId,
+                ...(options.input.to.email ? { email: options.input.to.email } : {}),
+                ...(options.input.to.phone ? { phone: options.input.to.phone } : {}),
+                ...(options.input.to.locale ? { locale: options.input.to.locale } : {}),
+              },
             }),
             options.input.actorSubjectId ?? null,
             options.input.tenantId ?? null,

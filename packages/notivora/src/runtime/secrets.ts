@@ -1,5 +1,5 @@
 import { resolveFeatureSelection, type FeatureId } from '../features/registry.js'
-import { migrate, tableExists } from '../storage/migrate.js'
+import { migrate } from '../storage/migrate.js'
 import { INSTALL_TENANT, readFeatureConfig, withDriver } from './config-store.js'
 import { providersFor, requiredSecretKeys, secretKeysFor, type ProviderId } from './providers.js'
 import { deleteProviderSecret, readProviderSecret, writeProviderSecret } from './secret-store.js'
@@ -17,20 +17,19 @@ export interface ResolveSecretOptions {
   provider: ProviderId
 }
 
-async function resolvedFeatures(
-  databaseUrl: string,
-  installFeatures: FeatureId[],
-  tenantId?: string,
-): Promise<FeatureId[]> {
-  return withDriver(databaseUrl, async (driver) => {
-    if (!(await tableExists(driver, 'notivora_feature_config'))) return installFeatures
-    if (tenantId) {
-      const tenant = await readFeatureConfig(driver, 'tenant', tenantId)
-      if (tenant) return resolveFeatureSelection(tenant.features)
+export async function resolveEffectiveFeatures(options: {
+  databaseUrl: string
+  installFeatures: FeatureId[]
+  tenantId?: string
+}): Promise<{ features: FeatureId[]; source: 'tenant' | 'install' | 'env' }> {
+  return withDriver(options.databaseUrl, async (driver) => {
+    if (options.tenantId) {
+      const tenant = await readFeatureConfig(driver, 'tenant', options.tenantId)
+      if (tenant) return { features: resolveFeatureSelection(tenant.features), source: 'tenant' }
     }
     const install = await readFeatureConfig(driver, 'install', INSTALL_TENANT)
-    if (install) return resolveFeatureSelection(install.features)
-    return installFeatures
+    if (install) return { features: resolveFeatureSelection(install.features), source: 'install' }
+    return { features: options.installFeatures, source: 'env' }
   })
 }
 
@@ -39,7 +38,8 @@ export async function resolveInstallFeatures(options: {
   installFeatures: FeatureId[]
 }): Promise<FeatureId[]> {
   try {
-    return await resolvedFeatures(options.databaseUrl, options.installFeatures)
+    const resolved = await resolveEffectiveFeatures(options)
+    return resolved.features
   } catch {
     return options.installFeatures
   }

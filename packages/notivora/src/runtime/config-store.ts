@@ -1,4 +1,5 @@
 import { openDriver, type SqlDriver } from '../storage/driver.js'
+import { tableExists } from '../storage/migrate.js'
 
 export type ConfigScope = 'install' | 'tenant'
 export type ConfigSource = 'tenant' | 'install' | 'env'
@@ -30,6 +31,7 @@ export async function readFeatureConfig(
   scope: ConfigScope,
   tenantId: string,
 ): Promise<FeatureConfigRow | null> {
+  if (!(await tableExists(driver, 'notivora_feature_config'))) return null
   const row = await driver.get<{ scope: ConfigScope; tenant_id: string; features: string }>(
     'SELECT scope, tenant_id, features FROM notivora_feature_config WHERE scope = ? AND tenant_id = ?',
     [scope, tenantId],

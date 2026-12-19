@@ -6,7 +6,6 @@ import {
   cancelQueuedDeliveries,
   INSTALL_TENANT,
   listTenantOverrides,
-  readFeatureConfig,
   withDriver,
   writeFeatureConfig,
   type ConfigSource,
@@ -16,6 +15,7 @@ import { assertSecretValues } from './secret-store.js'
 import {
   clearProviderSecret,
   listProviderStatus,
+  resolveEffectiveFeatures,
   setProviderSecret,
   type ProviderStatus,
 } from './secrets.js'
@@ -50,14 +50,10 @@ export function createRuntimeConfig(options: {
   installFeatures: FeatureId[]
 }): RuntimeConfigApi {
   async function resolve(tenantId?: string): Promise<ConfigGetResult> {
-    const resolved = await withDriver(options.databaseUrl, async (driver) => {
-      if (tenantId) {
-        const tenant = await readFeatureConfig(driver, 'tenant', tenantId)
-        if (tenant) return { features: resolveFeatureSelection(tenant.features), source: 'tenant' as const }
-      }
-      const install = await readFeatureConfig(driver, 'install', INSTALL_TENANT)
-      if (install) return { features: resolveFeatureSelection(install.features), source: 'install' as const }
-      return { features: options.installFeatures, source: 'env' as const }
+    const resolved = await resolveEffectiveFeatures({
+      databaseUrl: options.databaseUrl,
+      installFeatures: options.installFeatures,
+      tenantId,
     })
     return {
       ...resolved,

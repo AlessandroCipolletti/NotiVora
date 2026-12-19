@@ -85,7 +85,7 @@ A later `setSecret` merges the new keys into the stored record for that provider
 - `discord`: `NOTIVORA_DISCORD_PUBLIC_KEY`
 - `actions`: `NOTIVORA_ACTION_SECRET`
 
-Fallback order: workspace secret, install secret, environment. `config.get` returns `configured: true` or `false` and never the value. `NOTIVORA_CONFIG_SECRET` is required only when a secret is stored through the API. An install that only uses environment credentials does not need this key.
+Fallback order: workspace secret, install secret, environment. `config.get` returns `configured: true` or `false` and never the value. `NOTIVORA_CONFIG_SECRET` is required only when a secret is stored through the API. An install that only uses environment credentials does not need this key. `send` resolves features without reading stored secrets.
 
 ## Errors
 

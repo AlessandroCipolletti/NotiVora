@@ -35,7 +35,7 @@ function deferred(): { promise: Promise<void>; resolve: () => void } {
 }
 
 test('two overlapping dispatch calls send a queued row once', async () => {
-  const databaseUrl = sqliteMemoryUrl(`overlap-${Date.now()}`)
+  const databaseUrl = `sqlite:${path.join(mkdtempSync(path.join(tmpdir(), 'notivora-overlap-')), 'app.sqlite')}`
   const queued = createNotivora({ databaseUrl, features: 'inbox' })
   await queued.migrate()
   await queued.send({
@@ -59,6 +59,7 @@ test('two overlapping dispatch calls send a queued row once', async () => {
   const second = await createNotivoraForTests({ databaseUrl, transport })
 
   const firstDispatch = first.client.dispatch()
+  const secondDispatch = second.client.dispatch()
   await entered.promise
   const during = await openDriver(databaseUrl)
   try {
@@ -67,10 +68,8 @@ test('two overlapping dispatch calls send a queued row once', async () => {
   } finally {
     await during.close()
   }
-  const secondDispatch = second.client.dispatch()
-  await secondDispatch
   release.resolve()
-  await firstDispatch
+  await Promise.all([firstDispatch, secondDispatch])
 
   assert.equal(messages.length, 1)
   const after = await openDriver(databaseUrl)
@@ -79,6 +78,58 @@ test('two overlapping dispatch calls send a queued row once', async () => {
     assert.equal(row?.status, 'sent')
   } finally {
     await after.close()
+  }
+})
+
+test('a second SQL claim of the same queued row changes nothing', async () => {
+  const databaseUrl = sqliteMemoryUrl(`claim-${Date.now()}`)
+  const client = createNotivora({ databaseUrl, features: 'inbox' })
+  await client.migrate()
+  await client.send({
+    idempotencyKey: 'claim-1',
+    to: { subjectId: 'user-1' },
+    category: 'transactional',
+    inline: { title: 'Claim' },
+  })
+  const driver = await openDriver(databaseUrl)
+  try {
+    const row = await driver.get<{ id: string; next_attempt_at: string }>(
+      'SELECT id, next_attempt_at FROM notivora_deliveries',
+    )
+    assert.ok(row)
+    const first = await driver.run(
+      `UPDATE notivora_deliveries SET status = 'sending' WHERE id = ? AND status = 'queued' AND next_attempt_at <= ?`,
+      [row.id, row.next_attempt_at],
+    )
+    const second = await driver.run(
+      `UPDATE notivora_deliveries SET status = 'sending' WHERE id = ? AND status = 'queued' AND next_attempt_at <= ?`,
+      [row.id, row.next_attempt_at],
+    )
+    assert.equal(first.changes, 1)
+    assert.equal(second.changes, 0)
+  } finally {
+    await driver.close()
+  }
+})
+
+test('production dispatch without a transport leaves queued rows queued', async () => {
+  const databaseUrl = sqliteMemoryUrl(`dispatch-queued-${Date.now()}`)
+  const client = createNotivora({ databaseUrl, features: 'inbox' })
+  await client.migrate()
+  await client.send({
+    idempotencyKey: 'stay-queued',
+    to: { subjectId: 'user-1' },
+    category: 'transactional',
+    inline: { title: 'Queued' },
+  })
+  const result = await client.dispatch()
+  assert.deepEqual(result, { claimed: 0, sent: 0, retried: 0, failed: 0 })
+  const driver = await openDriver(databaseUrl)
+  try {
+    const row = await driver.get<{ status: string }>('SELECT status FROM notivora_deliveries')
+    assert.equal(row?.status, 'queued')
+  } finally {
+    await driver.close()
   }
 })
 
