@@ -70,9 +70,10 @@ const TESTED_ALLOWLIST = {
   discord: 'packages/notivora/test/discord.test.ts',
   actions: 'packages/notivora/test/actions.test.ts',
   'web-push': 'packages/notivora/test/web-push.test.ts',
+  replies: 'packages/notivora/test/replies.test.ts',
 }
 
-const TESTED_FEATURES = ['in-app', 'templates', 'preferences', 'resend', 'smtp', 'brevo', 'ses', 'routing', 'audiences', 'twilio-sms', 'vonage-sms', 'telegram', 'slack', 'discord', 'actions', 'web-push']
+const TESTED_FEATURES = ['in-app', 'templates', 'preferences', 'resend', 'smtp', 'brevo', 'ses', 'routing', 'audiences', 'twilio-sms', 'vonage-sms', 'telegram', 'slack', 'discord', 'actions', 'web-push', 'replies']
 
 const REQUIRED_REPLACES = [
   'notifications',
@@ -344,6 +345,27 @@ for (const phrase of [
 ]) {
   if (!actionsPage.includes(phrase)) fail(`actions page must contain: ${phrase}`)
 }
+const repliesFeature = capabilitiesPkg.features?.replies
+if (repliesFeature?.status !== 'present' || repliesFeature?.tested !== true) {
+  fail('feature replies must be present and tested.')
+}
+if (!existsSync(path.join(root, 'docs/agents/replies.md'))) {
+  fail('docs/agents/replies.md is missing.')
+}
+const repliesPage = readFileSync(path.join(root, 'docs/agents/replies.md'), 'utf8')
+for (const phrase of [
+  'expectsReply',
+  'FEATURE_NOT_ENABLED',
+  'REPLY_REQUIRES_SINGLE_RECIPIENT',
+  'REPLY_WINDOW_EXPIRED',
+  '8192',
+  'onReply',
+  'in_app',
+  'External channels are not correlated yet',
+  'INBOUND_CHANNEL_MISSING',
+]) {
+  if (!repliesPage.includes(phrase)) fail(`replies page must contain: ${phrase}`)
+}
 const webPushFeature = capabilitiesPkg.features?.['web-push']
 if (webPushFeature?.status !== 'present' || webPushFeature?.tested !== true) {
   fail('feature web-push must be present and tested.')
@@ -514,6 +536,9 @@ if (!integrationRoot.tested_features.includes('actions')) {
 if (!integrationRoot.tested_features.includes('web-push')) {
   fail('integration tested_features must include web-push.')
 }
+if (!integrationRoot.tested_features.includes('replies')) {
+  fail('integration tested_features must include replies.')
+}
 if (
   integrationRoot.tested_features.some(
     (id) =>
@@ -532,11 +557,12 @@ if (
       id !== 'slack' &&
       id !== 'discord' &&
       id !== 'actions' &&
-      id !== 'web-push',
+      id !== 'web-push' &&
+      id !== 'replies',
   )
 ) {
   fail(
-    'integration tested_features must not include a feature other than in-app, templates, preferences, resend, smtp, brevo, ses, routing, audiences, twilio-sms, vonage-sms, telegram, slack, discord, actions, or web-push.',
+    'integration tested_features must not include a feature other than in-app, templates, preferences, resend, smtp, brevo, ses, routing, audiences, twilio-sms, vonage-sms, telegram, slack, discord, actions, web-push, or replies.',
   )
 }
 if (!integrationRoot.tested_presets?.includes('transactional-email')) {
@@ -581,6 +607,9 @@ if (!integrationRoot.recipes.includes('brevo-template-send')) {
 }
 if (!integrationRoot.recipes.includes('ses-send')) {
   fail('integration recipes must include ses-send.')
+}
+if (!integrationRoot.recipes.includes('reply-in-app')) {
+  fail('integration recipes must include reply-in-app.')
 }
 if (!integrationRoot.recipes.includes('workspace-fanout')) {
   fail('integration recipes must include workspace-fanout.')

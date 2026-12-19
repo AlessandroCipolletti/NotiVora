@@ -67,6 +67,8 @@
 - Stop Discord migrate from creating Telegram link tokens, fail a workspace audience send until the host implements the member hook, and cover Discord and Vonage action links plus a gone push 404.
 - Send email through SES with an optional AWS peer, keep the server barrel free of the AWS SDK, and mark `ses` tested for outbound.
 - Cover SES missing keys, workspace send, HTML, dispatch retry, and the `ses-send` recipe. Treat a named SES client error as a failed delivery.
+- Open in-app reply windows, accept inbox text, call `onReply`, and mark `replies` tested for the in-app path.
+- Keep inbox replies on sent rows for the callback subject and tenant, mark a past window `expired`, and store an audio pointer without bytes.
 
 ## 0.0.0 - 2026-12-19
 

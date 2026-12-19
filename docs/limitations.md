@@ -21,4 +21,5 @@ NotiVora is a library inside the host application. These are non-goals:
 - Telegram reply correlation. Connect and outbound send are in place. Reply messages wait for a later step.
 - Slack buttons, thread replies, and inbound signature verification. Outbound send is in place.
 - Discord interaction payloads, replies, and inbound verification. Outbound send is in place.
-- Free-text replies and Slack interactive payload verification. Action tokens are in place.
+- Slack interactive payload verification. Action tokens and in-app free-text replies are in place.
+- External reply correlation. In-app replies are in place. Resend, SES, SMS, Telegram, WhatsApp, Slack, and Discord replies wait for later steps.

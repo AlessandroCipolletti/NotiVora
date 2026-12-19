@@ -214,14 +214,19 @@ test('feature tables have the planned columns', async () => {
     'status',
     'expires_at',
     'session_expires_at',
+    'created_at',
   ])
   assert.deepEqual(await columnsOf(interactiveUrl, 'notivora_inbound_messages'), [
     'id',
     'window_id',
-    'provider_event_id',
+    'notification_id',
+    'subject_id',
+    'channel',
     'correlation',
     'text',
     'media_json',
+    'provider',
+    'provider_event_id',
     'created_at',
   ])
 })

@@ -44,6 +44,7 @@ import {
 import { handleTelegramWebhook, isTelegramWebhookEnabled, type TelegramWebhookResult } from '../channels/telegram-webhook.js'
 import { createLinks, type LinksApi } from '../links.js'
 import { consumeAction, isActionsEnabled, type ActionEvent, type OnAction } from '../actions.js'
+import { isRepliesEnabled, replyToInbox, type OnReply, type ReplyEvent } from '../replies.js'
 import { normalizeRoutingConfig, type RoutingConfig } from '../routing.js'
 import {
   normalizeAudiencesConfig,
@@ -74,6 +75,7 @@ export interface CreateNotivoraConfig<
   runtimeConfig?: boolean
   publicBaseUrl?: string
   onAction?: OnAction
+  onReply?: OnReply
 }
 
 export interface CreateNotivoraInternalConfig<
@@ -126,6 +128,14 @@ export interface NotivoraClient {
   handleTelegramWebhook(input: { rawBody: string; headers: Headers }): Promise<TelegramWebhookResult>
   consumeAction(token: string): Promise<ActionEvent>
   actionsEnabled(tenantId?: string): Promise<boolean>
+  replyInbox(input: {
+    deliveryId: string
+    subjectId: string
+    tenantId?: string
+    text?: unknown
+    audio?: unknown
+  }): Promise<ReplyEvent>
+  repliesEnabled(tenantId?: string): Promise<boolean>
 }
 
 type Trim<S extends string> = S extends ` ${infer Rest}` ? Trim<Rest> : S extends `${infer Rest} ` ? Trim<Rest> : S
@@ -389,6 +399,27 @@ export function createNotivoraWithOptions<
         token,
         clock: config.clock,
         onAction: config.onAction,
+      })
+    },
+    async replyInbox(input) {
+      if (autoMigrate) await migrate({ databaseUrl: config.databaseUrl, features })
+      return replyToInbox({
+        databaseUrl: config.databaseUrl,
+        installFeatures: features,
+        deliveryId: input.deliveryId,
+        subjectId: input.subjectId,
+        tenantId: input.tenantId,
+        text: input.text,
+        audio: input.audio,
+        clock: config.clock,
+        onReply: config.onReply,
+      })
+    },
+    async repliesEnabled(tenantId?: string) {
+      return isRepliesEnabled({
+        databaseUrl: config.databaseUrl,
+        installFeatures: features,
+        tenantId,
       })
     },
     async actionsEnabled(tenantId?: string) {

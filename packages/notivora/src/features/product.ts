@@ -86,7 +86,7 @@ export const PRODUCT_FEATURES = {
     env: ['NOTIVORA_INBOUND_BASE_URL'],
     tasks: [],
     liveState: 'Open reply windows block disable until they close.',
-    docs: 'docs/agents/features/replies.md',
+    docs: 'docs/agents/replies.md',
     inbound: false,
     providerGroup: null,
     endpointScope: null,

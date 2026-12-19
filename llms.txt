@@ -35,6 +35,7 @@ Presets inbox, transactional-email, product, and workspace are tested. Other cha
 - [Slack](docs/agents/slack.md)
 - [Discord](docs/agents/discord.md)
 - [Actions](docs/agents/actions.md)
+- [Replies](docs/agents/replies.md)
 - [Web Push](docs/agents/web-push.md)
 - [Connections](docs/agents/connections.md)
 - [Product preset](docs/agents/presets/product.md)

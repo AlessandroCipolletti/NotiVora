@@ -27,7 +27,9 @@ function errorStatus(code: string): number {
   if (code === 'FORBIDDEN') return 403
   if (code === 'NOT_FOUND' || code === 'ACTION_NOT_FOUND') return 404
   if (code === 'ACTION_EXPIRED') return 410
-  if (code === 'PROVIDER_GROUP_CONFLICT' || code === 'ACTION_ALREADY_TAKEN') return 409
+  if (code === 'PROVIDER_GROUP_CONFLICT' || code === 'ACTION_ALREADY_TAKEN' || code === 'REPLY_WINDOW_EXPIRED') {
+    return 409
+  }
   return 400
 }
 
@@ -110,6 +112,7 @@ export function createNotivoraHandler(options: NotivoraHandlerOptions): (request
       }
 
       const inboxReadMatch = path.match(new RegExp(`^${prefixPattern}/inbox/([^/]+)/read$`))
+      const inboxReplyMatch = path.match(new RegExp(`^${prefixPattern}/inbox/([^/]+)/reply$`))
       const unsubscribeMatch = path.match(new RegExp(`^${prefixPattern}/unsubscribe/([^/]+)$`))
       const actionMatch = path.match(new RegExp(`^${prefixPattern}/actions/([^/]+)$`))
       const endpointMatch = path.match(new RegExp(`^${prefixPattern}/endpoints/([^/]+)$`))
@@ -117,6 +120,7 @@ export function createNotivoraHandler(options: NotivoraHandlerOptions): (request
       const isInboxList = request.method === 'GET' && path === `${prefix}/inbox`
       const isInboxReadAll = request.method === 'POST' && path === `${prefix}/inbox/read-all`
       const isInboxRead = request.method === 'POST' && Boolean(inboxReadMatch)
+      const isInboxReply = request.method === 'POST' && Boolean(inboxReplyMatch)
       const isEndpointsList = request.method === 'GET' && path === `${prefix}/endpoints`
       const isEndpointsRegister = request.method === 'POST' && path === `${prefix}/endpoints`
       const isEndpointsRevoke = request.method === 'DELETE' && Boolean(endpointMatch)
@@ -141,7 +145,7 @@ export function createNotivoraHandler(options: NotivoraHandlerOptions): (request
       const isInstallSecretDelete = request.method === 'DELETE' && Boolean(installSecretMatch)
       const isTenantSecretPut = request.method === 'PUT' && Boolean(tenantSecretMatch)
       const isTenantSecretDelete = request.method === 'DELETE' && Boolean(tenantSecretMatch)
-      const isInbox = isInboxList || isInboxReadAll || isInboxRead
+      const isInbox = isInboxList || isInboxReadAll || isInboxRead || isInboxReply
       const isPreferences = isPreferencesGet || isPreferencesPut
 
       if (isUnsubscribe) {
@@ -368,6 +372,30 @@ export function createNotivoraHandler(options: NotivoraHandlerOptions): (request
             tenantId: auth.tenantId,
           }),
         )
+      }
+      if (isInboxReply) {
+        if (!(await notifications.repliesEnabled(auth.tenantId))) {
+          return json(404, { code: 'NOT_FOUND' })
+        }
+        const deliveryId = decodeURIComponent(inboxReplyMatch?.[1] ?? '')
+        const body = await readBody(request)
+        try {
+          return json(
+            200,
+            await notifications.replyInbox({
+              deliveryId,
+              subjectId: auth.subjectId,
+              tenantId: auth.tenantId,
+              text: body.text,
+              audio: body.audio,
+            }),
+          )
+        } catch (error) {
+          if (isNotivoraError(error) && error.code === 'FEATURE_NOT_ENABLED') {
+            return json(404, { code: 'NOT_FOUND' })
+          }
+          throw error
+        }
       }
 
       if (isInstallGet) {

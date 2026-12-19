@@ -249,7 +249,7 @@ test('to and audience together throw AUDIENCE_AND_TO', async () => {
 
 test('expectsReply with two remaining people throws REPLY_REQUIRES_SINGLE_RECIPIENT', async () => {
   const { notifications, databaseUrl } = await createNotivoraForTests({
-    features: ['in-app', 'audiences'],
+    features: ['in-app', 'audiences', 'replies'],
     resolveTenantRecipients: async () => MEMBERS,
   })
   await assert.rejects(
@@ -400,7 +400,7 @@ test('actor exclusion that leaves nobody stores a suppressed notification', asyn
 
 test('expectsReply succeeds when actor exclusion leaves one person', async () => {
   const { notifications } = await createNotivoraForTests({
-    features: ['in-app', 'audiences'],
+    features: ['in-app', 'audiences', 'replies'],
   })
   const sent = await notifications.send({
     idempotencyKey: 'workspace:reply-one',

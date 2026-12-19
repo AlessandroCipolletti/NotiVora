@@ -110,16 +110,22 @@ export const TABLE_SQL: Record<string, string> = {
     accept TEXT NOT NULL,
     status TEXT NOT NULL,
     expires_at TEXT NOT NULL,
-    session_expires_at TEXT
+    session_expires_at TEXT,
+    created_at TEXT NOT NULL
   )`,
   notivora_inbound_messages: `CREATE TABLE IF NOT EXISTS notivora_inbound_messages (
     id TEXT PRIMARY KEY,
-    window_id TEXT NOT NULL,
-    provider_event_id TEXT,
+    window_id TEXT,
+    notification_id TEXT,
+    subject_id TEXT NOT NULL,
+    channel TEXT NOT NULL,
     correlation TEXT NOT NULL,
     text TEXT,
     media_json TEXT,
-    created_at TEXT NOT NULL
+    provider TEXT,
+    provider_event_id TEXT,
+    created_at TEXT NOT NULL,
+    UNIQUE (provider, provider_event_id)
   )`,
 }
 

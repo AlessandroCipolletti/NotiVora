@@ -18,7 +18,7 @@ Runtime feature changes are described in [runtime config](runtime-config.md). Th
 - `POST /notivora/inbox/:deliveryId/read` sets `read_at`. Another subject's id is 404. A second call keeps the first timestamp.
 - `POST /notivora/inbox/read-all` marks the same visible unread rows.
 
-Inbox routes are not mounted when `in-app` is not selected for that workspace. A scheduled `in_app` delivery stays out of the inbox until it is `sent`.
+Inbox routes are not mounted when `in-app` is not selected for that workspace. A scheduled `in_app` delivery stays out of the inbox until it is `sent`. When `replies` is selected, `POST /notivora/inbox/:deliveryId/reply` accepts text for that subject's sent delivery. A callback tenant hides another tenant's row. See [Replies](replies.md). External channels are not correlated yet.
 
 - `GET /notivora/preferences` returns that subject's default rows and, when the callback has a tenant, that tenant's override rows.
 - `PUT /notivora/preferences` writes `{ category, channel, state, tenantScoped?: boolean }`. The body cannot set `subjectId`. `security` returns `PREFERENCE_LOCKED`.

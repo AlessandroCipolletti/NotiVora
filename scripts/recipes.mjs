@@ -22,6 +22,7 @@ const recipes = [
   'discord-send',
   'action-link',
   'web-push-send',
+  'reply-in-app',
   'product-send',
   'workspace-preset',
 ]

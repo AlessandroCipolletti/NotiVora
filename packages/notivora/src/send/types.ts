@@ -36,9 +36,9 @@ export interface SendAudience {
 }
 
 export interface SendExpectsReply {
-  ttl?: string
-  policy?: string
-  accept?: string[]
+  ttlSeconds?: number
+  policy?: 'first' | 'until_expiry'
+  accept?: Array<'text' | 'audio'>
 }
 
 export interface SendInline {

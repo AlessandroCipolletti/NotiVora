@@ -15,6 +15,7 @@ import type { TemplateRegistry } from '../templates.js'
 import type { RoutingConfig } from '../routing.js'
 import type { AudiencesConfig, ResolveRecipient, ResolveTenantRecipients } from '../audiences.js'
 import type { ActionEvent, OnAction } from '../actions.js'
+import type { OnReply, ReplyEvent } from '../replies.js'
 import { createSmtpFakeSocket, type SmtpCapture } from './smtp-fake.js'
 
 export { createSmtpFakeSocket }
@@ -384,6 +385,7 @@ export interface NotivoraTestHelper {
   webPush: WebPushCapture
   ses: SesCapture
   actions: { calls: ActionEvent[] }
+  replies: { calls: ReplyEvent[] }
   client: NotivoraClient
   databaseUrl: string
 }
@@ -402,6 +404,7 @@ export async function createNotivoraForTests(options?: {
   audiences?: AudiencesConfig
   onAction?: OnAction
   publicBaseUrl?: string
+  onReply?: OnReply
 }): Promise<NotivoraTestHelper> {
   const capture = createLogCapture()
   const resend: ResendCapture = { requests: [] }
@@ -506,6 +509,7 @@ export async function createNotivoraForTests(options?: {
       },
     } satisfies TransportAdapter)
   const actionCalls: ActionEvent[] = []
+  const replyCalls: ReplyEvent[] = []
   const notifications = createNotivoraWithOptions({
     databaseUrl,
     features,
@@ -538,6 +542,10 @@ export async function createNotivoraForTests(options?: {
       await options?.onAction?.(event)
     },
     clock: options?.clock,
+    onReply: async (event) => {
+      replyCalls.push(event)
+      await options?.onReply?.(event)
+    },
     unsubscribeSecret: 'test-unsubscribe-secret',
     unsubscribeBaseUrl: 'http://notivora.local',
     httpPrefix: options?.prefix,
@@ -578,6 +586,7 @@ export async function createNotivoraForTests(options?: {
     ses,
     actions: { calls: actionCalls },
     client: notifications,
+    replies: { calls: replyCalls },
     databaseUrl,
   }
 }

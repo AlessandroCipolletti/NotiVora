@@ -67,6 +67,10 @@
     "web-push": {
       "status": "present",
       "tested": true
+    },
+    "replies": {
+      "status": "present",
+      "tested": true
     }
   },
   "presets": {

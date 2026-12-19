@@ -4,6 +4,7 @@ import type { ResendCredentials } from './channels/resend.js'
 import type { SmtpCredentials } from './channels/smtp.js'
 import type { BrevoCredentials } from './channels/brevo.js'
 import { sesPeerInstalled, type SesCredentials } from './channels/ses.js'
+import { inboundChannelMissing } from './replies.js'
 import type { TwilioSmsCredentials } from './channels/twilio-sms.js'
 import type { VonageSmsCredentials } from './channels/vonage-sms.js'
 import type { TelegramCredentials } from './channels/telegram.js'
@@ -361,6 +362,7 @@ export async function runDoctor(options: {
         ? ['Set NOTIVORA_DISCORD_PUBLIC_KEY']
         : []),
       ...(features.includes('actions') && reportedMissing.includes('actions') ? ['Set NOTIVORA_ACTION_SECRET'] : []),
+      ...(inboundChannelMissing(features) ? ['INBOUND_CHANNEL_MISSING'] : []),
     ]
     return {
       ok:
@@ -375,7 +377,8 @@ export async function runDoctor(options: {
         !vonageMissing &&
         !telegramMissing &&
         !telegramUsernameMissing &&
-        !vapidMissing,
+        !vapidMissing &&
+        !inboundChannelMissing(features),
       database: 'up',
       databaseConfigured: true,
       features,

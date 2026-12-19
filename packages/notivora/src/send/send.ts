@@ -21,6 +21,7 @@ import {
   requireSendActions,
   type IssuedActions,
 } from '../actions.js'
+import { insertReplyWindow, requireExpectsReply, requireSingleReplyRecipient } from '../replies.js'
 import { optedOutChannels, unsubscribeHeaders } from '../preferences.js'
 import { dropSuppressedChannels } from '../suppressions.js'
 import { renderTemplate, type RenderedChannels, type TemplateRegistry } from '../templates.js'
@@ -476,6 +477,7 @@ export async function sendNotification(options: {
     if (existing) return { notificationId: existing.id, replay: true as const }
 
     requireSendInput(options.input)
+    const expectsReply = requireExpectsReply(options.input.expectsReply, options.features)
     const recipients = await resolveSendRecipients({
       input: options.input,
       features: options.features,
@@ -483,6 +485,7 @@ export async function sendNotification(options: {
       resolveRecipient: options.resolveRecipient,
       resolveTenantRecipients: options.resolveTenantRecipients,
     })
+    requireSingleReplyRecipient(expectsReply, recipients.length)
     let inline = options.input.inline ?? {}
     let rendered: RenderedChannels | undefined
     let templateId: string | null = null
@@ -830,6 +833,14 @@ export async function sendNotification(options: {
           }
         }
         if (issued) await insertActionRows(tx, issued.rows)
+        if (expectsReply && recipients[0]) {
+          await insertReplyWindow(tx, {
+            notificationId,
+            subjectId: recipients[0].subjectId,
+            expectsReply,
+            createdAt,
+          })
+        }
       })
     } catch (error) {
       const replay = await driver.get<NotificationRow>(
