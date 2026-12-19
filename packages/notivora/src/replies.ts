@@ -22,6 +22,7 @@ export interface ResolvedExpectsReply {
 }
 
 export interface ReplyMedia {
+  kind?: 'audio'
   contentType: string
   providerMediaId: string
   byteLength: number

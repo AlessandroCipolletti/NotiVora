@@ -288,6 +288,8 @@ for (const phrase of [
   'Never ask for a phone number',
   'X-Telegram-Bot-Api-Secret-Token',
   'SHA-256',
+  'provider_thread',
+  'file_id',
 ]) {
   if (!telegramPage.includes(phrase)) fail(`telegram page must contain: ${phrase}`)
 }
@@ -621,6 +623,9 @@ if (!integrationRoot.recipes.includes('reply-resend-fake')) {
 }
 if (!integrationRoot.recipes.includes('reply-twilio-fake')) {
   fail('integration recipes must include reply-twilio-fake.')
+}
+if (!integrationRoot.recipes.includes('reply-telegram-fake')) {
+  fail('integration recipes must include reply-telegram-fake.')
 }
 if (!integrationRoot.recipes.includes('workspace-fanout')) {
   fail('integration recipes must include workspace-fanout.')

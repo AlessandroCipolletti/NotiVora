@@ -414,6 +414,7 @@ export function createNotivoraWithOptions<
         clock: config.clock,
         fallback: config.telegramFallback,
         includeEnv: config.telegramIncludeEnv,
+        onReply: config.onReply,
       })
     },
     async consumeAction(token: string) {

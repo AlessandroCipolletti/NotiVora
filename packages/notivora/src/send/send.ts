@@ -731,6 +731,11 @@ export async function sendNotification(options: {
     let replyTokenHash: string | null = null
     const emailPlan = plans.find((plan) => plan.channels.includes('email'))
     const smsPlan = plans.find((plan) => plan.channels.includes('sms'))
+    const telegramPlan = plans.find((plan) => plan.channels.includes('telegram'))
+    const telegramChat =
+      telegramPlan && first
+        ? await lookupTelegramChat({ databaseUrl: options.databaseUrl, subjectId: first.subjectId })
+        : null
     if (expectsReply && first && emailPlan && options.features.includes('resend')) {
       const domain = await resolveResendReplyDomain({
         databaseUrl: options.databaseUrl,
@@ -869,16 +874,18 @@ export async function sendNotification(options: {
             subjectId: recipients[0].subjectId,
             expectsReply,
             createdAt,
-            channel: replyTokenHash ? 'email' : smsPlan ? 'sms' : 'in_app',
+            channel: replyTokenHash ? 'email' : smsPlan ? 'sms' : telegramPlan ? 'telegram' : 'in_app',
             address: replyTokenHash
               ? recipients[0].email
                 ? recipients[0].email.trim().toLowerCase()
                 : null
               : smsPlan
                 ? (usablePhone(recipients[0].phone) ?? null)
-                : recipients[0].email
-                  ? recipients[0].email.trim().toLowerCase()
-                  : null,
+                : telegramPlan
+                  ? telegramChat
+                  : recipients[0].email
+                    ? recipients[0].email.trim().toLowerCase()
+                    : null,
             replyTokenHash,
           })
         }

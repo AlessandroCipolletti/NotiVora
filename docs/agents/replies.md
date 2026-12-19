@@ -1,8 +1,8 @@
 # Replies
 
-Feature `replies` opens a reply window when `send` includes `expectsReply`. The in-app inbox accepts text. A Resend `email.received` event or a signed Twilio SMS can attach to that window. The host receives `onReply` once per stored inbound row. SES inbound, Telegram replies, WhatsApp, and Slack or Discord thread replies wait for later steps.
+Feature `replies` opens a reply window when `send` includes `expectsReply`. The in-app inbox accepts text. A Resend `email.received` event, a signed Twilio SMS, or a Telegram message can attach to that window. The host receives `onReply` once per stored inbound row. SES inbound, WhatsApp, and Slack or Discord thread replies wait for later steps.
 
-Selecting `replies` migrates `notivora_reply_windows` and `notivora_inbound_messages`. Audio bytes are not stored. `media` is the pointer `{ contentType, providerMediaId, byteLength }` only.
+Selecting `replies` migrates `notivora_reply_windows` and `notivora_inbound_messages`. Audio bytes are not stored. `media` is the pointer `{ kind, contentType, providerMediaId, byteLength }` only.
 
 ## Send
 
@@ -61,6 +61,16 @@ Find open windows whose notification has an SMS delivery to this `From` phone. M
 - Zero or more than one: correlation `ambiguous`, `window_id` is null, and windows stay open
 
 A later SMS with a new `MessageSid` after the window is closed stores `ambiguous` and does not call `onReply`. Ambiguous SMS with more than one open window still calls `onReply` and does not call `onAction`. `Body` is truncated to 8192 and is not logged. A `From` that starts with `whatsapp:` returns 200 and writes nothing.
+
+## Telegram inbound
+
+`POST /notivora/webhooks/telegram` still binds `/start`. Any other text, audio, or voice message looks up the chat endpoint. No endpoint returns 200 and writes nothing.
+
+- `reply_to_message.message_id` matches a Telegram `provider_message_id` → `provider_thread`
+- Else exactly one open window for that subject → `latest_open_window`
+- Else `ambiguous`, `window_id` is null, and windows stay open
+
+A voice or audio message stores the `file_id` pointer and does not store bytes. A window accepts that pointer only when `accept` includes `audio`. The host can call Telegram's file API itself if it needs the audio. See [Telegram](telegram.md).
 
 ## Doctor
 
