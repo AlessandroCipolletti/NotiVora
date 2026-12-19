@@ -1,0 +1,17 @@
+{
+  "package_name": "notivora",
+  "package_version": "0.0.0",
+  "integration_version": 1,
+  "needs_account": false,
+  "hosted_control_plane": "unsupported",
+  "imports": [
+    "notivora/server",
+    "notivora/http",
+    "notivora/types",
+    "notivora/testing",
+    "notivora/manifest",
+    "notivora/mcp"
+  ],
+  "tested_features": [],
+  "recipes": ["placeholder"]
+}

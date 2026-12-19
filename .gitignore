@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.env
+.env.release.local
+*.log
+.DS_Store
+.husky/_
+# graphify (local knowledge graph; rebuilt by hook / graphify update)
+graphify-out/

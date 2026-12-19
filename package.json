@@ -1,0 +1,32 @@
+{
+  "name": "notivora-repo",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.32.1",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "build": "pnpm --filter ./packages/notivora build",
+    "typecheck": "pnpm --filter ./packages/notivora build && tsc -p tsconfig.json --noEmit",
+    "lint": "eslint .",
+    "test": "pnpm --filter ./packages/notivora test",
+    "check:branding": "node scripts/check-branding.js",
+    "manifest:check": "node scripts/manifest-check.mjs",
+    "ci": "pnpm typecheck && pnpm lint && pnpm check:branding && pnpm manifest:check",
+    "verify": "pnpm run ci && pnpm test && pnpm test:release && pnpm run recipes",
+    "test:release": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test --test-reporter=spec scripts/release-lib.test.ts",
+    "release": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/release.ts",
+    "release:dry": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/release.ts --dry-run",
+    "recipes": "node scripts/recipes.mjs",
+    "prepare": "husky"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.1",
+    "@types/node": "^24.10.1",
+    "eslint": "^9.39.1",
+    "husky": "^9.1.7",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.46.2"
+  }
+}

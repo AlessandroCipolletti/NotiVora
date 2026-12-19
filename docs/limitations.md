@@ -1,0 +1,14 @@
+# Limitations
+
+NotiVora is a library inside the host application. These are non-goals:
+
+- Marketing campaigns, bulk blasts, digests, and quiet hours
+- Native APNs and FCM
+- A template editor
+- A second member table
+- Reply interpretation
+- Stored audio bytes
+- A hosted notification cloud
+- Vonage WhatsApp
+- Direct Meta WhatsApp
+- Replacing the host's live websocket stream

@@ -1,0 +1,44 @@
+# Agents working in this repository
+
+NotiVora is a headless notification SDK. There is no NotiVora account and no hosted control plane.
+
+An agent integrating NotiVora into another application starts at [llms.txt](llms.txt) and [skills/notivora/SKILL.md](skills/notivora/SKILL.md). This file is for changing the SDK.
+
+## Commands
+
+From the repository root, with pnpm and Node `>=22.13`:
+
+```bash
+pnpm install
+pnpm run ci
+pnpm run verify
+node packages/notivora/bin/notivora.js --help
+```
+
+| Script | Purpose |
+|--------|---------|
+| `pnpm run ci` | Typecheck, ESLint, branding check, `manifest:check`. **No tests.** Husky pre-commit runs this. |
+| `pnpm run verify` | `ci` + package tests + `test:release` + `recipes`. Run before opening a PR. |
+| `pnpm test` | Package tests under `packages/notivora/test/`. |
+| `pnpm run recipes` | Stub today; replace with real host scenarios. |
+| `pnpm release` / `pnpm release:dry` | Maintainer publish flow (see [docs/releasing.md](docs/releasing.md)). |
+
+GitHub Actions: **`.github/workflows/ci.yml`** runs `pnpm run ci` on push/PR to `main` or `master`. **`.github/workflows/monthly.yml`** runs `pnpm run verify` on a schedule.
+
+## Layout
+
+- `packages/notivora` is the publishable package (`notivora`). Public imports are `notivora/server`, `notivora/http`, `notivora/types`, `notivora/testing`, `notivora/manifest`, and `notivora/mcp`.
+- `docs/agents/capabilities.json` must match `packages/notivora/capabilities.json` (`pnpm manifest:check`).
+- `scripts/release-lib.ts` holds `VERSION_FILES`, `NPM_PACKAGE_NAME`, and tarball rules.
+- `scripts/check-branding.js` fails if a leftover boilerplate package name appears in tracked files.
+
+## Git and collaboration
+
+- Direct pushes to `main` or `master` are for the repository owner only. Other contributors use pull requests.
+- On GitHub, protect the default branch: require a PR before merge and restrict who can push (owner only).
+
+## Safety
+
+- Never log secrets.
+- Never read or write `.env.release.local`.
+- Agents may run `pnpm release` or `pnpm release:dry` only when the user explicitly asks for a release in that request.
