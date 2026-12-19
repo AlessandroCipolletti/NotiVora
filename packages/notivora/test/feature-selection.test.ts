@@ -162,6 +162,8 @@ test('every feature definition has the registry fields', () => {
     for (const key of keys) assert.equal(key in feature, true)
   }
   assert.equal(FEATURES.resend.env.includes('NOTIVORA_REPLY_DOMAIN'), true)
+  assert.equal(FEATURES.resend.env.includes('NOTIVORA_RESEND_WEBHOOK_SECRET'), true)
+  assert.equal(FEATURES.resend.routes.includes('POST /notivora/webhooks/resend'), true)
   assert.equal(FEATURES.ses.env.includes('NOTIVORA_REPLY_DOMAIN'), true)
   assert.equal(FEATURES.routing.requires.any.includes('in-app'), true)
 })

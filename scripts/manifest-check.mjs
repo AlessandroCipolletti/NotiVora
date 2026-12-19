@@ -306,6 +306,9 @@ if (!Array.isArray(integrationRoot.recipes) || !integrationRoot.recipes.includes
 if (!integrationRoot.recipes.includes('resend-send')) {
   fail('integration recipes must include resend-send.')
 }
+if (!integrationRoot.recipes.includes('resend-bounce')) {
+  fail('integration recipes must include resend-bounce.')
+}
 if (!integrationRoot.recipes.includes('authvora-send-mail')) {
   fail('integration recipes must include authvora-send-mail.')
 }

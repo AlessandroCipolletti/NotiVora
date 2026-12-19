@@ -1,0 +1,171 @@
+import { isoNow, systemClock, type Clock } from '../clock.js'
+import { NotivoraError } from '../errors.js'
+import type { FeatureId } from '../features/ids.js'
+import { withDriver } from '../runtime/config-store.js'
+import { resolveEffectiveFeatures } from '../runtime/secrets.js'
+import type { SqlDriver } from '../storage/driver.js'
+import { normalizeEmailAddress } from '../suppressions.js'
+import { resolveResendWebhookSecret, type ResendCredentials } from './resend.js'
+import { verifySvixSignature } from './svix.js'
+
+export interface ResendWebhookResult {
+  status: number
+  body: Record<string, unknown>
+}
+
+interface DeliveryMatch {
+  id: string
+  address: string | null
+  status: string
+}
+
+function header(headers: Headers, name: string): string {
+  return headers.get(name)?.trim() ?? ''
+}
+
+function isUniqueConflict(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error)
+  return /unique|duplicate/i.test(message)
+}
+
+function payloadId(payload: unknown): string {
+  if (payload !== null && typeof payload === 'object' && !Array.isArray(payload)) {
+    const record = payload as { id?: unknown; data?: { id?: unknown } }
+    if (typeof record.id === 'string' && record.id.trim() !== '') return record.id.trim()
+    if (typeof record.data?.id === 'string' && record.data.id.trim() !== '') return record.data.id.trim()
+  }
+  return ''
+}
+
+function eventType(payload: unknown): string {
+  if (payload !== null && typeof payload === 'object' && !Array.isArray(payload)) {
+    const type = (payload as { type?: unknown }).type
+    if (typeof type === 'string') return type
+  }
+  return ''
+}
+
+function emailId(payload: unknown): string {
+  if (payload !== null && typeof payload === 'object' && !Array.isArray(payload)) {
+    const data = (payload as { data?: { email_id?: unknown } }).data
+    if (typeof data?.email_id === 'string' && data.email_id.trim() !== '') return data.email_id.trim()
+  }
+  return ''
+}
+
+function payloadAddress(payload: unknown): string {
+  if (payload !== null && typeof payload === 'object' && !Array.isArray(payload)) {
+    const to = (payload as { data?: { to?: unknown } }).data?.to
+    if (typeof to === 'string' && to.trim() !== '') return normalizeEmailAddress(to)
+    if (Array.isArray(to) && typeof to[0] === 'string' && to[0].trim() !== '') {
+      return normalizeEmailAddress(to[0])
+    }
+  }
+  return ''
+}
+
+async function applyEvent(options: {
+  driver: SqlDriver
+  payload: unknown
+  receivedAt: string
+}): Promise<void> {
+  const type = eventType(options.payload)
+  const messageId = emailId(options.payload)
+  if (!messageId) return
+  const delivery = await options.driver.get<DeliveryMatch>(
+    `SELECT id, address, status FROM notivora_deliveries
+     WHERE provider_message_id = ? AND channel = 'email'`,
+    [messageId],
+  )
+  if (!delivery) return
+  if (type === 'email.delivered') {
+    await options.driver.run(`UPDATE notivora_deliveries SET status = 'delivered' WHERE id = ?`, [delivery.id])
+    return
+  }
+  if (type !== 'email.bounced' && type !== 'email.complained') return
+  const reason = type === 'email.complained' ? 'complaint' : 'bounce'
+  const address = normalizeEmailAddress(delivery.address ?? payloadAddress(options.payload))
+  await options.driver.run(`UPDATE notivora_deliveries SET status = 'bounced' WHERE id = ?`, [delivery.id])
+  if (!address) return
+  try {
+    await options.driver.run(
+      `INSERT INTO notivora_suppressions (address, kind, reason, created_at) VALUES (?, 'email', ?, ?)`,
+      [address, reason, options.receivedAt],
+    )
+  } catch (error) {
+    if (!isUniqueConflict(error)) throw error
+  }
+  await options.driver.run(
+    `UPDATE notivora_deliveries
+     SET status = 'cancelled'
+     WHERE status = 'queued' AND channel = 'email' AND lower(address) = ? AND id != ?`,
+    [address, delivery.id],
+  )
+}
+
+export async function handleResendWebhook(options: {
+  databaseUrl: string
+  installFeatures: FeatureId[]
+  rawBody: string
+  headers: Headers
+  clock?: Clock
+  fallback?: Partial<ResendCredentials>
+  includeEnv?: boolean
+}): Promise<ResendWebhookResult> {
+  const clock = options.clock ?? systemClock
+  const resolved = await resolveEffectiveFeatures({
+    databaseUrl: options.databaseUrl,
+    installFeatures: options.installFeatures,
+  })
+  if (!resolved.features.includes('resend')) {
+    return { status: 404, body: { code: 'NOT_FOUND' } }
+  }
+  const secret = await resolveResendWebhookSecret({
+    databaseUrl: options.databaseUrl,
+    installFeatures: options.installFeatures,
+    fallback: options.fallback?.webhookSecret,
+    includeEnv: options.includeEnv,
+  })
+  const valid =
+    Boolean(secret) &&
+    verifySvixSignature({
+      secret: secret ?? '',
+      payload: options.rawBody,
+      headers: {
+        id: header(options.headers, 'svix-id'),
+        timestamp: header(options.headers, 'svix-timestamp'),
+        signature: header(options.headers, 'svix-signature'),
+      },
+      now: clock.now(),
+    })
+  if (!valid) {
+    return { status: 401, body: { code: 'INBOUND_SIGNATURE_INVALID' } }
+  }
+
+  let payload: unknown
+  try {
+    payload = options.rawBody ? (JSON.parse(options.rawBody) as unknown) : {}
+  } catch {
+    throw new NotivoraError('INVALID_INPUT', 'Request body must be JSON.')
+  }
+
+  const eventId = header(options.headers, 'svix-id') || payloadId(payload)
+  if (!eventId) {
+    throw new NotivoraError('INVALID_INPUT', 'Webhook event id is required.')
+  }
+  const receivedAt = isoNow(clock)
+  await withDriver(options.databaseUrl, async (driver) => {
+    try {
+      await driver.transaction(async (tx) => {
+        await tx.run(
+          `INSERT INTO notivora_provider_events (provider, event_id, received_at) VALUES ('resend', ?, ?)`,
+          [eventId, receivedAt],
+        )
+        await applyEvent({ driver: tx, payload, receivedAt })
+      })
+    } catch (error) {
+      if (!isUniqueConflict(error)) throw error
+    }
+  })
+  return { status: 200, body: { ok: true } }
+}

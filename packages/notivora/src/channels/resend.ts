@@ -10,6 +10,7 @@ export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>
 export interface ResendCredentials {
   apiKey: string
   from: string
+  webhookSecret?: string
 }
 
 function trim(value: string | undefined): string {
@@ -48,6 +49,22 @@ export async function requireResendCredentials(options: {
     throw new NotivoraError('PROVIDER_NOT_CONFIGURED', 'Resend is not configured for this workspace.')
   }
   return credentials
+}
+
+export async function resolveResendWebhookSecret(options: {
+  databaseUrl: string
+  installFeatures: FeatureId[]
+  fallback?: string
+  includeEnv?: boolean
+}): Promise<string | null> {
+  const stored = await resolveProviderCredentials({
+    databaseUrl: options.databaseUrl,
+    installFeatures: options.installFeatures,
+    provider: 'resend',
+    includeEnv: options.includeEnv,
+  })
+  const secret = trim(stored.NOTIVORA_RESEND_WEBHOOK_SECRET) || trim(options.fallback)
+  return secret || null
 }
 
 function errorCodeFromBody(body: unknown, apiKey: string): string {

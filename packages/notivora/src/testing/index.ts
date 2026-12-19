@@ -6,6 +6,7 @@ import { createNotivoraWithOptions, type NotivoraClient } from '../server/create
 import { sqliteMemoryUrl } from '../storage/driver.js'
 import { createEmailTransport } from '../channels/email.js'
 import { type FetchLike } from '../channels/resend.js'
+import { signSvixPayload } from '../channels/svix.js'
 import { resolveFeatureSelection } from '../features/registry.js'
 import type { TransportAdapter, TransportMessage } from '../send/types.js'
 import type { TemplateRegistry } from '../templates.js'
@@ -14,6 +15,9 @@ import { createSmtpFakeSocket, type SmtpCapture } from './smtp-fake.js'
 
 export { createSmtpFakeSocket }
 export type { SmtpCapture }
+export { signSvixPayload }
+
+export const TEST_RESEND_WEBHOOK_SECRET = `whsec_${Buffer.from('notivora-test-webhook-secret').toString('base64')}`
 
 export { PACKAGE_VERSION }
 export type { TransportAdapter, TransportMessage }
@@ -162,6 +166,7 @@ export async function createNotivoraForTests(options?: {
   const resendFallback = {
     apiKey: 're_test_helper',
     from: 'noreply@notivora.test',
+    webhookSecret: TEST_RESEND_WEBHOOK_SECRET,
   }
   const smtpFallback = {
     url: 'smtp://helper:helper-secret@127.0.0.1:587',

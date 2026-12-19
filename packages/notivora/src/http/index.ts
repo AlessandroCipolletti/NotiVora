@@ -23,6 +23,7 @@ function json(status: number, body: unknown): Response {
 
 function errorStatus(code: string): number {
   if (code === 'UNAUTHENTICATED') return 401
+  if (code === 'INBOUND_SIGNATURE_INVALID') return 401
   if (code === 'FORBIDDEN') return 403
   if (code === 'NOT_FOUND') return 404
   if (code === 'PROVIDER_GROUP_CONFLICT') return 409
@@ -87,6 +88,15 @@ export function createNotivoraHandler(options: NotivoraHandlerOptions): (request
     try {
       if (request.method === 'GET' && path === `${prefix}/health`) {
         return json(200, { ok: true })
+      }
+
+      if (request.method === 'POST' && path === `${prefix}/webhooks/resend`) {
+        if (!(await notifications.resendWebhookEnabled())) {
+          return json(404, { code: 'NOT_FOUND' })
+        }
+        const rawBody = await request.text()
+        const result = await notifications.handleResendWebhook({ rawBody, headers: request.headers })
+        return json(result.status, result.body)
       }
 
       const inboxReadMatch = path.match(new RegExp(`^${prefixPattern}/inbox/([^/]+)/read$`))

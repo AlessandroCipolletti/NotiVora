@@ -34,6 +34,8 @@
 - Pick channels from a routing policy when send omits them, stop fallback after the first accepted send, and mark `routing` tested. Preset `product` stays untested.
 - Keep fallback walking when email is unconfigured or opted out, store the first fallback delivery with the notification, and treat a due `sendAt` as ready to dispatch.
 - Fail doctor when Resend or SMTP is missing `NOTIVORA_EMAIL_FROM`, keep a Resend 4xx body from storing the API key, and document that AuthVora mail needs inline email.
+- Verify Resend webhooks, mark deliveries delivered or bounced, and suppress a bounced address.
+- Reject Resend webhook timestamps more than 5 minutes away, keep a workspace webhook secret from validating the install path, and drop a suppressed email while still sending in-app.
 
 ## 0.0.0 - 2026-12-19
 

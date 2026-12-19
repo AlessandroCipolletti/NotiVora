@@ -51,6 +51,7 @@ await notivora.config.setSecret({
   values: {
     NOTIVORA_RESEND_API_KEY: 'replace-with-host-secret',
     NOTIVORA_EMAIL_FROM: 'noreply@example.com',
+    NOTIVORA_RESEND_WEBHOOK_SECRET: 'replace-with-host-secret',
   },
   actorSubjectId: 'admin-1',
 })
@@ -73,7 +74,7 @@ A later `setSecret` merges the new keys into the stored record for that provider
 `values` accepts only the registry env keys for that provider:
 
 - `smtp`: `NOTIVORA_SMTP_URL`, `NOTIVORA_EMAIL_FROM`
-- `resend`: `NOTIVORA_RESEND_API_KEY`, `NOTIVORA_EMAIL_FROM`, `NOTIVORA_REPLY_DOMAIN`
+- `resend`: `NOTIVORA_RESEND_API_KEY`, `NOTIVORA_EMAIL_FROM`, `NOTIVORA_RESEND_WEBHOOK_SECRET`, `NOTIVORA_REPLY_DOMAIN`
 - `ses`: `NOTIVORA_SES_REGION`, `NOTIVORA_SES_ACCESS_KEY_ID`, `NOTIVORA_SES_SECRET_ACCESS_KEY`, `NOTIVORA_EMAIL_FROM`, `NOTIVORA_REPLY_DOMAIN`
 - `brevo`: `NOTIVORA_BREVO_API_KEY`, `NOTIVORA_EMAIL_FROM`, `NOTIVORA_EMAIL_FROM_NAME`
 - `twilio-sms`: `NOTIVORA_TWILIO_ACCOUNT_SID`, `NOTIVORA_TWILIO_AUTH_TOKEN`, `NOTIVORA_TWILIO_SMS_FROM`

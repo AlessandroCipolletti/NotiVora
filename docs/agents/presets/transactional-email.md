@@ -42,6 +42,7 @@ Do not create these host tables:
 - `PUT /notivora/preferences`
 - `GET /notivora/unsubscribe/:token`
 - `POST /notivora/unsubscribe/:token`
+- `POST /notivora/webhooks/resend`
 
 ## Env
 
@@ -49,6 +50,7 @@ Do not create these host tables:
 - `NOTIVORA_FEATURES=transactional-email`
 - `NOTIVORA_RESEND_API_KEY`
 - `NOTIVORA_EMAIL_FROM`
+- `NOTIVORA_RESEND_WEBHOOK_SECRET`
 - `NOTIVORA_UNSUBSCRIBE_SECRET`
 - `NOTIVORA_UNSUBSCRIBE_BASE_URL`
 

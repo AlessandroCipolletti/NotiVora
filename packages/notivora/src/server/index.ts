@@ -16,6 +16,7 @@ export type {
 export type { CreateNotivoraConfig, NotivoraClient, NotivoraClientFor, SendInputFor } from './create.js'
 export type { DoctorReport } from '../doctor.js'
 export type { FetchLike } from '../channels/resend.js'
+export type { ResendWebhookResult } from '../channels/resend-webhook.js'
 export type { SmtpSocket, SmtpSocketFactory } from '../channels/smtp.js'
 export { defineTemplates } from '../templates.js'
 export type {

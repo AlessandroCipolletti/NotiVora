@@ -27,6 +27,7 @@ import { bindTemplates } from '../template-store.js'
 import { defineTemplates, type TemplateRegistry } from '../templates.js'
 import { createEmailTransport } from '../channels/email.js'
 import { type FetchLike, type ResendCredentials } from '../channels/resend.js'
+import { handleResendWebhook, type ResendWebhookResult } from '../channels/resend-webhook.js'
 import type { SmtpCredentials, SmtpSocketFactory } from '../channels/smtp.js'
 import type { BrevoCredentials } from '../channels/brevo.js'
 import { normalizeRoutingConfig, type RoutingConfig } from '../routing.js'
@@ -74,6 +75,8 @@ export interface NotivoraClient {
   preferences: PreferencesApi
   preferencesEnabled(tenantId?: string): Promise<boolean>
   unsubscribe(token: string): Promise<PreferenceRow>
+  resendWebhookEnabled(): Promise<boolean>
+  handleResendWebhook(input: { rawBody: string; headers: Headers }): Promise<ResendWebhookResult>
 }
 
 type Trim<S extends string> = S extends ` ${infer Rest}` ? Trim<Rest> : S extends `${infer Rest} ` ? Trim<Rest> : S
@@ -217,6 +220,25 @@ export function createNotivoraWithOptions<
         secret: unsubscribeSecret,
         token,
         clock: config.clock,
+      })
+    },
+    async resendWebhookEnabled() {
+      const resolved = await resolveEffectiveFeatures({
+        databaseUrl: config.databaseUrl,
+        installFeatures: features,
+      })
+      return resolved.features.includes('resend')
+    },
+    async handleResendWebhook(input) {
+      if (autoMigrate) await migrate({ databaseUrl: config.databaseUrl, features })
+      return handleResendWebhook({
+        databaseUrl: config.databaseUrl,
+        installFeatures: features,
+        rawBody: input.rawBody,
+        headers: input.headers,
+        clock: config.clock,
+        fallback: config.resendFallback,
+        includeEnv: config.resendIncludeEnv,
       })
     },
     async migrate() {

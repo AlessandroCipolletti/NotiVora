@@ -8,6 +8,7 @@ import { requireResendCredentials, type ResendCredentials } from '../channels/re
 import { requireSmtpCredentials, type SmtpCredentials } from '../channels/smtp.js'
 import { parseBrevoTemplateId, requireBrevoCredentials, type BrevoCredentials } from '../channels/brevo.js'
 import { optedOutChannels, unsubscribeHeaders } from '../preferences.js'
+import { dropSuppressedChannels } from '../suppressions.js'
 import { renderTemplate, type RenderedChannels, type TemplateRegistry } from '../templates.js'
 import { resolveRoutingRule, type RoutingConfig, type RoutingMode } from '../routing.js'
 import { addressFor, featureEnablesChannel, isSendChannel } from './channels.js'
@@ -362,6 +363,11 @@ export async function sendNotification(options: {
       tenantId: options.input.tenantId,
       category: options.input.category,
       channels: planned.channels,
+    })
+    channels = await dropSuppressedChannels({
+      driver,
+      channels,
+      email: options.input.to.email,
     })
     let fallback = planned.mode === 'fallback' && channels.length > 0
     if (channels.includes('email')) {

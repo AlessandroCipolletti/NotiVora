@@ -252,12 +252,14 @@ test('doctor JSON does not contain the planted key', async () => {
       values: {
         NOTIVORA_RESEND_API_KEY: PLANTED,
         NOTIVORA_EMAIL_FROM: 'noreply@example.com',
+        NOTIVORA_RESEND_WEBHOOK_SECRET: 'whsec_planted_webhook_secret_do_not_leak',
       },
       actorSubjectId: 'admin-1',
     })
     const report = await notivora.doctor()
     const json = JSON.stringify(report)
     assert.equal(json.includes(PLANTED), false)
+    assert.equal(json.includes('whsec_planted_webhook_secret_do_not_leak'), false)
     assert.equal(json.includes('api_key'), false)
     assert.equal(report.providers.some((provider) => provider.id === 'resend' && provider.configured), true)
     assert.equal(report.ok, true)
@@ -306,6 +308,7 @@ test('environment credentials configure a provider without NOTIVORA_CONFIG_SECRE
       NOTIVORA_CONFIG_SECRET: undefined,
       NOTIVORA_RESEND_API_KEY: 'env-only-resend-key',
       NOTIVORA_EMAIL_FROM: 'env@example.com',
+      NOTIVORA_RESEND_WEBHOOK_SECRET: 'whsec_env_only_webhook_secret',
     },
     async () => {
       const { notivora } = await ready('resend')
@@ -464,6 +467,7 @@ test('CLI doctor JSON does not contain a planted stored key', async () => {
       values: {
         NOTIVORA_RESEND_API_KEY: PLANTED,
         NOTIVORA_EMAIL_FROM: 'noreply@example.com',
+        NOTIVORA_RESEND_WEBHOOK_SECRET: 'whsec_cli_doctor_webhook_secret',
       },
       actorSubjectId: 'admin-1',
     })

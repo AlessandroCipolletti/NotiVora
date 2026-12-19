@@ -25,7 +25,12 @@ export const EMAIL_FEATURES = {
     requires: { all: [], any: [] },
     tables: [...SHARED_EMAIL_EVENTS],
     routes: ['POST /notivora/webhooks/resend'],
-    env: ['NOTIVORA_RESEND_API_KEY', 'NOTIVORA_EMAIL_FROM', 'NOTIVORA_REPLY_DOMAIN'],
+    env: [
+      'NOTIVORA_RESEND_API_KEY',
+      'NOTIVORA_EMAIL_FROM',
+      'NOTIVORA_RESEND_WEBHOOK_SECRET',
+      'NOTIVORA_REPLY_DOMAIN',
+    ],
     tasks: [],
     liveState: 'Queued Resend deliveries block disable until they finish or are cancelled.',
     docs: 'docs/agents/resend.md',

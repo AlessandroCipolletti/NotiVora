@@ -20,7 +20,7 @@ node packages/notivora/bin/notivora.js --help
 | `pnpm run ci` | Typecheck, ESLint, branding check, `manifest:check`. **No tests.** Husky pre-commit runs this. |
 | `pnpm run verify` | `ci` + package tests + `test:release` + `recipes`. Run before opening a PR. |
 | `pnpm test` | Package tests under `packages/notivora/test/`. |
-| `pnpm run recipes` | Runs `core-send`, `inbox-send`, `resend-send`, `authvora-send-mail`, `smtp-send`, `brevo-template-send`, and the express-minimal example check. |
+| `pnpm run recipes` | Runs `core-send`, `inbox-send`, `resend-send`, `resend-bounce`, `authvora-send-mail`, `smtp-send`, `brevo-template-send`, and the express-minimal example check. |
 | `pnpm release` / `pnpm release:dry` | Maintainer publish flow (see [docs/releasing.md](docs/releasing.md)). |
 
 GitHub Actions: **`.github/workflows/ci.yml`** runs `pnpm run ci` on push/PR to `main` or `master`. **`.github/workflows/monthly.yml`** runs `pnpm run verify` on a schedule.
@@ -40,7 +40,7 @@ GitHub Actions: **`.github/workflows/ci.yml`** runs `pnpm run ci` on push/PR to 
 - Preset `inbox` is tested. Host tests use `createNotivoraForTests` from `notivora/testing`. The inbox preset page is `docs/agents/presets/inbox.md`.
 - Templates are code objects from `defineTemplates`. `send({ template, data })` renders them. There is no template table.
 - Preferences opt out `transactional` and `product` per channel. `security` stays locked. Unsubscribe tokens use `NOTIVORA_UNSUBSCRIBE_SECRET`.
-- Feature `resend` posts to Resend with `fetch`. Tests use a fake `fetch`.
+- Feature `resend` posts to Resend with `fetch`. Tests use a fake `fetch`. A verified Resend webhook marks delivered or bounced and suppresses the address.
 - Feature `smtp` sends through an injected socket factory. Tests use a fake socket. SMTP is send-only and cannot be selected with Resend.
 - Feature `brevo` posts a numeric template id and params with `fetch`. Tests use a fake `fetch`. Brevo is send-only and cannot be selected with Resend, SMTP, or SES.
 - Feature `routing` picks channels when `send` omits them. Fallback stops after the first accepted send. Routing adds no table. Preset `product` stays untested.
