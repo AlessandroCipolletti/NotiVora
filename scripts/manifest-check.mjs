@@ -56,9 +56,10 @@ const TESTED_ALLOWLIST = {
   smtp: 'packages/notivora/test/smtp.test.ts',
   brevo: 'packages/notivora/test/brevo.test.ts',
   routing: 'packages/notivora/test/routing.test.ts',
+  audiences: 'packages/notivora/test/audiences.test.ts',
 }
 
-const TESTED_FEATURES = ['in-app', 'templates', 'preferences', 'resend', 'smtp', 'brevo', 'routing']
+const TESTED_FEATURES = ['in-app', 'templates', 'preferences', 'resend', 'smtp', 'brevo', 'routing', 'audiences']
 
 const REQUIRED_REPLACES = [
   'notifications',
@@ -186,6 +187,25 @@ if (routingFeature?.status !== 'present' || routingFeature?.tested !== true) {
 if (!existsSync(path.join(root, 'docs/agents/routing.md'))) {
   fail('docs/agents/routing.md is missing.')
 }
+const audiencesFeature = capabilitiesPkg.features?.audiences
+if (audiencesFeature?.status !== 'present' || audiencesFeature?.tested !== true) {
+  fail('feature audiences must be present and tested.')
+}
+if (!existsSync(path.join(root, 'docs/agents/audiences.md'))) {
+  fail('docs/agents/audiences.md is missing.')
+}
+const audiencesPage = readFileSync(path.join(root, 'docs/agents/audiences.md'), 'utf8')
+for (const phrase of [
+  'resolveTenantRecipients',
+  'RECIPIENT_RESOLVER_MISSING',
+  'AUDIENCE_TOO_LARGE',
+  'AUDIENCE_AND_TO',
+  'revokeUndelivered',
+  'exceptActor',
+  'Do not loop `send` per member.',
+]) {
+  if (!audiencesPage.includes(phrase)) fail(`audiences page must contain: ${phrase}`)
+}
 const routingPage = readFileSync(path.join(root, 'docs/agents/routing.md'), 'utf8')
 for (const phrase of ['byTemplate', 'NO_ROUTE', "mode: 'fallback'", 'Leave the rest uncreated']) {
   if (!routingPage.includes(phrase)) fail(`routing page must contain: ${phrase}`)
@@ -268,6 +288,9 @@ if (!integrationRoot.tested_features.includes('brevo')) {
 if (!integrationRoot.tested_features.includes('routing')) {
   fail('integration tested_features must include routing.')
 }
+if (!integrationRoot.tested_features.includes('audiences')) {
+  fail('integration tested_features must include audiences.')
+}
 if (
   integrationRoot.tested_features.some(
     (id) =>
@@ -277,11 +300,12 @@ if (
       id !== 'resend' &&
       id !== 'smtp' &&
       id !== 'brevo' &&
-      id !== 'routing',
+      id !== 'routing' &&
+      id !== 'audiences',
   )
 ) {
   fail(
-    'integration tested_features must not include a feature other than in-app, templates, preferences, resend, smtp, brevo, or routing.',
+    'integration tested_features must not include a feature other than in-app, templates, preferences, resend, smtp, brevo, routing, or audiences.',
   )
 }
 if (!integrationRoot.tested_presets?.includes('transactional-email')) {
@@ -317,6 +341,9 @@ if (!integrationRoot.recipes.includes('smtp-send')) {
 }
 if (!integrationRoot.recipes.includes('brevo-template-send')) {
   fail('integration recipes must include brevo-template-send.')
+}
+if (!integrationRoot.recipes.includes('workspace-fanout')) {
+  fail('integration recipes must include workspace-fanout.')
 }
 
 const llmsPath = path.join(root, 'llms.txt')

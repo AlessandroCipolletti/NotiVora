@@ -11,6 +11,11 @@ import { optedOutChannels, unsubscribeHeaders } from '../preferences.js'
 import { dropSuppressedChannels } from '../suppressions.js'
 import { renderTemplate, type RenderedChannels, type TemplateRegistry } from '../templates.js'
 import { resolveRoutingRule, type RoutingConfig, type RoutingMode } from '../routing.js'
+import {
+  resolveSendRecipients,
+  type ResolveRecipient,
+  type ResolveTenantRecipients,
+} from '../audiences.js'
 import { addressFor, featureEnablesChannel, isSendChannel } from './channels.js'
 import { dispatchDue } from './dispatch.js'
 import {
@@ -18,9 +23,26 @@ import {
   type SendChannel,
   type SendInline,
   type SendInput,
+  type SendRecipient,
   type SendResult,
   type TransportAdapter,
 } from './types.js'
+
+function channelNeedsAddress(channel: SendChannel): boolean {
+  return channel === 'email' || channel === 'sms' || channel === 'whatsapp'
+}
+
+function missingAddressChannels(channels: SendChannel[], recipient: SendRecipient): SendChannel[] {
+  return channels.filter((channel) => {
+    if (channel === 'email') return !recipient.email
+    if (channel === 'sms' || channel === 'whatsapp') return !recipient.phone
+    return false
+  })
+}
+
+function dropMissingAddressChannels(channels: SendChannel[], recipient: SendRecipient): SendChannel[] {
+  return channels.filter((channel) => !missingAddressChannels([channel], recipient).includes(channel))
+}
 
 interface NotificationRow {
   id: string
@@ -55,13 +77,17 @@ function requireSendInput(input: SendInput): void {
       }
     }
   }
-  if (!input.to || typeof input.to.subjectId !== 'string' || input.to.subjectId.trim() === '') {
-    throw new NotivoraError('INVALID_INPUT', 'to.subjectId is required.')
-  }
-  for (const field of ['email', 'phone', 'locale'] as const) {
-    if (input.to[field] !== undefined && typeof input.to[field] !== 'string') {
-      throw new NotivoraError('INVALID_INPUT', `to.${field} must be a string.`)
+  if (input.to) {
+    if (typeof input.to.subjectId !== 'string' || input.to.subjectId.trim() === '') {
+      throw new NotivoraError('INVALID_INPUT', 'to.subjectId is required.')
     }
+    for (const field of ['email', 'phone', 'locale'] as const) {
+      if (input.to[field] !== undefined && typeof input.to[field] !== 'string') {
+        throw new NotivoraError('INVALID_INPUT', `to.${field} must be a string.`)
+      }
+    }
+  } else if (!input.audience) {
+    throw new NotivoraError('INVALID_INPUT', 'to.subjectId is required.')
   }
   if (input.inline) {
     if (input.inline.title !== undefined && typeof input.inline.title !== 'string') {
@@ -151,7 +177,7 @@ function resolveChannels(
 async function insertDelivery(options: {
   databaseUrl: string
   notificationId: string
-  input: SendInput
+  recipient: SendRecipient
   channel: SendChannel
   nextAttemptAt: string
   createdAt: string
@@ -165,9 +191,9 @@ async function insertDelivery(options: {
       [
         id,
         options.notificationId,
-        options.input.to.subjectId,
+        options.recipient.subjectId,
         options.channel,
-        addressFor(options.channel, options.input.to),
+        addressFor(options.channel, options.recipient),
         options.nextAttemptAt,
         options.createdAt,
       ],
@@ -255,7 +281,7 @@ async function walkFallback(options: {
   databaseUrl: string
   notificationId: string
   channels: SendChannel[]
-  input: SendInput
+  recipient: SendRecipient
   nextAttemptAt: string
   createdAt: string
   firstDeliveryId?: string
@@ -272,7 +298,7 @@ async function walkFallback(options: {
         : await insertDelivery({
             databaseUrl: options.databaseUrl,
             notificationId: options.notificationId,
-            input: options.input,
+            recipient: options.recipient,
             channel,
             nextAttemptAt: options.nextAttemptAt,
             createdAt: options.createdAt,
@@ -306,6 +332,23 @@ function renderedInline(channels: RenderedChannels, fallback: SendInline | undef
   return fallback ?? {}
 }
 
+function snapshotRecipient(recipient: SendRecipient): SendRecipient {
+  return {
+    subjectId: recipient.subjectId,
+    ...(recipient.email ? { email: recipient.email } : {}),
+    ...(recipient.phone ? { phone: recipient.phone } : {}),
+    ...(recipient.locale ? { locale: recipient.locale } : {}),
+  }
+}
+
+interface RecipientPlan {
+  recipient: SendRecipient
+  channels: SendChannel[]
+  missing: SendChannel[]
+  fallback: boolean
+  firstDeliveryId?: string
+}
+
 export async function sendNotification(options: {
   databaseUrl: string
   input: SendInput
@@ -324,6 +367,9 @@ export async function sendNotification(options: {
   brevoFallback?: Partial<BrevoCredentials>
   brevoIncludeEnv?: boolean
   routing?: RoutingConfig
+  maxRecipients?: number
+  resolveRecipient?: ResolveRecipient
+  resolveTenantRecipients?: ResolveTenantRecipients
 }): Promise<SendResult> {
   const clock = options.clock ?? systemClock
   const idempotencyKey = requireIdempotencyKey(options.input)
@@ -337,6 +383,13 @@ export async function sendNotification(options: {
     if (existing) return { notificationId: existing.id, replay: true as const }
 
     requireSendInput(options.input)
+    const recipients = await resolveSendRecipients({
+      input: options.input,
+      features: options.features,
+      maxRecipients: options.maxRecipients ?? 100,
+      resolveRecipient: options.resolveRecipient,
+      resolveTenantRecipients: options.resolveTenantRecipients,
+    })
     let inline = options.input.inline ?? {}
     let rendered: RenderedChannels | undefined
     let templateId: string | null = null
@@ -348,7 +401,7 @@ export async function sendNotification(options: {
         templates: options.templates,
         templateId: options.input.template.trim(),
         data: options.input.data ?? {},
-        locale: options.input.to.locale,
+        locale: recipients[0]?.locale ?? options.input.to?.locale,
       })
       rendered = renderedTemplate.channels
       inline = renderedInline(rendered, options.input.inline)
@@ -356,22 +409,37 @@ export async function sendNotification(options: {
     }
     const nextAttemptAt = options.input.sendAt ? new Date(options.input.sendAt).toISOString() : createdAt
     const planned = resolveChannels(options.input, options.features, options.routing, templateId)
-    let channels = await optedOutChannels({
-      driver,
-      features: options.features,
-      subjectId: options.input.to.subjectId,
-      tenantId: options.input.tenantId,
-      category: options.input.category,
-      channels: planned.channels,
-    })
-    channels = await dropSuppressedChannels({
-      driver,
-      channels,
-      email: options.input.to.email,
-    })
-    let fallback = planned.mode === 'fallback' && channels.length > 0
-    if (channels.includes('email')) {
-      const emailOnly = channels.every((channel) => channel === 'email')
+    const plans: RecipientPlan[] = []
+    for (const recipient of recipients) {
+      let channels = await optedOutChannels({
+        driver,
+        features: options.features,
+        subjectId: recipient.subjectId,
+        tenantId: options.input.tenantId,
+        category: options.input.category,
+        channels: planned.channels,
+      })
+      channels = await dropSuppressedChannels({
+        driver,
+        channels,
+        email: recipient.email,
+      })
+      const missing =
+        options.input.audience && channels.some(channelNeedsAddress)
+          ? missingAddressChannels(channels, recipient)
+          : []
+      if (missing.length > 0) {
+        channels = dropMissingAddressChannels(channels, recipient)
+      }
+      plans.push({
+        recipient,
+        channels,
+        missing,
+        fallback: planned.mode === 'fallback' && channels.length > 0,
+      })
+    }
+    const anyEmail = plans.some((plan) => plan.channels.includes('email'))
+    if (anyEmail) {
       try {
         await requireEmailReady({
           databaseUrl: options.databaseUrl,
@@ -387,28 +455,47 @@ export async function sendNotification(options: {
           brevoIncludeEnv: options.brevoIncludeEnv,
         })
       } catch (error) {
-        if (!(fallback && !emailOnly && emailUnready(error))) throw error
-        channels = channels.filter((channel) => channel !== 'email')
-        if (channels.length === 0) {
-          throw new NotivoraError('NO_ROUTE', 'No channel is available. Enable in-app or pass an enabled channel.')
+        const canSkipEmail = plans.every((plan) => {
+          if (!plan.channels.includes('email')) return true
+          const emailOnly = plan.channels.every((channel) => channel === 'email')
+          return plan.fallback && !emailOnly && emailUnready(error)
+        })
+        if (!canSkipEmail) throw error
+        for (const plan of plans) {
+          if (!plan.channels.includes('email')) continue
+          plan.channels = plan.channels.filter((channel) => channel !== 'email')
+          if (plan.channels.length === 0) {
+            throw new NotivoraError('NO_ROUTE', 'No channel is available. Enable in-app or pass an enabled channel.')
+          }
+          plan.fallback = true
         }
-        fallback = true
       }
     }
-    const headers =
-      options.features.includes('preferences') && channels.includes('email')
-        ? unsubscribeHeaders({
-            secret: options.unsubscribeSecret,
-            baseUrl: options.unsubscribeBaseUrl,
-            prefix: options.httpPrefix,
-            subjectId: options.input.to.subjectId,
-            category: options.input.category,
-            channel: 'email',
-            clock,
-          })
-        : undefined
+    const headersBySubject: Record<string, Record<string, string>> = {}
+    if (options.features.includes('preferences')) {
+      for (const plan of plans) {
+        if (!plan.channels.includes('email')) continue
+        const headers = unsubscribeHeaders({
+          secret: options.unsubscribeSecret,
+          baseUrl: options.unsubscribeBaseUrl,
+          prefix: options.httpPrefix,
+          subjectId: plan.recipient.subjectId,
+          category: options.input.category,
+          channel: 'email',
+          clock,
+        })
+        if (headers) headersBySubject[plan.recipient.subjectId] = headers
+      }
+    }
+    const first = recipients[0]
+    const singleHeaders = recipients.length === 1 && first ? headersBySubject[first.subjectId] : undefined
     const notificationId = randomUUID()
-    const firstDeliveryId = fallback ? randomUUID() : undefined
+    const useFallback = plans.some((plan) => plan.fallback)
+    if (useFallback) {
+      for (const plan of plans) {
+        if (plan.fallback && plan.channels[0]) plan.firstDeliveryId = randomUUID()
+      }
+    }
     try {
       await driver.transaction(async (tx) => {
         await tx.run(
@@ -424,21 +511,53 @@ export async function sendNotification(options: {
               data: options.input.data ?? {},
               inline,
               ...(rendered ? { rendered } : {}),
-              ...(headers ? { headers } : {}),
-              to: {
-                subjectId: options.input.to.subjectId,
-                ...(options.input.to.email ? { email: options.input.to.email } : {}),
-                ...(options.input.to.phone ? { phone: options.input.to.phone } : {}),
-                ...(options.input.to.locale ? { locale: options.input.to.locale } : {}),
-              },
+              ...(singleHeaders ? { headers: singleHeaders } : {}),
+              ...(Object.keys(headersBySubject).length > 0 ? { headersBySubject } : {}),
+              ...(first ? { to: snapshotRecipient(first) } : {}),
+              recipients: recipients.map(snapshotRecipient),
             }),
             options.input.actorSubjectId ?? null,
             options.input.tenantId ?? null,
             createdAt,
           ],
         )
-        if (!fallback) {
-          for (const channel of channels) {
+        for (const plan of plans) {
+          for (const channel of plan.missing) {
+            await tx.run(
+              `INSERT INTO notivora_deliveries
+                (id, notification_id, subject_id, channel, address, status, attempts, next_attempt_at, last_error_code, created_at)
+               VALUES (?, ?, ?, ?, ?, 'failed', 0, ?, 'ADDRESS_MISSING', ?)`,
+              [
+                randomUUID(),
+                notificationId,
+                plan.recipient.subjectId,
+                channel,
+                null,
+                nextAttemptAt,
+                createdAt,
+              ],
+            )
+          }
+          if (plan.fallback) {
+            if (plan.firstDeliveryId && plan.channels[0]) {
+              await tx.run(
+                `INSERT INTO notivora_deliveries
+                  (id, notification_id, subject_id, channel, address, status, attempts, next_attempt_at, created_at)
+                 VALUES (?, ?, ?, ?, ?, 'queued', 0, ?, ?)`,
+                [
+                  plan.firstDeliveryId,
+                  notificationId,
+                  plan.recipient.subjectId,
+                  plan.channels[0],
+                  addressFor(plan.channels[0], plan.recipient),
+                  nextAttemptAt,
+                  createdAt,
+                ],
+              )
+            }
+            continue
+          }
+          for (const channel of plan.channels) {
             await tx.run(
               `INSERT INTO notivora_deliveries
                 (id, notification_id, subject_id, channel, address, status, attempts, next_attempt_at, created_at)
@@ -446,29 +565,14 @@ export async function sendNotification(options: {
               [
                 randomUUID(),
                 notificationId,
-                options.input.to.subjectId,
+                plan.recipient.subjectId,
                 channel,
-                addressFor(channel, options.input.to),
+                addressFor(channel, plan.recipient),
                 nextAttemptAt,
                 createdAt,
               ],
             )
           }
-        } else if (firstDeliveryId && channels[0]) {
-          await tx.run(
-            `INSERT INTO notivora_deliveries
-              (id, notification_id, subject_id, channel, address, status, attempts, next_attempt_at, created_at)
-             VALUES (?, ?, ?, ?, ?, 'queued', 0, ?, ?)`,
-            [
-              firstDeliveryId,
-              notificationId,
-              options.input.to.subjectId,
-              channels[0],
-              addressFor(channels[0], options.input.to),
-              nextAttemptAt,
-              createdAt,
-            ],
-          )
         }
       })
     } catch (error) {
@@ -479,21 +583,31 @@ export async function sendNotification(options: {
       if (replay) return { notificationId: replay.id, replay: true as const }
       throw error
     }
-    return { notificationId, replay: false as const, fallback, channels, nextAttemptAt, createdAt, firstDeliveryId }
+    return {
+      notificationId,
+      replay: false as const,
+      plans,
+      nextAttemptAt,
+      createdAt,
+      useFallback,
+    }
   })
 
-  if (!stored.replay && stored.fallback) {
-    await walkFallback({
-      databaseUrl: options.databaseUrl,
-      notificationId: stored.notificationId,
-      channels: stored.channels,
-      input: options.input,
-      nextAttemptAt: stored.nextAttemptAt,
-      createdAt: stored.createdAt,
-      firstDeliveryId: stored.firstDeliveryId,
-      transport: options.transport,
-      clock,
-    })
+  if (!stored.replay && stored.useFallback) {
+    for (const plan of stored.plans) {
+      if (!plan.fallback || plan.channels.length === 0) continue
+      await walkFallback({
+        databaseUrl: options.databaseUrl,
+        notificationId: stored.notificationId,
+        channels: plan.channels,
+        recipient: plan.recipient,
+        nextAttemptAt: stored.nextAttemptAt,
+        createdAt: stored.createdAt,
+        firstDeliveryId: plan.firstDeliveryId,
+        transport: options.transport,
+        clock,
+      })
+    }
   } else if (!stored.replay) {
     await dispatchDue({
       databaseUrl: options.databaseUrl,

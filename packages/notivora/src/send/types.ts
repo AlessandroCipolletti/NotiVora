@@ -22,6 +22,25 @@ export interface SendRecipient {
   locale?: string
 }
 
+export interface TenantRecipient {
+  subjectId: string
+  role: string
+  email?: string
+  phone?: string
+}
+
+export interface SendAudience {
+  roles?: string[]
+  subjectIds?: string[]
+  exceptActor?: boolean
+}
+
+export interface SendExpectsReply {
+  ttl?: string
+  policy?: string
+  accept?: string[]
+}
+
 export interface SendInline {
   title?: string
   body?: string
@@ -29,7 +48,8 @@ export interface SendInline {
 
 export interface SendInput {
   idempotencyKey: string
-  to: SendRecipient
+  to?: SendRecipient
+  audience?: SendAudience
   category: SendCategory
   channels?: SendChannel[]
   inline?: SendInline
@@ -38,6 +58,7 @@ export interface SendInput {
   sendAt?: string
   tenantId?: string
   actorSubjectId?: string
+  expectsReply?: SendExpectsReply | boolean
 }
 
 export interface SendDeliveryResult {

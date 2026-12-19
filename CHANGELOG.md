@@ -36,6 +36,8 @@
 - Fail doctor when Resend or SMTP is missing `NOTIVORA_EMAIL_FROM`, keep a Resend 4xx body from storing the API key, and document that AuthVora mail needs inline email.
 - Verify Resend webhooks, mark deliveries delivered or bounced, and suppress a bounced address.
 - Reject Resend webhook timestamps more than 5 minutes away, keep a workspace webhook secret from validating the install path, and drop a suppressed email while still sending in-app.
+- Fan one event out to a tenant audience, skip the actor by default, cap recipients at 100, and mark `audiences` tested. Preset `workspace` stays untested.
+- Record `ADDRESS_MISSING` per audience recipient, keep per-person unsubscribe headers, and consume the idempotency key when actor exclusion leaves nobody.
 
 ## 0.0.0 - 2026-12-19
 

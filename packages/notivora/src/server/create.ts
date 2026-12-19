@@ -31,6 +31,13 @@ import { handleResendWebhook, type ResendWebhookResult } from '../channels/resen
 import type { SmtpCredentials, SmtpSocketFactory } from '../channels/smtp.js'
 import type { BrevoCredentials } from '../channels/brevo.js'
 import { normalizeRoutingConfig, type RoutingConfig } from '../routing.js'
+import {
+  normalizeAudiencesConfig,
+  type AudiencesConfig,
+  type ResolveRecipient,
+  type ResolveTenantRecipients,
+} from '../audiences.js'
+import { revokeUndelivered } from '../revoke.js'
 import { DEFAULT_AUTO_MIGRATE } from './defaults.js'
 
 export interface CreateNotivoraConfig<
@@ -45,6 +52,9 @@ export interface CreateNotivoraConfig<
   fetch?: FetchLike
   smtpSocketFactory?: SmtpSocketFactory
   routing?: RoutingConfig
+  resolveRecipient?: ResolveRecipient
+  resolveTenantRecipients?: ResolveTenantRecipients
+  audiences?: AudiencesConfig
   autoMigrate?: boolean
   runtimeConfig?: boolean
 }
@@ -70,6 +80,7 @@ export interface NotivoraClient {
   doctor(): Promise<DoctorReport>
   send(input: SendInput): Promise<SendResult>
   dispatch(): Promise<DispatchResult>
+  revokeUndelivered(input: { tenantId: string; subjectId: string }): Promise<{ cancelled: number }>
   inbox: InboxApi
   inboxEnabled(tenantId?: string): Promise<boolean>
   preferences: PreferencesApi
@@ -182,6 +193,7 @@ export function createNotivoraWithOptions<
   const templates: TemplateRegistry = { ...(config.templates ?? {}) }
   if (config.templates) defineTemplates(config.templates)
   const routing = normalizeRoutingConfig(config.routing)
+  const audiences = normalizeAudiencesConfig(config.audiences)
   const transport = defaultTransport(config, features)
   const autoMigrate = config.autoMigrate ?? DEFAULT_AUTO_MIGRATE
   const runtimeConfig = config.runtimeConfig ?? true
@@ -289,6 +301,25 @@ export function createNotivoraWithOptions<
         brevoFallback: config.brevoFallback,
         brevoIncludeEnv: config.brevoIncludeEnv,
         routing,
+        maxRecipients: audiences.maxRecipients,
+        resolveRecipient: config.resolveRecipient,
+        resolveTenantRecipients: config.resolveTenantRecipients,
+      })
+    },
+    async revokeUndelivered(input) {
+      if (autoMigrate) await migrate({ databaseUrl: config.databaseUrl, features })
+      const resolved = await resolveEffectiveFeatures({
+        databaseUrl: config.databaseUrl,
+        installFeatures: features,
+        tenantId: input.tenantId,
+      })
+      if (!resolved.features.includes('audiences')) {
+        throw new NotivoraError('FEATURE_NOT_ENABLED', 'Feature "audiences" is not enabled.')
+      }
+      return revokeUndelivered({
+        databaseUrl: config.databaseUrl,
+        tenantId: input.tenantId,
+        subjectId: input.subjectId,
       })
     },
     async dispatch() {

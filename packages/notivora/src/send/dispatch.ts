@@ -45,7 +45,9 @@ function readPayload(dataJson: string): {
   inline: { title?: string; body?: string }
   rendered?: RenderedChannels
   headers?: Record<string, string>
+  headersBySubject?: Record<string, Record<string, string>>
   to?: SendRecipient
+  recipients?: SendRecipient[]
   data?: Record<string, string>
 } {
   try {
@@ -53,19 +55,34 @@ function readPayload(dataJson: string): {
       inline?: { title?: string; body?: string }
       rendered?: RenderedChannels
       headers?: Record<string, string>
+      headersBySubject?: Record<string, Record<string, string>>
       to?: SendRecipient
+      recipients?: SendRecipient[]
       data?: Record<string, string>
     }
     return {
       inline: parsed.inline ?? {},
       rendered: parsed.rendered,
       headers: parsed.headers,
+      headersBySubject: parsed.headersBySubject,
       to: parsed.to,
+      recipients: parsed.recipients,
       data: parsed.data,
     }
   } catch {
     return { inline: {} }
   }
+}
+
+function storedRecipient(payload: ReturnType<typeof readPayload>, subjectId: string): SendRecipient | undefined {
+  return payload.recipients?.find((recipient) => recipient.subjectId === subjectId) ?? payload.to
+}
+
+function storedHeaders(
+  payload: ReturnType<typeof readPayload>,
+  subjectId: string,
+): Record<string, string> | undefined {
+  return payload.headersBySubject?.[subjectId] ?? payload.headers
 }
 
 function copyForChannel(
@@ -212,13 +229,15 @@ export async function dispatchDue(options: {
         outcome = classify(
           await options.transport?.send({
             channel: current.channel as SendChannel,
-            to: recipientFrom(current, payload.to),
+            to: recipientFrom(current, storedRecipient(payload, current.subject_id)),
             title: copy.title,
             body: copy.body,
             ...(copy.html ? { html: copy.html } : {}),
             ...(copy.providerTemplateId ? { providerTemplateId: copy.providerTemplateId } : {}),
             ...(payload.data ? { data: payload.data } : {}),
-            ...(current.channel === 'email' && payload.headers ? { headers: payload.headers } : {}),
+            ...(current.channel === 'email' && storedHeaders(payload, current.subject_id)
+              ? { headers: storedHeaders(payload, current.subject_id) }
+              : {}),
             ...(notification?.tenant_id ? { tenantId: notification.tenant_id } : {}),
           }),
         )

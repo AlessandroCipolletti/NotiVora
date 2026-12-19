@@ -33,7 +33,17 @@ export type { MigrateOptions, MigrateStatus } from '../storage/migrate.js'
 export { FeatureSelectionError, resolveFeatureSelection } from '../features/registry.js'
 export { NotivoraError, isNotivoraError } from '../errors.js'
 export { DEFAULT_AUTO_MIGRATE } from './defaults.js'
-export type { SendInput, SendResult, SendChannel, SendCategory } from '../send/types.js'
+export type {
+  SendInput,
+  SendResult,
+  SendChannel,
+  SendCategory,
+  SendRecipient,
+  SendAudience,
+  TenantRecipient,
+  SendExpectsReply,
+} from '../send/types.js'
+export type { AudiencesConfig, ResolveRecipient, ResolveTenantRecipients } from '../audiences.js'
 export type { RoutingConfig, RoutingMode, RoutingRule } from '../routing.js'
 export type { DispatchResult } from '../send/dispatch.js'
 export type { PreferenceRow, PreferencesApi, PreferenceState } from '../preferences.js'

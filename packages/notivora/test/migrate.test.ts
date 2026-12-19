@@ -62,6 +62,10 @@ test('routing adds no table', async () => {
   assert.deepEqual(await tablesAfter('inbox,routing'), CORE_TABLES)
 })
 
+test('audiences adds no table', async () => {
+  assert.deepEqual(await tablesAfter('inbox,audiences'), CORE_TABLES)
+})
+
 test('inbox,preferences creates notivora_preferences', async () => {
   assert.deepEqual(await tablesAfter('inbox,preferences'), [...CORE_TABLES, 'notivora_preferences'].sort())
 })

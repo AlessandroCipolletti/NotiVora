@@ -5,7 +5,7 @@ NotiVora is a library inside the host application. These are non-goals:
 - Marketing campaigns, bulk blasts, digests, and quiet hours
 - Native APNs and FCM
 - A template editor
-- A second member table
+- A second member table. Audiences resolve members through a host hook.
 - Reply interpretation
 - Stored audio bytes
 - A hosted notification cloud

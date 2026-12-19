@@ -32,6 +32,9 @@ export type {
   SendInline,
   SendInput,
   SendRecipient,
+  SendAudience,
+  TenantRecipient,
+  SendExpectsReply,
   SendResult,
   TransportResult,
 } from '../send/types.js'

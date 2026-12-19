@@ -31,6 +31,10 @@
     "routing": {
       "status": "present",
       "tested": true
+    },
+    "audiences": {
+      "status": "present",
+      "tested": true
     }
   },
   "presets": {

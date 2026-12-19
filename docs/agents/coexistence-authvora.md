@@ -35,4 +35,4 @@ The built-in templates are inline email copy. Use `resend` or `smtp`. `brevo` re
 
 Security mail has no `List-Unsubscribe` header. The idempotency key is `authvora:<type>:<sha256>`. A replay of the same token does not send a second email.
 
-`toNotivoraRecipient({ id, email, phone })` returns `{ subjectId: id, email, phone }`. `resolveRecipient` stays a host hook.
+`toNotivoraRecipient({ id, email, phone })` returns `{ subjectId: id, email, phone }`. `resolveRecipient` and `resolveTenantRecipients` stay host hooks.

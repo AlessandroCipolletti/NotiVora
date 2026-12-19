@@ -11,6 +11,7 @@ const recipes = [
   'authvora-send-mail',
   'smtp-send',
   'brevo-template-send',
+  'workspace-fanout',
 ]
 
 for (const recipe of recipes) {

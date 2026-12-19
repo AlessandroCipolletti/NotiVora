@@ -27,6 +27,7 @@ Presets inbox and transactional-email are tested. Other channels are not tested.
 - [SMTP](docs/agents/smtp.md)
 - [Brevo](docs/agents/brevo.md)
 - [Routing](docs/agents/routing.md)
+- [Audiences](docs/agents/audiences.md)
 - [Product preset](docs/agents/presets/product.md)
 - [Limitations](docs/limitations.md)
 - [Coexistence](docs/agents/coexistence.md)

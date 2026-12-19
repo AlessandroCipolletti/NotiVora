@@ -58,7 +58,7 @@ export const PRODUCT_FEATURES = {
     env: [],
     tasks: [],
     liveState: 'No live state blocks disable.',
-    docs: 'docs/agents/features/audiences.md',
+    docs: 'docs/agents/audiences.md',
     inbound: false,
     providerGroup: null,
     endpointScope: null,
