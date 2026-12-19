@@ -8,6 +8,7 @@ import { requireResendCredentials, type ResendCredentials } from '../channels/re
 import { requireSmtpCredentials, type SmtpCredentials } from '../channels/smtp.js'
 import { parseBrevoTemplateId, requireBrevoCredentials, type BrevoCredentials } from '../channels/brevo.js'
 import { requireTwilioSmsCredentials, type TwilioSmsCredentials } from '../channels/twilio-sms.js'
+import { requireVonageSmsCredentials, type VonageSmsCredentials } from '../channels/vonage-sms.js'
 import { optedOutChannels, unsubscribeHeaders } from '../preferences.js'
 import { dropSuppressedChannels } from '../suppressions.js'
 import { renderTemplate, type RenderedChannels, type TemplateRegistry } from '../templates.js'
@@ -417,6 +418,8 @@ export async function sendNotification(options: {
   brevoIncludeEnv?: boolean
   twilioFallback?: Partial<TwilioSmsCredentials>
   twilioIncludeEnv?: boolean
+  vonageFallback?: Partial<VonageSmsCredentials>
+  vonageIncludeEnv?: boolean
   routing?: RoutingConfig
   maxRecipients?: number
   resolveRecipient?: ResolveRecipient
@@ -508,6 +511,15 @@ export async function sendNotification(options: {
         tenantId: options.input.tenantId,
         fallback: options.twilioFallback,
         includeEnv: options.twilioIncludeEnv,
+      })
+    }
+    if (anySms && options.features.includes('vonage-sms')) {
+      await requireVonageSmsCredentials({
+        databaseUrl: options.databaseUrl,
+        installFeatures: [...(options.installFeatures ?? options.features)],
+        tenantId: options.input.tenantId,
+        fallback: options.vonageFallback,
+        includeEnv: options.vonageIncludeEnv,
       })
     }
     const anyEmail = plans.some((plan) => plan.channels.includes('email'))

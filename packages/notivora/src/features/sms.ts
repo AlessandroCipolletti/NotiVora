@@ -26,7 +26,7 @@ export const SMS_FEATURES = {
     env: ['NOTIVORA_VONAGE_API_KEY', 'NOTIVORA_VONAGE_API_SECRET', 'NOTIVORA_VONAGE_SMS_FROM'],
     tasks: [],
     liveState: 'Queued Vonage SMS deliveries block disable until they finish or are cancelled.',
-    docs: 'docs/agents/features/vonage-sms.md',
+    docs: 'docs/agents/vonage-sms.md',
     inbound: true,
     providerGroup: 'sms',
     endpointScope: null,

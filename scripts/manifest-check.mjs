@@ -61,9 +61,10 @@ const TESTED_ALLOWLIST = {
   routing: 'packages/notivora/test/routing.test.ts',
   audiences: 'packages/notivora/test/audiences.test.ts',
   'twilio-sms': 'packages/notivora/test/twilio-sms.test.ts',
+  'vonage-sms': 'packages/notivora/test/vonage-sms.test.ts',
 }
 
-const TESTED_FEATURES = ['in-app', 'templates', 'preferences', 'resend', 'smtp', 'brevo', 'routing', 'audiences', 'twilio-sms']
+const TESTED_FEATURES = ['in-app', 'templates', 'preferences', 'resend', 'smtp', 'brevo', 'routing', 'audiences', 'twilio-sms', 'vonage-sms']
 
 const REQUIRED_REPLACES = [
   'notifications',
@@ -217,6 +218,28 @@ for (const phrase of [
 ]) {
   if (!twilioPage.includes(phrase)) fail(`twilio-sms page must contain: ${phrase}`)
 }
+const vonageFeature = capabilitiesPkg.features?.['vonage-sms']
+if (vonageFeature?.status !== 'present' || vonageFeature?.tested !== true) {
+  fail('feature vonage-sms must be present and tested.')
+}
+if (!existsSync(path.join(root, 'docs/agents/vonage-sms.md'))) {
+  fail('docs/agents/vonage-sms.md is missing.')
+}
+const vonagePage = readFileSync(path.join(root, 'docs/agents/vonage-sms.md'), 'utf8')
+for (const phrase of [
+  'NOTIVORA_VONAGE_API_SECRET',
+  'vonageConfigured',
+  'ADDRESS_MISSING',
+  'sms/json',
+  'returns 404',
+  'PROVIDER_GROUP_CONFLICT',
+  'Vonage WhatsApp is unsupported',
+  'cannot override `From`',
+  'type` to `unicode`',
+  'without a leading `+`',
+]) {
+  if (!vonagePage.includes(phrase)) fail(`vonage-sms page must contain: ${phrase}`)
+}
 const audiencesPage = readFileSync(path.join(root, 'docs/agents/audiences.md'), 'utf8')
 for (const phrase of [
   'resolveTenantRecipients',
@@ -317,6 +340,9 @@ if (!integrationRoot.tested_features.includes('audiences')) {
 if (!integrationRoot.tested_features.includes('twilio-sms')) {
   fail('integration tested_features must include twilio-sms.')
 }
+if (!integrationRoot.tested_features.includes('vonage-sms')) {
+  fail('integration tested_features must include vonage-sms.')
+}
 if (
   integrationRoot.tested_features.some(
     (id) =>
@@ -328,11 +354,12 @@ if (
       id !== 'brevo' &&
       id !== 'routing' &&
       id !== 'audiences' &&
-      id !== 'twilio-sms',
+      id !== 'twilio-sms' &&
+      id !== 'vonage-sms',
   )
 ) {
   fail(
-    'integration tested_features must not include a feature other than in-app, templates, preferences, resend, smtp, brevo, routing, audiences, or twilio-sms.',
+    'integration tested_features must not include a feature other than in-app, templates, preferences, resend, smtp, brevo, routing, audiences, twilio-sms, or vonage-sms.',
   )
 }
 if (!integrationRoot.tested_presets?.includes('transactional-email')) {
@@ -380,6 +407,9 @@ if (!integrationRoot.recipes.includes('actor-notice')) {
 }
 if (!integrationRoot.recipes.includes('twilio-sms-send')) {
   fail('integration recipes must include twilio-sms-send.')
+}
+if (!integrationRoot.recipes.includes('vonage-sms-send')) {
+  fail('integration recipes must include vonage-sms-send.')
 }
 
 const llmsPath = path.join(root, 'llms.txt')

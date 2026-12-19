@@ -43,6 +43,9 @@
 - Show AuthVora host hooks on the coexistence page, require `audiences` for owner and shared notices, and suggest `bindAuthvoraMemberRemoved` when inspect sees AuthVora.
 - Send SMS through Twilio with `fetch`, skip a missing phone with `ADDRESS_MISSING`, and mark `twilio-sms` tested.
 - Treat a blank phone as missing, keep a Twilio token out of stored 4xx codes, and keep `From` locked to credentials.
+- Send SMS through Vonage with `fetch`, keep Twilio and Vonage from being selected together, and mark `vonage-sms` tested.
+- Keep a Vonage secret out of stored error codes, retry throttle status `1`, and post unicode SMS with `type=unicode`.
+- Post Vonage destinations without a leading `+`, keep GSM text on the default type, and keep the API key out of stored error codes.
 
 ## 0.0.0 - 2026-12-19
 

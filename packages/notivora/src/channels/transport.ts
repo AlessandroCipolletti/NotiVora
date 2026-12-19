@@ -1,10 +1,15 @@
 import type { FeatureId } from '../features/ids.js'
-import type { TransportAdapter } from '../send/types.js'
+import type { TransportAdapter, TransportResult } from '../send/types.js'
 import { createEmailTransport } from './email.js'
 import type { BrevoCredentials } from './brevo.js'
 import type { FetchLike, ResendCredentials } from './resend.js'
 import type { SmtpCredentials, SmtpSocketFactory } from './smtp.js'
 import { createTwilioSmsTransport, type TwilioSmsCredentials } from './twilio-sms.js'
+import { createVonageSmsTransport, type VonageSmsCredentials } from './vonage-sms.js'
+
+function isNoAdapter(result: void | TransportResult): boolean {
+  return Boolean(result && result.errorCode === 'NO_ADAPTER')
+}
 
 export function createDeliveryTransport(options: {
   databaseUrl: string
@@ -19,6 +24,8 @@ export function createDeliveryTransport(options: {
   brevoIncludeEnv?: boolean
   twilioFallback?: Partial<TwilioSmsCredentials>
   twilioIncludeEnv?: boolean
+  vonageFallback?: Partial<VonageSmsCredentials>
+  vonageIncludeEnv?: boolean
 }): TransportAdapter {
   const email = createEmailTransport({
     databaseUrl: options.databaseUrl,
@@ -39,10 +46,21 @@ export function createDeliveryTransport(options: {
     fallback: options.twilioFallback,
     includeEnv: options.twilioIncludeEnv,
   })
+  const vonage = createVonageSmsTransport({
+    databaseUrl: options.databaseUrl,
+    installFeatures: options.installFeatures,
+    fetch: options.fetch,
+    fallback: options.vonageFallback,
+    includeEnv: options.vonageIncludeEnv,
+  })
   return {
     async send(message) {
       if (message.channel === 'email') return email.send(message)
-      if (message.channel === 'sms') return twilio.send(message)
+      if (message.channel === 'sms') {
+        const vonageResult = await vonage.send(message)
+        if (!isNoAdapter(vonageResult)) return vonageResult
+        return twilio.send(message)
+      }
       return { retry: false, errorCode: 'NO_ADAPTER' }
     },
   }

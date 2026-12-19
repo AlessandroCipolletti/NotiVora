@@ -39,6 +39,10 @@
     "twilio-sms": {
       "status": "present",
       "tested": true
+    },
+    "vonage-sms": {
+      "status": "present",
+      "tested": true
     }
   },
   "presets": {

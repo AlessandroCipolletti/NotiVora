@@ -31,6 +31,7 @@ import { handleResendWebhook, type ResendWebhookResult } from '../channels/resen
 import type { SmtpCredentials, SmtpSocketFactory } from '../channels/smtp.js'
 import type { BrevoCredentials } from '../channels/brevo.js'
 import type { TwilioSmsCredentials } from '../channels/twilio-sms.js'
+import type { VonageSmsCredentials } from '../channels/vonage-sms.js'
 import { normalizeRoutingConfig, type RoutingConfig } from '../routing.js'
 import {
   normalizeAudiencesConfig,
@@ -73,6 +74,8 @@ export interface CreateNotivoraInternalConfig<
   brevoIncludeEnv?: boolean
   twilioFallback?: Partial<TwilioSmsCredentials>
   twilioIncludeEnv?: boolean
+  vonageFallback?: Partial<VonageSmsCredentials>
+  vonageIncludeEnv?: boolean
 }
 
 export interface NotivoraClient {
@@ -179,6 +182,8 @@ function defaultTransport(config: CreateNotivoraInternalConfig, features: Featur
     brevoIncludeEnv: config.brevoIncludeEnv,
     twilioFallback: config.twilioFallback,
     twilioIncludeEnv: config.twilioIncludeEnv,
+    vonageFallback: config.vonageFallback,
+    vonageIncludeEnv: config.vonageIncludeEnv,
   })
 }
 
@@ -280,6 +285,8 @@ export function createNotivoraWithOptions<
         brevoIncludeEnv: config.brevoIncludeEnv,
         twilioFallback: config.twilioFallback,
         twilioIncludeEnv: config.twilioIncludeEnv,
+        vonageFallback: config.vonageFallback,
+        vonageIncludeEnv: config.vonageIncludeEnv,
       })
     },
     async send(input) {
@@ -309,6 +316,8 @@ export function createNotivoraWithOptions<
         brevoIncludeEnv: config.brevoIncludeEnv,
         twilioFallback: config.twilioFallback,
         twilioIncludeEnv: config.twilioIncludeEnv,
+        vonageFallback: config.vonageFallback,
+        vonageIncludeEnv: config.vonageIncludeEnv,
         routing,
         maxRecipients: audiences.maxRecipients,
         resolveRecipient: config.resolveRecipient,

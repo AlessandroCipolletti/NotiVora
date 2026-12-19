@@ -15,6 +15,7 @@ const recipes = [
   'payvora-owner-notice',
   'actor-notice',
   'twilio-sms-send',
+  'vonage-sms-send',
 ]
 
 for (const recipe of recipes) {
