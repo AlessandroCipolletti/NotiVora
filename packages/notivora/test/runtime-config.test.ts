@@ -283,5 +283,12 @@ test('runtime-config doc and features list JSON agree', async () => {
     for (const route of feature.configRoutes) {
       assert.equal(doc.includes(route), true)
     }
+    for (const key of feature.secretKeys) {
+      assert.equal(doc.includes(key), true)
+    }
   }
+  assert.match(doc, /workspace secret, install secret, environment/)
+  assert.match(doc, /configured: true/)
+  assert.match(doc, /NOTIVORA_CONFIG_SECRET/)
+  assert.match(doc, /CONFIG_SECRET_MISSING/)
 })

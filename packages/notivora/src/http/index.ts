@@ -27,7 +27,7 @@ function errorStatus(code: string): number {
 }
 
 async function readBody(request: Request): Promise<Record<string, unknown>> {
-  if (request.method === 'GET' || request.method === 'HEAD') return {}
+  if (request.method === 'GET' || request.method === 'HEAD' || request.method === 'DELETE') return {}
   const text = await request.text()
   if (!text) return {}
   const parsed = JSON.parse(text) as unknown
@@ -44,6 +44,12 @@ function requireTenant(auth: AuthenticateResult, tenantId: string): Response | n
   return null
 }
 
+function secretValues(body: Record<string, unknown>): Record<string, string> | null {
+  const values = body.values
+  if (values === null || typeof values !== 'object' || Array.isArray(values)) return null
+  return values as Record<string, string>
+}
+
 export function createNotivoraHandler(options: NotivoraHandlerOptions): (request: Request) => Promise<Response> {
   if (!options?.notivora || typeof options.authenticate !== 'function') {
     throw new Error('createNotivoraHandler requires notivora and authenticate.')
@@ -56,13 +62,28 @@ export function createNotivoraHandler(options: NotivoraHandlerOptions): (request
         return json(200, { ok: true })
       }
 
+      const tenantSecretMatch = path.match(/^\/notivora\/config\/tenants\/([^/]+)\/secrets\/([^/]+)$/)
+      const installSecretMatch = path.match(/^\/notivora\/config\/secrets\/([^/]+)$/)
       const tenantMatch = path.match(/^\/notivora\/config\/tenants\/([^/]+)(?:\/features)?$/)
       const isInstallGet = request.method === 'GET' && path === '/notivora/config'
       const isInstallPut = request.method === 'PUT' && path === '/notivora/config/features'
       const isTenantGet = request.method === 'GET' && Boolean(tenantMatch) && !path.endsWith('/features')
       const isTenantPut = request.method === 'PUT' && Boolean(tenantMatch) && path.endsWith('/features')
+      const isInstallSecretPut = request.method === 'PUT' && Boolean(installSecretMatch)
+      const isInstallSecretDelete = request.method === 'DELETE' && Boolean(installSecretMatch)
+      const isTenantSecretPut = request.method === 'PUT' && Boolean(tenantSecretMatch)
+      const isTenantSecretDelete = request.method === 'DELETE' && Boolean(tenantSecretMatch)
 
-      if (!isInstallGet && !isInstallPut && !isTenantGet && !isTenantPut) {
+      if (
+        !isInstallGet &&
+        !isInstallPut &&
+        !isTenantGet &&
+        !isTenantPut &&
+        !isInstallSecretPut &&
+        !isInstallSecretDelete &&
+        !isTenantSecretPut &&
+        !isTenantSecretDelete
+      ) {
         return json(404, { code: 'NOT_FOUND' })
       }
 
@@ -86,6 +107,52 @@ export function createNotivoraHandler(options: NotivoraHandlerOptions): (request
           200,
           await options.notivora.config.setFeatures({
             features: features as string | string[],
+            actorSubjectId: auth.subjectId,
+          }),
+        )
+      }
+      if (isInstallSecretPut || isInstallSecretDelete) {
+        const denied = requireInstall(auth)
+        if (denied) return denied
+        const provider = decodeURIComponent(installSecretMatch?.[1] ?? '')
+        if (isInstallSecretDelete) {
+          return json(200, await options.notivora.config.clearSecret({ provider, actorSubjectId: auth.subjectId }))
+        }
+        const values = secretValues(await readBody(request))
+        if (!values) return json(400, { code: 'INVALID_INPUT', message: 'values is required.' })
+        return json(
+          200,
+          await options.notivora.config.setSecret({
+            provider,
+            values,
+            actorSubjectId: auth.subjectId,
+          }),
+        )
+      }
+
+      if (isTenantSecretPut || isTenantSecretDelete) {
+        const tenantId = decodeURIComponent(tenantSecretMatch?.[1] ?? '')
+        const provider = decodeURIComponent(tenantSecretMatch?.[2] ?? '')
+        const denied = requireTenant(auth, tenantId)
+        if (denied) return denied
+        if (isTenantSecretDelete) {
+          return json(
+            200,
+            await options.notivora.config.clearSecret({ tenantId, provider, actorSubjectId: auth.subjectId }),
+          )
+        }
+        const body = await readBody(request)
+        if (typeof body.tenantId === 'string' && body.tenantId !== tenantId) {
+          return json(403, { code: 'FORBIDDEN' })
+        }
+        const values = secretValues(body)
+        if (!values) return json(400, { code: 'INVALID_INPUT', message: 'values is required.' })
+        return json(
+          200,
+          await options.notivora.config.setSecret({
+            tenantId,
+            provider,
+            values,
             actorSubjectId: auth.subjectId,
           }),
         )

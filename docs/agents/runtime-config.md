@@ -22,7 +22,7 @@ await notivora.config.setFeatures({
 })
 ```
 
-`config.get` returns `{ features, source: 'tenant' | 'install' | 'env' }`.
+`config.get` returns `{ features, source: 'tenant' | 'install' | 'env', providers: [{ id, configured }] }`.
 
 ## HTTP
 
@@ -30,6 +30,10 @@ await notivora.config.setFeatures({
 - `GET /notivora/config/tenants/:tenantId`
 - `PUT /notivora/config/features`
 - `PUT /notivora/config/tenants/:tenantId/features`
+- `PUT /notivora/config/secrets/:provider`
+- `PUT /notivora/config/tenants/:tenantId/secrets/:provider`
+- `DELETE /notivora/config/secrets/:provider`
+- `DELETE /notivora/config/tenants/:tenantId/secrets/:provider`
 
 Install routes require `configureScope: 'install'`. Workspace routes require `configureScope: 'tenant'` and a callback `tenantId` equal to the workspace. The body cannot name another workspace.
 
@@ -37,9 +41,54 @@ Install routes require `configureScope: 'install'`. Workspace routes require `co
 
 Enable migrates that feature's tables if missing. Disable does not drop tables. Queued deliveries for a channel that is no longer enabled become `cancelled`. `sent` rows stay `sent`.
 
+## Secrets
+
+`config.setSecret` and `config.clearSecret` store or delete one provider record for the install or for one workspace.
+
+```ts
+await notivora.config.setSecret({
+  provider: 'resend',
+  values: {
+    NOTIVORA_RESEND_API_KEY: process.env.NOTIVORA_RESEND_API_KEY ?? '',
+    NOTIVORA_EMAIL_FROM: process.env.NOTIVORA_EMAIL_FROM ?? '',
+  },
+  actorSubjectId: 'admin-1',
+})
+await notivora.config.clearSecret({ provider: 'resend', actorSubjectId: 'admin-1' })
+
+await notivora.config.setSecret({
+  tenantId: 'acme',
+  provider: 'smtp',
+  values: {
+    NOTIVORA_SMTP_URL: process.env.NOTIVORA_SMTP_URL ?? '',
+    NOTIVORA_EMAIL_FROM: process.env.NOTIVORA_EMAIL_FROM ?? '',
+  },
+  actorSubjectId: 'admin-1',
+})
+await notivora.config.clearSecret({ tenantId: 'acme', provider: 'smtp', actorSubjectId: 'admin-1' })
+```
+
+`values` accepts only the registry env keys for that provider:
+
+- `smtp`: `NOTIVORA_SMTP_URL`, `NOTIVORA_EMAIL_FROM`
+- `resend`: `NOTIVORA_RESEND_API_KEY`, `NOTIVORA_EMAIL_FROM`, `NOTIVORA_REPLY_DOMAIN`
+- `ses`: `NOTIVORA_SES_REGION`, `NOTIVORA_SES_ACCESS_KEY_ID`, `NOTIVORA_SES_SECRET_ACCESS_KEY`, `NOTIVORA_EMAIL_FROM`, `NOTIVORA_REPLY_DOMAIN`
+- `brevo`: `NOTIVORA_BREVO_API_KEY`, `NOTIVORA_EMAIL_FROM`
+- `twilio-sms`: `NOTIVORA_TWILIO_ACCOUNT_SID`, `NOTIVORA_TWILIO_AUTH_TOKEN`, `NOTIVORA_TWILIO_SMS_FROM`
+- `vonage-sms`: `NOTIVORA_VONAGE_API_KEY`, `NOTIVORA_VONAGE_API_SECRET`, `NOTIVORA_VONAGE_SMS_FROM`
+- `twilio-whatsapp`: `NOTIVORA_TWILIO_ACCOUNT_SID`, `NOTIVORA_TWILIO_AUTH_TOKEN`, `NOTIVORA_TWILIO_WHATSAPP_FROM`
+- `web-push`: `NOTIVORA_VAPID_PUBLIC_KEY`, `NOTIVORA_VAPID_PRIVATE_KEY`, `NOTIVORA_VAPID_SUBJECT`
+- `telegram`: `NOTIVORA_TELEGRAM_BOT_TOKEN`, `NOTIVORA_TELEGRAM_WEBHOOK_SECRET`
+- `slack`: `NOTIVORA_SLACK_SIGNING_SECRET`
+- `discord`: `NOTIVORA_DISCORD_PUBLIC_KEY`
+- `actions`: `NOTIVORA_ACTION_SECRET`
+
+Fallback order: workspace secret, install secret, environment. `config.get` returns `configured: true` or `false` and never the value. `NOTIVORA_CONFIG_SECRET` is required only when a secret is stored through the API. An install that only uses environment credentials does not need this key.
+
 ## Errors
 
 - `401` `UNAUTHENTICATED` when `authenticate` returns `null`
 - `403` `FORBIDDEN` when the caller lacks the required `configureScope` or names another workspace
 - `PROVIDER_GROUP_CONFLICT` when one workspace selects two email or two SMS providers
 - `UNSUPPORTED_FEATURE` when the set contains an unsupported id
+- `CONFIG_SECRET_MISSING` when `setSecret` runs without `NOTIVORA_CONFIG_SECRET`

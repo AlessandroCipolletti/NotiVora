@@ -1,4 +1,5 @@
 import { CORE_FEATURE, FEATURES, FEATURE_IDS, FEATURE_PRESETS, resolveFeatureSelection, type FeatureId } from './registry.js'
+import { secretKeysFor } from '../runtime/providers.js'
 
 export interface FeatureListEntry {
   id: FeatureId
@@ -13,6 +14,7 @@ export interface FeatureListEntry {
   selected: boolean
   runtimeConfigurable: true
   configRoutes: readonly string[]
+  secretKeys: readonly string[]
 }
 
 export interface FeaturePresetEntry {
@@ -67,11 +69,16 @@ export function featureListReport(selection?: string | readonly string[] | null)
         docs: feature.docs,
         selected: selected.has(id),
         runtimeConfigurable: true,
+        secretKeys: secretKeysFor(id),
         configRoutes: [
           'GET /notivora/config',
           'GET /notivora/config/tenants/:tenantId',
           'PUT /notivora/config/features',
           'PUT /notivora/config/tenants/:tenantId/features',
+          'PUT /notivora/config/secrets/:provider',
+          'PUT /notivora/config/tenants/:tenantId/secrets/:provider',
+          'DELETE /notivora/config/secrets/:provider',
+          'DELETE /notivora/config/tenants/:tenantId/secrets/:provider',
         ],
       }
     }),
