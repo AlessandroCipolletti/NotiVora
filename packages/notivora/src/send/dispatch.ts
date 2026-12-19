@@ -42,15 +42,17 @@ function recipientFrom(row: DueDeliveryRow, stored?: SendRecipient): SendRecipie
 function readPayload(dataJson: string): {
   inline: { title?: string; body?: string }
   rendered?: RenderedChannels
+  headers?: Record<string, string>
   to?: SendRecipient
 } {
   try {
     const parsed = JSON.parse(dataJson) as {
       inline?: { title?: string; body?: string }
       rendered?: RenderedChannels
+      headers?: Record<string, string>
       to?: SendRecipient
     }
-    return { inline: parsed.inline ?? {}, rendered: parsed.rendered, to: parsed.to }
+    return { inline: parsed.inline ?? {}, rendered: parsed.rendered, headers: parsed.headers, to: parsed.to }
   } catch {
     return { inline: {} }
   }
@@ -185,6 +187,7 @@ export async function dispatchDue(options: {
             to: recipientFrom(current, payload.to),
             title: copy.title,
             body: copy.body,
+            ...(current.channel === 'email' && payload.headers ? { headers: payload.headers } : {}),
           }),
         )
       } catch {

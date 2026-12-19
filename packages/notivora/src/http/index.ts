@@ -90,9 +90,13 @@ export function createNotivoraHandler(options: NotivoraHandlerOptions): (request
       }
 
       const inboxReadMatch = path.match(new RegExp(`^${prefixPattern}/inbox/([^/]+)/read$`))
+      const unsubscribeMatch = path.match(new RegExp(`^${prefixPattern}/unsubscribe/([^/]+)$`))
       const isInboxList = request.method === 'GET' && path === `${prefix}/inbox`
       const isInboxReadAll = request.method === 'POST' && path === `${prefix}/inbox/read-all`
       const isInboxRead = request.method === 'POST' && Boolean(inboxReadMatch)
+      const isPreferencesGet = request.method === 'GET' && path === `${prefix}/preferences`
+      const isPreferencesPut = request.method === 'PUT' && path === `${prefix}/preferences`
+      const isUnsubscribe = request.method === 'POST' && Boolean(unsubscribeMatch)
       const tenantSecretMatch = path.match(new RegExp(`^${prefixPattern}/config/tenants/([^/]+)/secrets/([^/]+)$`))
       const installSecretMatch = path.match(new RegExp(`^${prefixPattern}/config/secrets/([^/]+)$`))
       const tenantMatch = path.match(new RegExp(`^${prefixPattern}/config/tenants/([^/]+)(?:/features)?$`))
@@ -105,9 +109,19 @@ export function createNotivoraHandler(options: NotivoraHandlerOptions): (request
       const isTenantSecretPut = request.method === 'PUT' && Boolean(tenantSecretMatch)
       const isTenantSecretDelete = request.method === 'DELETE' && Boolean(tenantSecretMatch)
       const isInbox = isInboxList || isInboxReadAll || isInboxRead
+      const isPreferences = isPreferencesGet || isPreferencesPut
+
+      if (isUnsubscribe) {
+        if (!(await notifications.preferencesEnabled())) {
+          return json(404, { code: 'NOT_FOUND' })
+        }
+        const token = decodeURIComponent(unsubscribeMatch?.[1] ?? '')
+        return json(200, await notifications.unsubscribe(token))
+      }
 
       if (
         !isInbox &&
+        !isPreferences &&
         !isInstallGet &&
         !isInstallPut &&
         !isTenantGet &&
@@ -132,6 +146,27 @@ export function createNotivoraHandler(options: NotivoraHandlerOptions): (request
 
       if (isInbox && !(await notifications.inboxEnabled(auth.tenantId))) {
         return json(404, { code: 'NOT_FOUND' })
+      }
+      if (isPreferences && !(await notifications.preferencesEnabled(auth.tenantId))) {
+        return json(404, { code: 'NOT_FOUND' })
+      }
+
+      if (isPreferencesGet) {
+        return json(200, await notifications.preferences.list({ subjectId: auth.subjectId, tenantId: auth.tenantId }))
+      }
+      if (isPreferencesPut) {
+        const body = await readBody(request)
+        return json(
+          200,
+          await notifications.preferences.put({
+            subjectId: auth.subjectId,
+            tenantId: auth.tenantId,
+            category: typeof body.category === 'string' ? body.category : '',
+            channel: typeof body.channel === 'string' ? body.channel : '',
+            state: typeof body.state === 'string' ? body.state : '',
+            tenantScoped: body.tenantScoped === true,
+          }),
+        )
       }
 
       if (isInboxList) {

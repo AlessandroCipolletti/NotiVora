@@ -58,6 +58,7 @@ export interface TransportMessage {
   to: SendRecipient
   title?: string
   body?: string
+  headers?: Record<string, string>
 }
 
 export interface TransportResult {

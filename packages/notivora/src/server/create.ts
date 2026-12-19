@@ -15,6 +15,12 @@ import { dispatchDue, type DispatchResult } from '../send/dispatch.js'
 import { sendNotification } from '../send/send.js'
 import type { SendInput, SendResult, TransportAdapter } from '../send/types.js'
 import { createInbox, type InboxApi } from '../inbox.js'
+import {
+  applyUnsubscribe,
+  createPreferences,
+  type PreferenceRow,
+  type PreferencesApi,
+} from '../preferences.js'
 import { defineTemplates, type TemplateRegistry } from '../templates.js'
 import { DEFAULT_AUTO_MIGRATE } from './defaults.js'
 
@@ -24,6 +30,8 @@ export interface CreateNotivoraConfig<
   databaseUrl: string
   features?: F
   templates?: TemplateRegistry
+  unsubscribeSecret?: string
+  unsubscribeBaseUrl?: string
   autoMigrate?: boolean
   runtimeConfig?: boolean
 }
@@ -45,6 +53,9 @@ export interface NotivoraClient {
   dispatch(): Promise<DispatchResult>
   inbox: InboxApi
   inboxEnabled(tenantId?: string): Promise<boolean>
+  preferences: PreferencesApi
+  preferencesEnabled(tenantId?: string): Promise<boolean>
+  unsubscribe(token: string): Promise<PreferenceRow>
 }
 
 type Trim<S extends string> = S extends ` ${infer Rest}` ? Trim<Rest> : S extends `${infer Rest} ` ? Trim<Rest> : S
@@ -125,11 +136,15 @@ export function createNotivoraWithOptions<
   const runtimeConfig = config.runtimeConfig ?? true
   const runtime = createRuntimeConfig({ databaseUrl: config.databaseUrl, installFeatures: features })
   const inbox = createInbox({ databaseUrl: config.databaseUrl, clock: config.clock })
+  const preferences = createPreferences({ databaseUrl: config.databaseUrl, clock: config.clock })
+  const unsubscribeSecret = config.unsubscribeSecret ?? process.env.NOTIVORA_UNSUBSCRIBE_SECRET
+  const unsubscribeBaseUrl = config.unsubscribeBaseUrl ?? process.env.NOTIVORA_UNSUBSCRIBE_BASE_URL
 
   const client: NotivoraClient = {
     features,
     config: runtime,
     inbox,
+    preferences,
     async inboxEnabled(tenantId?: string) {
       const resolved = await resolveEffectiveFeatures({
         databaseUrl: config.databaseUrl,
@@ -137,6 +152,23 @@ export function createNotivoraWithOptions<
         tenantId,
       })
       return resolved.features.includes('in-app')
+    },
+    async preferencesEnabled(tenantId?: string) {
+      const resolved = await resolveEffectiveFeatures({
+        databaseUrl: config.databaseUrl,
+        installFeatures: features,
+        tenantId,
+      })
+      return resolved.features.includes('preferences')
+    },
+    async unsubscribe(token: string) {
+      if (autoMigrate) await migrate({ databaseUrl: config.databaseUrl, features })
+      return applyUnsubscribe({
+        databaseUrl: config.databaseUrl,
+        secret: unsubscribeSecret,
+        token,
+        clock: config.clock,
+      })
     },
     async migrate() {
       return migrate({ databaseUrl: config.databaseUrl, features })
@@ -163,6 +195,8 @@ export function createNotivoraWithOptions<
         templates: config.templates,
         transport: config.transport,
         clock: config.clock,
+        unsubscribeSecret,
+        unsubscribeBaseUrl,
       })
     },
     async dispatch() {

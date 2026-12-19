@@ -11,6 +11,10 @@
     "templates": {
       "status": "present",
       "tested": true
+    },
+    "preferences": {
+      "status": "present",
+      "tested": true
     }
   },
   "presets": {

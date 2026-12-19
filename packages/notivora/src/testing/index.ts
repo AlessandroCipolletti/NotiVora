@@ -26,6 +26,7 @@ export function createLogCapture(): LogCapture {
           to: message.to,
           title: message.title,
           body: message.body,
+          ...(message.headers ? { headers: message.headers } : {}),
         })
       },
     },
@@ -60,6 +61,8 @@ export async function createNotivoraForTests(options?: {
     templates: options?.templates,
     transport: options?.transport ?? capture.adapter,
     clock: options?.clock,
+    unsubscribeSecret: 'test-unsubscribe-secret',
+    unsubscribeBaseUrl: 'http://notivora.local',
   })
   await notifications.migrate()
   const handler = createNotivoraHandler({

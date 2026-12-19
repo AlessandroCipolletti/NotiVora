@@ -49,9 +49,10 @@ const REQUIRED_LLMS_PHRASES = [
 const TESTED_ALLOWLIST = {
   'in-app': 'packages/notivora/test/in-app.test.ts',
   templates: 'packages/notivora/test/templates.test.ts',
+  preferences: 'packages/notivora/test/preferences.test.ts',
 }
 
-const TESTED_FEATURES = ['in-app', 'templates']
+const TESTED_FEATURES = ['in-app', 'templates', 'preferences']
 
 const REQUIRED_REPLACES = [
   'notifications',
@@ -122,6 +123,13 @@ if (templatesFeature?.status !== 'present' || templatesFeature?.tested !== true)
 if (!existsSync(path.join(root, 'docs/agents/templates.md'))) {
   fail('docs/agents/templates.md is missing.')
 }
+const preferencesFeature = capabilitiesPkg.features?.preferences
+if (preferencesFeature?.status !== 'present' || preferencesFeature?.tested !== true) {
+  fail('feature preferences must be present and tested.')
+}
+if (!existsSync(path.join(root, 'docs/agents/preferences.md'))) {
+  fail('docs/agents/preferences.md is missing.')
+}
 
 for (const [featureId, feature] of Object.entries(capabilitiesPkg.features ?? {})) {
   if (feature?.tested === true) {
@@ -161,8 +169,11 @@ if (!Array.isArray(integrationRoot.tested_features) || !integrationRoot.tested_f
 if (!integrationRoot.tested_features.includes('templates')) {
   fail('integration tested_features must include templates.')
 }
-if (integrationRoot.tested_features.some((id) => id !== 'in-app' && id !== 'templates')) {
-  fail('integration tested_features must not include a feature other than in-app or templates.')
+if (!integrationRoot.tested_features.includes('preferences')) {
+  fail('integration tested_features must include preferences.')
+}
+if (integrationRoot.tested_features.some((id) => id !== 'in-app' && id !== 'templates' && id !== 'preferences')) {
+  fail('integration tested_features must not include a feature other than in-app, templates, or preferences.')
 }
 if (!integrationRoot.presets?.inbox) fail('integration file must include preset inbox.')
 if (!Array.isArray(integrationRoot.presets.inbox.routes) || integrationRoot.presets.inbox.routes.length === 0) {

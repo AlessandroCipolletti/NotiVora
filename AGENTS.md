@@ -39,6 +39,7 @@ GitHub Actions: **`.github/workflows/ci.yml`** runs `pnpm run ci` on push/PR to 
 - An `in_app` delivery is sent immediately. Inbox HTTP lists that subject and marks rows read. The body cannot choose the subject.
 - Preset `inbox` is tested. Host tests use `createNotivoraForTests` from `notivora/testing`. The inbox preset page is `docs/agents/presets/inbox.md`.
 - Templates are code objects from `defineTemplates`. `send({ template, data })` renders them. There is no template table.
+- Preferences opt out `transactional` and `product` per channel. `security` stays locked. Unsubscribe tokens use `NOTIVORA_UNSUBSCRIBE_SECRET`.
 - `dispatch` claims due queued rows with SQL, retries on a fixed backoff, and `notivora dispatch` runs one batch.
 - `docs/agents/capabilities.json` must match `packages/notivora/capabilities.json` (`pnpm manifest:check`).
 - `scripts/release-lib.ts` holds `VERSION_FILES`, `NPM_PACKAGE_NAME`, and tarball rules.

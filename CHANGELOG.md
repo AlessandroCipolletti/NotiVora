@@ -20,6 +20,7 @@
 - Keep the inbox test helper independent of env features and secrets, and fail `manifest:check` when the in-app allowlist or preset page drifts.
 - Render code templates with escaped HTML placeholders. Templates add no table.
 - Merge locale template channels over the default locale, validate templates at create time, and dispatch the rendered channel copy.
+- Add preference opt-out, signed unsubscribe tokens, and List-Unsubscribe headers on transactional and product email.
 
 ## 0.0.0 - 2026-12-19
 

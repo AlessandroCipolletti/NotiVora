@@ -4,6 +4,7 @@ import { NotivoraError } from '../errors.js'
 import type { FeatureId } from '../features/ids.js'
 import { withDriver } from '../runtime/config-store.js'
 import type { SqlDriver } from '../storage/driver.js'
+import { optedOutChannels, unsubscribeHeaders } from '../preferences.js'
 import { renderTemplate, type RenderedChannels, type TemplateRegistry } from '../templates.js'
 import { addressFor, featureEnablesChannel, isSendChannel } from './channels.js'
 import { dispatchDue } from './dispatch.js'
@@ -139,6 +140,8 @@ export async function sendNotification(options: {
   templates?: TemplateRegistry
   transport?: TransportAdapter
   clock?: Clock
+  unsubscribeSecret?: string
+  unsubscribeBaseUrl?: string
 }): Promise<SendResult> {
   const clock = options.clock ?? systemClock
   const idempotencyKey = requireIdempotencyKey(options.input)
@@ -170,7 +173,26 @@ export async function sendNotification(options: {
       templateId = options.input.template.trim()
     }
     const nextAttemptAt = options.input.sendAt ? new Date(options.input.sendAt).toISOString() : createdAt
-    const channels = resolveChannels(options.input, options.features)
+    const planned = resolveChannels(options.input, options.features)
+    const channels = await optedOutChannels({
+      driver,
+      features: options.features,
+      subjectId: options.input.to.subjectId,
+      tenantId: options.input.tenantId,
+      category: options.input.category,
+      channels: planned,
+    })
+    const headers =
+      options.features.includes('preferences') && channels.includes('email')
+        ? unsubscribeHeaders({
+            secret: options.unsubscribeSecret,
+            baseUrl: options.unsubscribeBaseUrl,
+            subjectId: options.input.to.subjectId,
+            category: options.input.category,
+            channel: 'email',
+            clock,
+          })
+        : undefined
     const notificationId = randomUUID()
     try {
       await driver.transaction(async (tx) => {
@@ -187,6 +209,7 @@ export async function sendNotification(options: {
               data: options.input.data ?? {},
               inline,
               ...(rendered ? { rendered } : {}),
+              ...(headers ? { headers } : {}),
               to: {
                 subjectId: options.input.to.subjectId,
                 ...(options.input.to.email ? { email: options.input.to.email } : {}),

@@ -24,3 +24,4 @@ export type {
   SendResult,
   TransportResult,
 } from '../send/types.js'
+export type { PreferenceRow, PreferenceState } from '../preferences.js'
