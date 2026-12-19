@@ -12,7 +12,7 @@
     "notivora/manifest",
     "notivora/mcp"
   ],
-  "tested_features": ["in-app", "templates", "preferences", "resend", "smtp"],
+  "tested_features": ["in-app", "templates", "preferences", "resend", "smtp", "brevo"],
   "tested_presets": ["inbox", "transactional-email"],
   "presets": {
     "inbox": {
@@ -33,5 +33,5 @@
     "device_tokens",
     "push_subscriptions"
   ],
-  "recipes": ["core-send", "inbox-send", "resend-send", "authvora-send-mail", "smtp-send"]
+  "recipes": ["core-send", "inbox-send", "resend-send", "authvora-send-mail", "smtp-send", "brevo-template-send"]
 }

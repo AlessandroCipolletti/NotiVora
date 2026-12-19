@@ -2,6 +2,7 @@ import { isNotivoraError } from './errors.js'
 import { resolveFeatureSelection } from './features/registry.js'
 import type { ResendCredentials } from './channels/resend.js'
 import type { SmtpCredentials } from './channels/smtp.js'
+import type { BrevoCredentials } from './channels/brevo.js'
 import { listProviderStatus, resolveInstallFeatures, resolveProviderCredentials, type ProviderStatus } from './runtime/secrets.js'
 import { openDriver } from './storage/driver.js'
 
@@ -13,6 +14,7 @@ export interface DoctorReport {
   providers: ProviderStatus[]
   resendConfigured: boolean
   smtpConfigured: boolean
+  brevoConfigured: boolean
   next: string[]
 }
 
@@ -25,6 +27,8 @@ export async function runDoctor(options: {
   resendIncludeEnv?: boolean
   smtpFallback?: Partial<SmtpCredentials>
   smtpIncludeEnv?: boolean
+  brevoFallback?: Partial<BrevoCredentials>
+  brevoIncludeEnv?: boolean
 }): Promise<DoctorReport> {
   const databaseUrl = options.databaseUrl ?? process.env.NOTIVORA_DATABASE_URL
   const featuresInput = options.features ?? process.env.NOTIVORA_FEATURES
@@ -39,6 +43,7 @@ export async function runDoctor(options: {
       providers: [],
       resendConfigured: false,
       smtpConfigured: false,
+      brevoConfigured: false,
       next: ['Set NOTIVORA_DATABASE_URL', ...next],
     }
   }
@@ -58,6 +63,7 @@ export async function runDoctor(options: {
       providers: [],
       resendConfigured: false,
       smtpConfigured: false,
+      brevoConfigured: false,
       next,
     }
   }
@@ -71,9 +77,11 @@ export async function runDoctor(options: {
     })
     const fallbackReady = Boolean(options.resendFallback?.apiKey?.trim() && options.resendFallback?.from?.trim())
     const smtpFallbackReady = Boolean(options.smtpFallback?.url?.trim() && options.smtpFallback?.from?.trim())
+    const brevoFallbackReady = Boolean(options.brevoFallback?.apiKey?.trim() && options.brevoFallback?.from?.trim())
     const providers = listed.map((provider) => {
       if (provider.id === 'resend' && fallbackReady) return { ...provider, configured: true }
       if (provider.id === 'smtp' && smtpFallbackReady) return { ...provider, configured: true }
+      if (provider.id === 'brevo' && brevoFallbackReady) return { ...provider, configured: true }
       return provider
     })
     const missing = providers.filter((provider) => !provider.configured).map((provider) => provider.id)
@@ -109,20 +117,39 @@ export async function runDoctor(options: {
       smtpSecrets.NOTIVORA_EMAIL_FROM?.trim() || (features.includes('smtp') && options.smtpFallback?.from?.trim()),
     )
     const smtpMissing = features.includes('smtp') && (!smtpConfigured || !smtpFrom)
+    const brevoSecrets = features.includes('brevo')
+      ? await resolveProviderCredentials({
+          databaseUrl,
+          installFeatures: fallbackFeatures,
+          provider: 'brevo',
+          includeEnv: options.brevoIncludeEnv,
+        })
+      : {}
+    const brevoConfigured = Boolean(
+      brevoSecrets.NOTIVORA_BREVO_API_KEY?.trim() ||
+        (features.includes('brevo') && options.brevoFallback?.apiKey?.trim()),
+    )
+    const brevoFrom = Boolean(
+      brevoSecrets.NOTIVORA_EMAIL_FROM?.trim() || (features.includes('brevo') && options.brevoFallback?.from?.trim()),
+    )
+    const brevoMissing = features.includes('brevo') && (!brevoConfigured || !brevoFrom)
     const hints = [
       ...(missing.length > 0 ? [`Set secrets for ${missing.join(', ')}`] : []),
       ...(unsubscribeMissing ? ['Set NOTIVORA_UNSUBSCRIBE_SECRET and NOTIVORA_UNSUBSCRIBE_BASE_URL'] : []),
       ...(resendMissing ? ['Set NOTIVORA_RESEND_API_KEY'] : []),
       ...(smtpMissing ? ['Set NOTIVORA_SMTP_URL'] : []),
+      ...(brevoMissing && !brevoConfigured ? ['Set NOTIVORA_BREVO_API_KEY'] : []),
+      ...(brevoMissing && brevoConfigured && !brevoFrom ? ['Set NOTIVORA_EMAIL_FROM'] : []),
     ]
     return {
-      ok: missing.length === 0 && !unsubscribeMissing && !resendMissing && !smtpMissing,
+      ok: missing.length === 0 && !unsubscribeMissing && !resendMissing && !smtpMissing && !brevoMissing,
       database: 'up',
       databaseConfigured: true,
       features,
       providers,
       resendConfigured,
       smtpConfigured,
+      brevoConfigured,
       next: hints.length === 0 ? next : [...hints, ...next],
     }
   } catch (error) {
@@ -135,6 +162,7 @@ export async function runDoctor(options: {
       providers: [],
       resendConfigured: false,
       smtpConfigured: false,
+      brevoConfigured: false,
       next: code === 'CONFIG_SECRET_MISSING' ? ['Set NOTIVORA_CONFIG_SECRET', ...next] : next,
     }
   }

@@ -6,6 +6,7 @@ import { withDriver } from '../runtime/config-store.js'
 import type { SqlDriver } from '../storage/driver.js'
 import { requireResendCredentials, type ResendCredentials } from '../channels/resend.js'
 import { requireSmtpCredentials, type SmtpCredentials } from '../channels/smtp.js'
+import { parseBrevoTemplateId, requireBrevoCredentials, type BrevoCredentials } from '../channels/brevo.js'
 import { optedOutChannels, unsubscribeHeaders } from '../preferences.js'
 import { renderTemplate, type RenderedChannels, type TemplateRegistry } from '../templates.js'
 import { addressFor, featureEnablesChannel, isSendChannel } from './channels.js'
@@ -150,6 +151,8 @@ export async function sendNotification(options: {
   resendIncludeEnv?: boolean
   smtpFallback?: Partial<SmtpCredentials>
   smtpIncludeEnv?: boolean
+  brevoFallback?: Partial<BrevoCredentials>
+  brevoIncludeEnv?: boolean
 }): Promise<SendResult> {
   const clock = options.clock ?? systemClock
   const idempotencyKey = requireIdempotencyKey(options.input)
@@ -212,6 +215,20 @@ export async function sendNotification(options: {
         tenantId: options.input.tenantId,
         fallback: options.smtpFallback,
         includeEnv: options.smtpIncludeEnv,
+      })
+    }
+    if (channels.includes('email') && options.features.includes('brevo')) {
+      const providerId =
+        rendered?.email && 'providerTemplateId' in rendered.email ? rendered.email.providerTemplateId : undefined
+      if (!parseBrevoTemplateId(providerId)) {
+        throw new NotivoraError('TEMPLATE_DATA_INVALID', 'Brevo sends a numeric template id and params.')
+      }
+      await requireBrevoCredentials({
+        databaseUrl: options.databaseUrl,
+        installFeatures: [...(options.installFeatures ?? options.features)],
+        tenantId: options.input.tenantId,
+        fallback: options.brevoFallback,
+        includeEnv: options.brevoIncludeEnv,
       })
     }
     const headers =

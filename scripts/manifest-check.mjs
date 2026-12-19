@@ -54,9 +54,10 @@ const TESTED_ALLOWLIST = {
   preferences: 'packages/notivora/test/preferences.test.ts',
   resend: 'packages/notivora/test/resend.test.ts',
   smtp: 'packages/notivora/test/smtp.test.ts',
+  brevo: 'packages/notivora/test/brevo.test.ts',
 }
 
-const TESTED_FEATURES = ['in-app', 'templates', 'preferences', 'resend', 'smtp']
+const TESTED_FEATURES = ['in-app', 'templates', 'preferences', 'resend', 'smtp', 'brevo']
 
 const REQUIRED_REPLACES = [
   'notifications',
@@ -166,6 +167,17 @@ const smtpPage = readFileSync(path.join(root, 'docs/agents/smtp.md'), 'utf8')
 if (!smtpPage.includes('send-only')) {
   fail('smtp page must say it is send-only.')
 }
+const brevoFeature = capabilitiesPkg.features?.brevo
+if (brevoFeature?.status !== 'present' || brevoFeature?.tested !== true) {
+  fail('feature brevo must be present and tested.')
+}
+if (!existsSync(path.join(root, 'docs/agents/brevo.md'))) {
+  fail('docs/agents/brevo.md is missing.')
+}
+const brevoPage = readFileSync(path.join(root, 'docs/agents/brevo.md'), 'utf8')
+for (const phrase of ['templateId', 'params', 'htmlContent', 'TEMPLATE_DATA_INVALID', 'send-only']) {
+  if (!brevoPage.includes(phrase)) fail(`brevo page must contain: ${phrase}`)
+}
 const preferencesPage = readFileSync(path.join(root, 'docs/agents/preferences.md'), 'utf8')
 for (const phrase of [
   'PREFERENCE_LOCKED',
@@ -228,12 +240,23 @@ if (!integrationRoot.tested_features.includes('resend')) {
 if (!integrationRoot.tested_features.includes('smtp')) {
   fail('integration tested_features must include smtp.')
 }
+if (!integrationRoot.tested_features.includes('brevo')) {
+  fail('integration tested_features must include brevo.')
+}
 if (
   integrationRoot.tested_features.some(
-    (id) => id !== 'in-app' && id !== 'templates' && id !== 'preferences' && id !== 'resend' && id !== 'smtp',
+    (id) =>
+      id !== 'in-app' &&
+      id !== 'templates' &&
+      id !== 'preferences' &&
+      id !== 'resend' &&
+      id !== 'smtp' &&
+      id !== 'brevo',
   )
 ) {
-  fail('integration tested_features must not include a feature other than in-app, templates, preferences, resend, or smtp.')
+  fail(
+    'integration tested_features must not include a feature other than in-app, templates, preferences, resend, smtp, or brevo.',
+  )
 }
 if (!integrationRoot.tested_presets?.includes('transactional-email')) {
   fail('integration tested_presets must include transactional-email.')
@@ -259,6 +282,12 @@ if (!integrationRoot.recipes.includes('resend-send')) {
 }
 if (!integrationRoot.recipes.includes('authvora-send-mail')) {
   fail('integration recipes must include authvora-send-mail.')
+}
+if (!integrationRoot.recipes.includes('smtp-send')) {
+  fail('integration recipes must include smtp-send.')
+}
+if (!integrationRoot.recipes.includes('brevo-template-send')) {
+  fail('integration recipes must include brevo-template-send.')
 }
 
 const llmsPath = path.join(root, 'llms.txt')

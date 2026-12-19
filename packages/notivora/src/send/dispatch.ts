@@ -1,4 +1,5 @@
 import { isoNow, systemClock, type Clock } from '../clock.js'
+import { isNotivoraError } from '../errors.js'
 import { withDriver } from '../runtime/config-store.js'
 import type { SqlDriver } from '../storage/driver.js'
 import type { RenderedChannels } from '../templates.js'
@@ -45,6 +46,7 @@ function readPayload(dataJson: string): {
   rendered?: RenderedChannels
   headers?: Record<string, string>
   to?: SendRecipient
+  data?: Record<string, string>
 } {
   try {
     const parsed = JSON.parse(dataJson) as {
@@ -52,8 +54,15 @@ function readPayload(dataJson: string): {
       rendered?: RenderedChannels
       headers?: Record<string, string>
       to?: SendRecipient
+      data?: Record<string, string>
     }
-    return { inline: parsed.inline ?? {}, rendered: parsed.rendered, headers: parsed.headers, to: parsed.to }
+    return {
+      inline: parsed.inline ?? {},
+      rendered: parsed.rendered,
+      headers: parsed.headers,
+      to: parsed.to,
+      data: parsed.data,
+    }
   } catch {
     return { inline: {} }
   }
@@ -199,12 +208,17 @@ export async function dispatchDue(options: {
             body: copy.body,
             ...(copy.html ? { html: copy.html } : {}),
             ...(copy.providerTemplateId ? { providerTemplateId: copy.providerTemplateId } : {}),
+            ...(payload.data ? { data: payload.data } : {}),
             ...(current.channel === 'email' && payload.headers ? { headers: payload.headers } : {}),
             ...(notification?.tenant_id ? { tenantId: notification.tenant_id } : {}),
           }),
         )
-      } catch {
-        outcome = { ok: false, retry: true, errorCode: 'TRANSPORT_ERROR' }
+      } catch (error) {
+        if (isNotivoraError(error) && error.code === 'TEMPLATE_DATA_INVALID') {
+          outcome = { ok: false, retry: false, errorCode: 'TEMPLATE_DATA_INVALID' }
+        } else {
+          outcome = { ok: false, retry: true, errorCode: 'TRANSPORT_ERROR' }
+        }
       }
 
       const finishedAt = isoNow(clock)

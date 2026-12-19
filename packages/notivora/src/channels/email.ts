@@ -1,6 +1,7 @@
 import type { FeatureId } from '../features/ids.js'
 import { resolveEffectiveFeatures } from '../runtime/secrets.js'
 import type { TransportAdapter } from '../send/types.js'
+import { createBrevoTransport, type BrevoCredentials } from './brevo.js'
 import { createResendTransport, type FetchLike, type ResendCredentials } from './resend.js'
 import { createSmtpTransport, type SmtpCredentials, type SmtpSocketFactory } from './smtp.js'
 
@@ -13,6 +14,8 @@ export function createEmailTransport(options: {
   smtpConnect?: SmtpSocketFactory
   smtpFallback?: Partial<SmtpCredentials>
   smtpIncludeEnv?: boolean
+  brevoFallback?: Partial<BrevoCredentials>
+  brevoIncludeEnv?: boolean
 }): TransportAdapter {
   const resend = createResendTransport({
     databaseUrl: options.databaseUrl,
@@ -28,6 +31,13 @@ export function createEmailTransport(options: {
     fallback: options.smtpFallback,
     includeEnv: options.smtpIncludeEnv,
   })
+  const brevo = createBrevoTransport({
+    databaseUrl: options.databaseUrl,
+    installFeatures: options.installFeatures,
+    fetch: options.fetch,
+    fallback: options.brevoFallback,
+    includeEnv: options.brevoIncludeEnv,
+  })
   return {
     async send(message) {
       if (message.channel !== 'email') {
@@ -39,6 +49,7 @@ export function createEmailTransport(options: {
         tenantId: message.tenantId,
       })
       if (resolved.features.includes('smtp')) return smtp.send(message)
+      if (resolved.features.includes('brevo')) return brevo.send(message)
       if (resolved.features.includes('resend')) return resend.send(message)
       return { retry: false, errorCode: 'NO_ADAPTER' }
     },

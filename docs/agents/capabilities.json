@@ -23,6 +23,10 @@
     "smtp": {
       "status": "present",
       "tested": true
+    },
+    "brevo": {
+      "status": "present",
+      "tested": true
     }
   },
   "presets": {

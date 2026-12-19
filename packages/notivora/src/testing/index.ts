@@ -43,6 +43,8 @@ export function createLogCapture(): LogCapture {
           body: message.body,
           ...(message.html ? { html: message.html } : {}),
           ...(message.headers ? { headers: message.headers } : {}),
+          ...(message.providerTemplateId ? { providerTemplateId: message.providerTemplateId } : {}),
+          ...(message.data ? { data: message.data } : {}),
         })
       },
     },
@@ -86,6 +88,40 @@ export function createResendFakeFetch(options?: {
   }
 }
 
+export interface BrevoCapture {
+  requests: Array<{
+    url: string
+    apiKey: string | null
+    body: Record<string, unknown>
+  }>
+}
+
+export function createBrevoFakeFetch(options?: {
+  status?: number
+  body?: unknown
+  requests?: BrevoCapture['requests']
+}): { fetch: FetchLike; requests: BrevoCapture['requests'] } {
+  const requests = options?.requests ?? []
+  return {
+    requests,
+    async fetch(url, init) {
+      const headers = new Headers(init?.headers)
+      const parsed = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {}
+      requests.push({
+        url,
+        apiKey: headers.get('api-key'),
+        body: parsed,
+      })
+      const status = options?.status ?? 200
+      const body = options?.body ?? { messageId: '<brevo_1@smtp-relay.mailin.fr>' }
+      return new Response(JSON.stringify(body), {
+        status,
+        headers: { 'content-type': 'application/json' },
+      })
+    },
+  }
+}
+
 function headerValue(request: Request, name: string): string | undefined {
   const value = request.headers.get(name)?.trim()
   return value ? value : undefined
@@ -97,6 +133,7 @@ export interface NotivoraTestHelper {
   capture: LogCapture
   resend: ResendCapture
   smtp: SmtpCapture
+  brevo: BrevoCapture
   client: NotivoraClient
   databaseUrl: string
 }
@@ -113,17 +150,23 @@ export async function createNotivoraForTests(options?: {
   const capture = createLogCapture()
   const resend: ResendCapture = { requests: [] }
   const fake = createResendFakeFetch({ requests: resend.requests })
+  const brevo: BrevoCapture = { requests: [] }
+  const brevoFake = createBrevoFakeFetch({ requests: brevo.requests })
   const smtpFake = createSmtpFakeSocket()
   const databaseUrl = options?.databaseUrl ?? sqliteMemoryUrl(`test-${randomUUID()}`)
   const features = options?.features ?? 'inbox'
   const selected = resolveFeatureSelection(features)
-  const fetchImpl = options?.fetch ?? fake.fetch
+  const fetchImpl = options?.fetch ?? (selected.includes('brevo') ? brevoFake.fetch : fake.fetch)
   const resendFallback = {
     apiKey: 're_test_helper',
     from: 'noreply@notivora.test',
   }
   const smtpFallback = {
     url: 'smtp://helper:helper-secret@127.0.0.1:587',
+    from: 'noreply@notivora.test',
+  }
+  const brevoFallback = {
+    apiKey: 'brevo_test_helper',
     from: 'noreply@notivora.test',
   }
   const transport =
@@ -140,6 +183,8 @@ export async function createNotivoraForTests(options?: {
           smtpConnect: smtpFake.factory,
           smtpFallback,
           smtpIncludeEnv: false,
+          brevoFallback,
+          brevoIncludeEnv: false,
         }).send(message)
       },
     } satisfies TransportAdapter)
@@ -154,6 +199,8 @@ export async function createNotivoraForTests(options?: {
     resendIncludeEnv: false,
     smtpFallback,
     smtpIncludeEnv: false,
+    brevoFallback,
+    brevoIncludeEnv: false,
     clock: options?.clock,
     unsubscribeSecret: 'test-unsubscribe-secret',
     unsubscribeBaseUrl: 'http://notivora.local',
@@ -170,5 +217,14 @@ export async function createNotivoraForTests(options?: {
       return tenantId ? { subjectId, tenantId } : { subjectId }
     },
   })
-  return { notifications, handler, capture, resend, smtp: smtpFake.capture, client: notifications, databaseUrl }
+  return {
+    notifications,
+    handler,
+    capture,
+    resend,
+    smtp: smtpFake.capture,
+    brevo,
+    client: notifications,
+    databaseUrl,
+  }
 }

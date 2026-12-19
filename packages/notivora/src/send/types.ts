@@ -62,6 +62,7 @@ export interface TransportMessage {
   headers?: Record<string, string>
   tenantId?: string
   providerTemplateId?: string
+  data?: Record<string, string>
 }
 
 export interface TransportResult {

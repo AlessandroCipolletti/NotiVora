@@ -28,6 +28,7 @@ import { defineTemplates, type TemplateRegistry } from '../templates.js'
 import { createEmailTransport } from '../channels/email.js'
 import { type FetchLike, type ResendCredentials } from '../channels/resend.js'
 import type { SmtpCredentials, SmtpSocketFactory } from '../channels/smtp.js'
+import type { BrevoCredentials } from '../channels/brevo.js'
 import { DEFAULT_AUTO_MIGRATE } from './defaults.js'
 
 export interface CreateNotivoraConfig<
@@ -54,6 +55,8 @@ export interface CreateNotivoraInternalConfig<
   resendIncludeEnv?: boolean
   smtpFallback?: Partial<SmtpCredentials>
   smtpIncludeEnv?: boolean
+  brevoFallback?: Partial<BrevoCredentials>
+  brevoIncludeEnv?: boolean
 }
 
 export interface NotivoraClient {
@@ -153,6 +156,8 @@ function defaultTransport(config: CreateNotivoraInternalConfig, features: Featur
     smtpConnect: config.smtpSocketFactory,
     smtpFallback: config.smtpFallback,
     smtpIncludeEnv: config.smtpIncludeEnv,
+    brevoFallback: config.brevoFallback,
+    brevoIncludeEnv: config.brevoIncludeEnv,
   })
 }
 
@@ -229,6 +234,8 @@ export function createNotivoraWithOptions<
         resendIncludeEnv: config.resendIncludeEnv,
         smtpFallback: config.smtpFallback,
         smtpIncludeEnv: config.smtpIncludeEnv,
+        brevoFallback: config.brevoFallback,
+        brevoIncludeEnv: config.brevoIncludeEnv,
       })
     },
     async send(input) {
@@ -254,6 +261,8 @@ export function createNotivoraWithOptions<
         resendIncludeEnv: config.resendIncludeEnv,
         smtpFallback: config.smtpFallback,
         smtpIncludeEnv: config.smtpIncludeEnv,
+        brevoFallback: config.brevoFallback,
+        brevoIncludeEnv: config.brevoIncludeEnv,
       })
     },
     async dispatch() {
