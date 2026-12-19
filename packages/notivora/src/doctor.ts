@@ -3,6 +3,7 @@ import { resolveFeatureSelection } from './features/registry.js'
 import type { ResendCredentials } from './channels/resend.js'
 import type { SmtpCredentials } from './channels/smtp.js'
 import type { BrevoCredentials } from './channels/brevo.js'
+import { sesPeerInstalled, type SesCredentials } from './channels/ses.js'
 import type { TwilioSmsCredentials } from './channels/twilio-sms.js'
 import type { VonageSmsCredentials } from './channels/vonage-sms.js'
 import type { TelegramCredentials } from './channels/telegram.js'
@@ -19,6 +20,8 @@ export interface DoctorReport {
   resendConfigured: boolean
   smtpConfigured: boolean
   brevoConfigured: boolean
+  sesConfigured: boolean
+  sesPeerInstalled: boolean
   twilioConfigured: boolean
   vonageConfigured: boolean
   telegramConfigured: boolean
@@ -37,6 +40,8 @@ export async function runDoctor(options: {
   smtpIncludeEnv?: boolean
   brevoFallback?: Partial<BrevoCredentials>
   brevoIncludeEnv?: boolean
+  sesFallback?: Partial<SesCredentials>
+  sesIncludeEnv?: boolean
   twilioFallback?: Partial<TwilioSmsCredentials>
   twilioIncludeEnv?: boolean
   vonageFallback?: Partial<VonageSmsCredentials>
@@ -60,6 +65,8 @@ export async function runDoctor(options: {
       resendConfigured: false,
       smtpConfigured: false,
       brevoConfigured: false,
+      sesConfigured: false,
+      sesPeerInstalled: false,
       twilioConfigured: false,
       vonageConfigured: false,
       telegramConfigured: false,
@@ -84,6 +91,8 @@ export async function runDoctor(options: {
       resendConfigured: false,
       smtpConfigured: false,
       brevoConfigured: false,
+      sesConfigured: false,
+      sesPeerInstalled: false,
       twilioConfigured: false,
       vonageConfigured: false,
       telegramConfigured: false,
@@ -186,6 +195,31 @@ export async function runDoctor(options: {
       brevoSecrets.NOTIVORA_EMAIL_FROM?.trim() || (features.includes('brevo') && options.brevoFallback?.from?.trim()),
     )
     const brevoMissing = features.includes('brevo') && (!brevoConfigured || !brevoFrom)
+    const sesSecrets = features.includes('ses')
+      ? await resolveProviderCredentials({
+          databaseUrl,
+          installFeatures: fallbackFeatures,
+          provider: 'ses',
+          includeEnv: options.sesIncludeEnv,
+        })
+      : {}
+    const sesRegion = Boolean(
+      sesSecrets.NOTIVORA_SES_REGION?.trim() || (features.includes('ses') && options.sesFallback?.region?.trim()),
+    )
+    const sesAccessKey = Boolean(
+      sesSecrets.NOTIVORA_SES_ACCESS_KEY_ID?.trim() ||
+        (features.includes('ses') && options.sesFallback?.accessKeyId?.trim()),
+    )
+    const sesSecret = Boolean(
+      sesSecrets.NOTIVORA_SES_SECRET_ACCESS_KEY?.trim() ||
+        (features.includes('ses') && options.sesFallback?.secretAccessKey?.trim()),
+    )
+    const sesFrom = Boolean(
+      sesSecrets.NOTIVORA_EMAIL_FROM?.trim() || (features.includes('ses') && options.sesFallback?.from?.trim()),
+    )
+    const sesConfigured = sesRegion && sesAccessKey && sesSecret && sesFrom
+    const peerInstalled = features.includes('ses') ? await sesPeerInstalled() : false
+    const sesMissing = features.includes('ses') && (!sesConfigured || !peerInstalled)
     const twilioSecrets = features.includes('twilio-sms')
       ? await resolveProviderCredentials({
           databaseUrl,
@@ -283,9 +317,11 @@ export async function runDoctor(options: {
       : null
     const vapidConfigured = Boolean(vapidResolved)
     const vapidMissing = features.includes('web-push') && !vapidConfigured
-    const reportedProviders = providers.map((provider) =>
-      provider.id === 'web-push' ? { ...provider, configured: vapidConfigured } : provider,
-    )
+    const reportedProviders = providers.map((provider) => {
+      if (provider.id === 'web-push') return { ...provider, configured: vapidConfigured }
+      if (provider.id === 'ses') return { ...provider, configured: sesConfigured }
+      return provider
+    })
     const reportedMissing = reportedProviders.filter((provider) => !provider.configured).map((provider) => provider.id)
     const hints = [
       ...(reportedMissing.length > 0 ? [`Set secrets for ${reportedMissing.join(', ')}`] : []),
@@ -297,6 +333,11 @@ export async function runDoctor(options: {
       ...(smtpMissing && smtpConfigured && !smtpFrom ? ['Set NOTIVORA_EMAIL_FROM'] : []),
       ...(brevoMissing && !brevoConfigured ? ['Set NOTIVORA_BREVO_API_KEY'] : []),
       ...(brevoMissing && brevoConfigured && !brevoFrom ? ['Set NOTIVORA_EMAIL_FROM'] : []),
+      ...(features.includes('ses') && !sesRegion ? ['Set NOTIVORA_SES_REGION'] : []),
+      ...(features.includes('ses') && sesRegion && !sesAccessKey ? ['Set NOTIVORA_SES_ACCESS_KEY_ID'] : []),
+      ...(features.includes('ses') && sesRegion && sesAccessKey && !sesSecret ? ['Set NOTIVORA_SES_SECRET_ACCESS_KEY'] : []),
+      ...(features.includes('ses') && sesRegion && sesAccessKey && sesSecret && !sesFrom ? ['Set NOTIVORA_EMAIL_FROM'] : []),
+      ...(features.includes('ses') && !peerInstalled ? ['Install @aws-sdk/client-sesv2'] : []),
       ...(twilioMissing && !twilioSid ? ['Set NOTIVORA_TWILIO_ACCOUNT_SID'] : []),
       ...(twilioMissing && twilioSid && !twilioToken ? ['Set NOTIVORA_TWILIO_AUTH_TOKEN'] : []),
       ...(twilioMissing && twilioSid && twilioToken && !twilioFrom ? ['Set NOTIVORA_TWILIO_SMS_FROM'] : []),
@@ -329,6 +370,7 @@ export async function runDoctor(options: {
         !resendWebhookMissing &&
         !smtpMissing &&
         !brevoMissing &&
+        !sesMissing &&
         !twilioMissing &&
         !vonageMissing &&
         !telegramMissing &&
@@ -341,6 +383,8 @@ export async function runDoctor(options: {
       resendConfigured,
       smtpConfigured,
       brevoConfigured,
+      sesConfigured,
+      sesPeerInstalled: peerInstalled,
       twilioConfigured,
       vonageConfigured,
       telegramConfigured,
@@ -358,6 +402,8 @@ export async function runDoctor(options: {
       resendConfigured: false,
       smtpConfigured: false,
       brevoConfigured: false,
+      sesConfigured: false,
+      sesPeerInstalled: false,
       twilioConfigured: false,
       vonageConfigured: false,
       telegramConfigured: false,

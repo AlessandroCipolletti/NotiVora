@@ -58,7 +58,7 @@ export function planInit(options: {
     .join('\n')
   const assignSendMail =
     hostDependsOnAuthvora(options.cwd) &&
-    (selected.includes('resend') || selected.includes('smtp')) &&
+    (selected.includes('resend') || selected.includes('smtp') || selected.includes('ses')) &&
     selected.includes('templates')
   const recipeNote =
     recipe === 'express'

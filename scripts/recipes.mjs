@@ -11,6 +11,7 @@ const recipes = [
   'authvora-send-mail',
   'smtp-send',
   'brevo-template-send',
+  'ses-send',
   'workspace-fanout',
   'payvora-owner-notice',
   'actor-notice',

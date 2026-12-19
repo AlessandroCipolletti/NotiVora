@@ -7,6 +7,7 @@ import type { SqlDriver } from '../storage/driver.js'
 import { requireResendCredentials, type ResendCredentials } from '../channels/resend.js'
 import { requireSmtpCredentials, type SmtpCredentials } from '../channels/smtp.js'
 import { parseBrevoTemplateId, requireBrevoCredentials, type BrevoCredentials } from '../channels/brevo.js'
+import { requireSesCredentials, requireSesPeer, type SesCredentials, type SesSendClient } from '../channels/ses.js'
 import { requireTwilioSmsCredentials, type TwilioSmsCredentials } from '../channels/twilio-sms.js'
 import { requireVonageSmsCredentials, type VonageSmsCredentials } from '../channels/vonage-sms.js'
 import { lookupTelegramChat, requireTelegramCredentials, type TelegramCredentials } from '../channels/telegram.js'
@@ -294,6 +295,9 @@ async function requireEmailReady(options: {
   smtpIncludeEnv?: boolean
   brevoFallback?: Partial<BrevoCredentials>
   brevoIncludeEnv?: boolean
+  sesFallback?: Partial<SesCredentials>
+  sesIncludeEnv?: boolean
+  sesClient?: SesSendClient
 }): Promise<void> {
   if (options.features.includes('resend')) {
     if (options.rendered?.email && 'providerTemplateId' in options.rendered.email) {
@@ -334,6 +338,19 @@ async function requireEmailReady(options: {
       fallback: options.brevoFallback,
       includeEnv: options.brevoIncludeEnv,
     })
+  }
+  if (options.features.includes('ses')) {
+    if (options.rendered?.email && 'providerTemplateId' in options.rendered.email) {
+      throw new NotivoraError('INVALID_INPUT', 'SES sends inline subject, text, and html.')
+    }
+    await requireSesCredentials({
+      databaseUrl: options.databaseUrl,
+      installFeatures: [...options.installFeatures],
+      tenantId: options.tenantId,
+      fallback: options.sesFallback,
+      includeEnv: options.sesIncludeEnv,
+    })
+    await requireSesPeer(options.sesClient)
   }
 }
 
@@ -428,6 +445,9 @@ export async function sendNotification(options: {
   smtpIncludeEnv?: boolean
   brevoFallback?: Partial<BrevoCredentials>
   brevoIncludeEnv?: boolean
+  sesFallback?: Partial<SesCredentials>
+  sesIncludeEnv?: boolean
+  sesClient?: SesSendClient
   twilioFallback?: Partial<TwilioSmsCredentials>
   twilioIncludeEnv?: boolean
   vonageFallback?: Partial<VonageSmsCredentials>
@@ -658,6 +678,9 @@ export async function sendNotification(options: {
           smtpIncludeEnv: options.smtpIncludeEnv,
           brevoFallback: options.brevoFallback,
           brevoIncludeEnv: options.brevoIncludeEnv,
+          sesFallback: options.sesFallback,
+          sesIncludeEnv: options.sesIncludeEnv,
+          sesClient: options.sesClient,
         })
       } catch (error) {
         const canSkipEmail = plans.every((plan) => {

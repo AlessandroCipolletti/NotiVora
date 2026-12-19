@@ -31,6 +31,7 @@ import { type FetchLike, type ResendCredentials } from '../channels/resend.js'
 import { handleResendWebhook, isResendWebhookEnabled, type ResendWebhookResult } from '../channels/resend-webhook.js'
 import type { SmtpCredentials, SmtpSocketFactory } from '../channels/smtp.js'
 import type { BrevoCredentials } from '../channels/brevo.js'
+import type { SesCredentials, SesSendClient } from '../channels/ses.js'
 import type { TwilioSmsCredentials } from '../channels/twilio-sms.js'
 import type { VonageSmsCredentials } from '../channels/vonage-sms.js'
 import type { TelegramCredentials } from '../channels/telegram.js'
@@ -64,6 +65,7 @@ export interface CreateNotivoraConfig<
   httpPrefix?: string
   fetch?: FetchLike
   smtpSocketFactory?: SmtpSocketFactory
+  sesClient?: SesSendClient
   routing?: RoutingConfig
   resolveRecipient?: ResolveRecipient
   resolveTenantRecipients?: ResolveTenantRecipients
@@ -85,6 +87,8 @@ export interface CreateNotivoraInternalConfig<
   smtpIncludeEnv?: boolean
   brevoFallback?: Partial<BrevoCredentials>
   brevoIncludeEnv?: boolean
+  sesFallback?: Partial<SesCredentials>
+  sesIncludeEnv?: boolean
   twilioFallback?: Partial<TwilioSmsCredentials>
   twilioIncludeEnv?: boolean
   vonageFallback?: Partial<VonageSmsCredentials>
@@ -208,6 +212,9 @@ function defaultTransport(config: CreateNotivoraInternalConfig, features: Featur
     smtpIncludeEnv: config.smtpIncludeEnv,
     brevoFallback: config.brevoFallback,
     brevoIncludeEnv: config.brevoIncludeEnv,
+    sesClient: config.sesClient,
+    sesFallback: config.sesFallback,
+    sesIncludeEnv: config.sesIncludeEnv,
     twilioFallback: config.twilioFallback,
     twilioIncludeEnv: config.twilioIncludeEnv,
     vonageFallback: config.vonageFallback,
@@ -411,6 +418,8 @@ export function createNotivoraWithOptions<
         smtpIncludeEnv: config.smtpIncludeEnv,
         brevoFallback: config.brevoFallback,
         brevoIncludeEnv: config.brevoIncludeEnv,
+        sesFallback: config.sesFallback,
+        sesIncludeEnv: config.sesIncludeEnv,
         twilioFallback: config.twilioFallback,
         twilioIncludeEnv: config.twilioIncludeEnv,
         vonageFallback: config.vonageFallback,
@@ -446,6 +455,9 @@ export function createNotivoraWithOptions<
         smtpIncludeEnv: config.smtpIncludeEnv,
         brevoFallback: config.brevoFallback,
         brevoIncludeEnv: config.brevoIncludeEnv,
+        sesFallback: config.sesFallback,
+        sesIncludeEnv: config.sesIncludeEnv,
+        sesClient: config.sesClient,
         twilioFallback: config.twilioFallback,
         twilioIncludeEnv: config.twilioIncludeEnv,
         vonageFallback: config.vonageFallback,

@@ -60,6 +60,7 @@ const TESTED_ALLOWLIST = {
   resend: 'packages/notivora/test/resend.test.ts',
   smtp: 'packages/notivora/test/smtp.test.ts',
   brevo: 'packages/notivora/test/brevo.test.ts',
+  ses: 'packages/notivora/test/ses.test.ts',
   routing: 'packages/notivora/test/routing.test.ts',
   audiences: 'packages/notivora/test/audiences.test.ts',
   'twilio-sms': 'packages/notivora/test/twilio-sms.test.ts',
@@ -71,7 +72,7 @@ const TESTED_ALLOWLIST = {
   'web-push': 'packages/notivora/test/web-push.test.ts',
 }
 
-const TESTED_FEATURES = ['in-app', 'templates', 'preferences', 'resend', 'smtp', 'brevo', 'routing', 'audiences', 'twilio-sms', 'vonage-sms', 'telegram', 'slack', 'discord', 'actions', 'web-push']
+const TESTED_FEATURES = ['in-app', 'templates', 'preferences', 'resend', 'smtp', 'brevo', 'ses', 'routing', 'audiences', 'twilio-sms', 'vonage-sms', 'telegram', 'slack', 'discord', 'actions', 'web-push']
 
 const REQUIRED_REPLACES = [
   'notifications',
@@ -192,6 +193,25 @@ if (!existsSync(path.join(root, 'docs/agents/brevo.md'))) {
 const brevoPage = readFileSync(path.join(root, 'docs/agents/brevo.md'), 'utf8')
 for (const phrase of ['templateId', 'params', 'htmlContent', 'TEMPLATE_DATA_INVALID', 'send-only']) {
   if (!brevoPage.includes(phrase)) fail(`brevo page must contain: ${phrase}`)
+}
+const sesFeature = capabilitiesPkg.features?.ses
+if (sesFeature?.status !== 'present' || sesFeature?.tested !== true) {
+  fail('feature ses must be present and tested.')
+}
+if (!existsSync(path.join(root, 'docs/agents/ses.md'))) {
+  fail('docs/agents/ses.md is missing.')
+}
+const sesPage = readFileSync(path.join(root, 'docs/agents/ses.md'), 'utf8')
+for (const phrase of [
+  'Inbound is not in this step',
+  '@aws-sdk/client-sesv2',
+  'PEER_MISSING',
+  'sesConfigured',
+  'sesPeerInstalled',
+  'PROVIDER_GROUP_CONFLICT',
+  'POST /notivora/webhooks/ses',
+]) {
+  if (!sesPage.includes(phrase)) fail(`ses page must contain: ${phrase}`)
 }
 const routingFeature = capabilitiesPkg.features?.routing
 if (routingFeature?.status !== 'present' || routingFeature?.tested !== true) {
@@ -464,6 +484,9 @@ if (!integrationRoot.tested_features.includes('smtp')) {
 if (!integrationRoot.tested_features.includes('brevo')) {
   fail('integration tested_features must include brevo.')
 }
+if (!integrationRoot.tested_features.includes('ses')) {
+  fail('integration tested_features must include ses.')
+}
 if (!integrationRoot.tested_features.includes('routing')) {
   fail('integration tested_features must include routing.')
 }
@@ -500,6 +523,7 @@ if (
       id !== 'resend' &&
       id !== 'smtp' &&
       id !== 'brevo' &&
+      id !== 'ses' &&
       id !== 'routing' &&
       id !== 'audiences' &&
       id !== 'twilio-sms' &&
@@ -512,7 +536,7 @@ if (
   )
 ) {
   fail(
-    'integration tested_features must not include a feature other than in-app, templates, preferences, resend, smtp, brevo, routing, audiences, twilio-sms, vonage-sms, telegram, slack, discord, actions, or web-push.',
+    'integration tested_features must not include a feature other than in-app, templates, preferences, resend, smtp, brevo, ses, routing, audiences, twilio-sms, vonage-sms, telegram, slack, discord, actions, or web-push.',
   )
 }
 if (!integrationRoot.tested_presets?.includes('transactional-email')) {
@@ -554,6 +578,9 @@ if (!integrationRoot.recipes.includes('smtp-send')) {
 }
 if (!integrationRoot.recipes.includes('brevo-template-send')) {
   fail('integration recipes must include brevo-template-send.')
+}
+if (!integrationRoot.recipes.includes('ses-send')) {
+  fail('integration recipes must include ses-send.')
 }
 if (!integrationRoot.recipes.includes('workspace-fanout')) {
   fail('integration recipes must include workspace-fanout.')

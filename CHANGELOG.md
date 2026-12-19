@@ -65,6 +65,8 @@
 - Mark presets `product` and `workspace` tested after every member feature is tested. Generate the preset pages from the registry.
 - Write a routing policy on product and workspace init, document the member hook, and cover those presets with recipes.
 - Stop Discord migrate from creating Telegram link tokens, fail a workspace audience send until the host implements the member hook, and cover Discord and Vonage action links plus a gone push 404.
+- Send email through SES with an optional AWS peer, keep the server barrel free of the AWS SDK, and mark `ses` tested for outbound.
+- Cover SES missing keys, workspace send, HTML, dispatch retry, and the `ses-send` recipe. Treat a named SES client error as a failed delivery.
 
 ## 0.0.0 - 2026-12-19
 

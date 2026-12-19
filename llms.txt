@@ -26,6 +26,7 @@ Presets inbox, transactional-email, product, and workspace are tested. Other cha
 - [Resend](docs/agents/resend.md)
 - [SMTP](docs/agents/smtp.md)
 - [Brevo](docs/agents/brevo.md)
+- [SES](docs/agents/ses.md)
 - [Routing](docs/agents/routing.md)
 - [Audiences](docs/agents/audiences.md)
 - [Twilio SMS](docs/agents/twilio-sms.md)

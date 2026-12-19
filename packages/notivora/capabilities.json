@@ -28,6 +28,10 @@
       "status": "present",
       "tested": true
     },
+    "ses": {
+      "status": "present",
+      "tested": true
+    },
     "routing": {
       "status": "present",
       "tested": true

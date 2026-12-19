@@ -6,6 +6,7 @@ import { createNotivoraWithOptions, type NotivoraClient } from '../server/create
 import { sqliteMemoryUrl } from '../storage/driver.js'
 import { createDeliveryTransport } from '../channels/transport.js'
 import { type FetchLike } from '../channels/resend.js'
+import type { SesSendClient, SesSendEmailInput } from '../channels/ses.js'
 import { generateVapidKeys } from '../channels/web-push.js'
 import { signSvixPayload } from '../channels/svix.js'
 import { resolveFeatureSelection } from '../features/registry.js'
@@ -219,6 +220,32 @@ export interface WebPushCapture {
   }>
 }
 
+export interface SesCapture {
+  requests: SesSendEmailInput[]
+}
+
+export function createSesFakeClient(options?: {
+  requests?: SesCapture['requests']
+  error?: unknown
+  errors?: unknown[]
+  messageId?: string
+}): { client: SesSendClient; requests: SesCapture['requests'] } {
+  const requests = options?.requests ?? []
+  const errors = options?.errors ? [...options.errors] : undefined
+  return {
+    requests,
+    client: {
+      async send(input) {
+        requests.push(input)
+        const next = errors?.shift()
+        if (next) throw next
+        if (options?.error) throw options.error
+        return { MessageId: options?.messageId ?? 'ses-message-1' }
+      },
+    },
+  }
+}
+
 export function createDiscordFakeFetch(options?: {
   status?: number
   body?: string
@@ -355,6 +382,7 @@ export interface NotivoraTestHelper {
   slack: SlackCapture
   discord: DiscordCapture
   webPush: WebPushCapture
+  ses: SesCapture
   actions: { calls: ActionEvent[] }
   client: NotivoraClient
   databaseUrl: string
@@ -393,6 +421,8 @@ export async function createNotivoraForTests(options?: {
   const discordFake = createDiscordFakeFetch({ requests: discord.requests })
   const webPush: WebPushCapture = { requests: [] }
   const webPushFake = createWebPushFakeFetch({ requests: webPush.requests })
+  const ses: SesCapture = { requests: [] }
+  const sesFake = createSesFakeClient({ requests: ses.requests })
   const vapidFallback = generateVapidKeys()
   const databaseUrl = options?.databaseUrl ?? sqliteMemoryUrl(`test-${randomUUID()}`)
   const features = options?.features ?? 'inbox'
@@ -422,6 +452,12 @@ export async function createNotivoraForTests(options?: {
   }
   const brevoFallback = {
     apiKey: 'brevo_test_helper',
+    from: 'noreply@notivora.test',
+  }
+  const sesFallback = {
+    region: 'eu-west-1',
+    accessKeyId: 'ses_test_helper_key',
+    secretAccessKey: 'ses_test_helper_secret',
     from: 'noreply@notivora.test',
   }
   const twilioFallback = {
@@ -455,6 +491,9 @@ export async function createNotivoraForTests(options?: {
           smtpIncludeEnv: false,
           brevoFallback,
           brevoIncludeEnv: false,
+          sesClient: sesFake.client,
+          sesFallback,
+          sesIncludeEnv: false,
           twilioFallback,
           twilioIncludeEnv: false,
           vonageFallback,
@@ -480,6 +519,9 @@ export async function createNotivoraForTests(options?: {
     smtpIncludeEnv: false,
     brevoFallback,
     brevoIncludeEnv: false,
+    sesClient: sesFake.client,
+    sesFallback,
+    sesIncludeEnv: false,
     twilioFallback,
     twilioIncludeEnv: false,
     vonageFallback,
@@ -533,6 +575,7 @@ export async function createNotivoraForTests(options?: {
     slack,
     discord,
     webPush,
+    ses,
     actions: { calls: actionCalls },
     client: notifications,
     databaseUrl,

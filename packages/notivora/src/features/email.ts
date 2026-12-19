@@ -54,7 +54,7 @@ export const EMAIL_FEATURES = {
     ],
     tasks: [],
     liveState: 'Queued SES deliveries block disable until they finish or are cancelled.',
-    docs: 'docs/agents/features/ses.md',
+    docs: 'docs/agents/ses.md',
     inbound: true,
     providerGroup: 'email',
     endpointScope: null,

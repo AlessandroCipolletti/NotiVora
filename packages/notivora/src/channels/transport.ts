@@ -3,6 +3,7 @@ import type { TransportAdapter, TransportResult } from '../send/types.js'
 import { createEmailTransport } from './email.js'
 import type { BrevoCredentials } from './brevo.js'
 import type { FetchLike, ResendCredentials } from './resend.js'
+import type { SesCredentials, SesSendClient } from './ses.js'
 import type { SmtpCredentials, SmtpSocketFactory } from './smtp.js'
 import { createTwilioSmsTransport, type TwilioSmsCredentials } from './twilio-sms.js'
 import { createVonageSmsTransport, type VonageSmsCredentials } from './vonage-sms.js'
@@ -26,6 +27,9 @@ export function createDeliveryTransport(options: {
   smtpIncludeEnv?: boolean
   brevoFallback?: Partial<BrevoCredentials>
   brevoIncludeEnv?: boolean
+  sesClient?: SesSendClient
+  sesFallback?: Partial<SesCredentials>
+  sesIncludeEnv?: boolean
   twilioFallback?: Partial<TwilioSmsCredentials>
   twilioIncludeEnv?: boolean
   vonageFallback?: Partial<VonageSmsCredentials>
@@ -46,6 +50,9 @@ export function createDeliveryTransport(options: {
     smtpIncludeEnv: options.smtpIncludeEnv,
     brevoFallback: options.brevoFallback,
     brevoIncludeEnv: options.brevoIncludeEnv,
+    sesClient: options.sesClient,
+    sesFallback: options.sesFallback,
+    sesIncludeEnv: options.sesIncludeEnv,
   })
   const twilio = createTwilioSmsTransport({
     databaseUrl: options.databaseUrl,

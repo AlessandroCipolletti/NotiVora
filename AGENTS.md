@@ -20,7 +20,7 @@ node packages/notivora/bin/notivora.js --help
 | `pnpm run ci` | Typecheck, ESLint, branding check, `manifest:check`. **No tests.** Husky pre-commit runs this. |
 | `pnpm run verify` | `ci` + package tests + `test:release` + `recipes`. Run before opening a PR. |
 | `pnpm test` | Package tests under `packages/notivora/test/`. |
-| `pnpm run recipes` | Runs `core-send`, `inbox-send`, `resend-send`, `resend-bounce`, `authvora-send-mail`, `smtp-send`, `brevo-template-send`, `workspace-fanout`, `payvora-owner-notice`, `actor-notice`, `twilio-sms-send`, `vonage-sms-send`, `telegram-bind`, `slack-send`, `discord-send`, `action-link`, `web-push-send`, `product-send`, `workspace-preset`, and the express-minimal example check. |
+| `pnpm run recipes` | Runs `core-send`, `inbox-send`, `resend-send`, `resend-bounce`, `authvora-send-mail`, `smtp-send`, `brevo-template-send`, `ses-send`, `workspace-fanout`, `payvora-owner-notice`, `actor-notice`, `twilio-sms-send`, `vonage-sms-send`, `telegram-bind`, `slack-send`, `discord-send`, `action-link`, `web-push-send`, `product-send`, `workspace-preset`, and the express-minimal example check. |
 | `pnpm release` / `pnpm release:dry` | Maintainer publish flow (see [docs/releasing.md](docs/releasing.md)). |
 
 GitHub Actions: **`.github/workflows/ci.yml`** runs `pnpm run ci` on push/PR to `main` or `master`. **`.github/workflows/monthly.yml`** runs `pnpm run verify` on a schedule.
@@ -43,6 +43,7 @@ GitHub Actions: **`.github/workflows/ci.yml`** runs `pnpm run ci` on push/PR to 
 - Feature `resend` posts to Resend with `fetch`. Tests use a fake `fetch`. A verified Resend webhook marks delivered or bounced and suppresses the address.
 - Feature `smtp` sends through an injected socket factory. Tests use a fake socket. SMTP is send-only and cannot be selected with Resend.
 - Feature `brevo` posts a numeric template id and params with `fetch`. Tests use a fake `fetch`. Brevo is send-only and cannot be selected with Resend, SMTP, or SES.
+- Feature `ses` sends with the optional `@aws-sdk/client-sesv2` peer. Only the SES adapter dynamic-imports that package. Tests inject a fake client. A missing peer throws `PEER_MISSING`. The SNS webhook is not mounted. Never log the secret access key.
 - Feature `routing` picks channels when `send` omits them. Fallback stops after the first accepted send. Routing adds no table. Preset `product` is tested.
 - Feature `audiences` fans one event out to many people. `subjectIds` skips the member hook. `roles` calls `resolveTenantRecipients`. The default cap is 100. `revokeUndelivered` cancels queued work and hides unread in-app. Audiences adds no table. Preset `workspace` is tested.
 - `createAuthvoraSendMail` maps AuthVora mail onto `send`. The package does not import `authvora`. Preset `transactional-email` is tested.
