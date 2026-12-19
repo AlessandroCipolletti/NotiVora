@@ -99,6 +99,15 @@ export function createNotivoraHandler(options: NotivoraHandlerOptions): (request
         return json(result.status, result.body)
       }
 
+      if (request.method === 'POST' && path === `${prefix}/webhooks/telegram`) {
+        if (!(await notifications.telegramWebhookEnabled())) {
+          return json(404, { code: 'NOT_FOUND' })
+        }
+        const rawBody = await request.text()
+        const result = await notifications.handleTelegramWebhook({ rawBody, headers: request.headers })
+        return json(result.status, result.body)
+      }
+
       const inboxReadMatch = path.match(new RegExp(`^${prefixPattern}/inbox/([^/]+)/read$`))
       const unsubscribeMatch = path.match(new RegExp(`^${prefixPattern}/unsubscribe/([^/]+)$`))
       const endpointMatch = path.match(new RegExp(`^${prefixPattern}/endpoints/([^/]+)$`))
@@ -109,6 +118,7 @@ export function createNotivoraHandler(options: NotivoraHandlerOptions): (request
       const isEndpointsRegister = request.method === 'POST' && path === `${prefix}/endpoints`
       const isEndpointsRevoke = request.method === 'DELETE' && Boolean(endpointMatch)
       const isEndpoints = isEndpointsList || isEndpointsRegister || isEndpointsRevoke
+      const isTelegramLink = request.method === 'POST' && path === `${prefix}/links/telegram`
       const isPreferencesGet = request.method === 'GET' && path === `${prefix}/preferences`
       const isPreferencesPut = request.method === 'PUT' && path === `${prefix}/preferences`
       const isUnsubscribe =
@@ -142,11 +152,15 @@ export function createNotivoraHandler(options: NotivoraHandlerOptions): (request
       if (isEndpoints && !(await notifications.endpointsEnabled())) {
         return json(404, { code: 'NOT_FOUND' })
       }
+      if (isTelegramLink && !(await notifications.telegramWebhookEnabled())) {
+        return json(404, { code: 'NOT_FOUND' })
+      }
 
       if (
         !isInbox &&
         !isPreferences &&
         !isEndpoints &&
+        !isTelegramLink &&
         !isInstallGet &&
         !isInstallPut &&
         !isTenantGet &&
@@ -177,6 +191,23 @@ export function createNotivoraHandler(options: NotivoraHandlerOptions): (request
       }
       if (isEndpoints && !(await notifications.endpointsEnabled(auth.tenantId))) {
         return json(404, { code: 'NOT_FOUND' })
+      }
+      if (isTelegramLink) {
+        try {
+          return json(
+            200,
+            await notifications.links.create({
+              subjectId: auth.subjectId,
+              channel: 'telegram',
+              tenantId: auth.tenantId,
+            }),
+          )
+        } catch (error) {
+          if (isNotivoraError(error) && error.code === 'FEATURE_NOT_ENABLED') {
+            return json(404, { code: 'NOT_FOUND' })
+          }
+          throw error
+        }
       }
 
       if (isEndpointsList) {

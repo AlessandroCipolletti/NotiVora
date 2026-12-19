@@ -17,3 +17,4 @@ NotiVora is a library inside the host application. These are non-goals:
 - Parsing Resend reply bodies. Delivery webhooks mark delivered or bounced. Reply correlation is a later step.
 - Continuing fallback after a later dispatch. The first attempt walks the list once.
 - Web Push delivery. Preset `product` includes `web-push`, and that channel is not tested.
+- Telegram reply correlation. Connect and outbound send are in place. Reply messages wait for a later step.

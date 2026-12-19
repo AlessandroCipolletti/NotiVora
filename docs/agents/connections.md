@@ -1,6 +1,6 @@
 # Connection endpoints
 
-The handler lists, registers, and revokes channel endpoints. This package still has no settings UI. Slack and Discord outbound are not in this step. Telegram `/start` is not in this step.
+The handler lists, registers, and revokes channel endpoints. This package still has no settings UI. Slack and Discord outbound are not in this step. Telegram connect and outbound are described in [telegram](telegram.md).
 
 `GET /notivora/endpoints`, `POST /notivora/endpoints`, and `DELETE /notivora/endpoints/:id` mount when at least one of `telegram`, `slack`, `discord`, or `web-push` is selected. Preset `inbox` does not mount them. `POST /notivora/endpoints` is 404 for that preset.
 

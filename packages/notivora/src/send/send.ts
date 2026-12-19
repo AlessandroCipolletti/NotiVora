@@ -9,6 +9,7 @@ import { requireSmtpCredentials, type SmtpCredentials } from '../channels/smtp.j
 import { parseBrevoTemplateId, requireBrevoCredentials, type BrevoCredentials } from '../channels/brevo.js'
 import { requireTwilioSmsCredentials, type TwilioSmsCredentials } from '../channels/twilio-sms.js'
 import { requireVonageSmsCredentials, type VonageSmsCredentials } from '../channels/vonage-sms.js'
+import { lookupTelegramChat, requireTelegramCredentials, type TelegramCredentials } from '../channels/telegram.js'
 import { optedOutChannels, unsubscribeHeaders } from '../preferences.js'
 import { dropSuppressedChannels } from '../suppressions.js'
 import { renderTemplate, type RenderedChannels, type TemplateRegistry } from '../templates.js'
@@ -420,6 +421,8 @@ export async function sendNotification(options: {
   twilioIncludeEnv?: boolean
   vonageFallback?: Partial<VonageSmsCredentials>
   vonageIncludeEnv?: boolean
+  telegramFallback?: Partial<TelegramCredentials>
+  telegramIncludeEnv?: boolean
   routing?: RoutingConfig
   maxRecipients?: number
   resolveRecipient?: ResolveRecipient
@@ -488,6 +491,21 @@ export async function sendNotification(options: {
         })
         channels = channels.filter((channel) => channel !== 'sms')
       }
+      if (channels.includes('telegram')) {
+        const chatId = await lookupTelegramChat({
+          databaseUrl: options.databaseUrl,
+          subjectId: recipient.subjectId,
+        })
+        if (!chatId) {
+          skipped.push({
+            subjectId: recipient.subjectId,
+            channel: 'telegram',
+            status: 'skipped',
+            code: 'ADDRESS_MISSING',
+          })
+          channels = channels.filter((channel) => channel !== 'telegram')
+        }
+      }
       const missing =
         options.input.audience && channels.some(channelNeedsAddress)
           ? missingAddressChannels(channels, recipient)
@@ -520,6 +538,16 @@ export async function sendNotification(options: {
         tenantId: options.input.tenantId,
         fallback: options.vonageFallback,
         includeEnv: options.vonageIncludeEnv,
+      })
+    }
+    const anyTelegram = plans.some((plan) => plan.channels.includes('telegram'))
+    if (anyTelegram && options.features.includes('telegram')) {
+      await requireTelegramCredentials({
+        databaseUrl: options.databaseUrl,
+        installFeatures: [...(options.installFeatures ?? options.features)],
+        tenantId: options.input.tenantId,
+        fallback: options.telegramFallback,
+        includeEnv: options.telegramIncludeEnv,
       })
     }
     const anyEmail = plans.some((plan) => plan.channels.includes('email'))

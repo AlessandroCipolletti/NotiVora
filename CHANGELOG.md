@@ -50,6 +50,8 @@
 - Cover Twilio install secrets, a missing SID, and the absence of a `twilio` dependency.
 - List, register, and revoke connection endpoints. Slack and Discord webhook URLs stay out of list JSON.
 - Replace a tenant webhook on re-register, mount connection routes from the workspace feature set, and keep doctor JSON free of webhook URLs.
+- Connect Telegram by opening the bot, send to the stored chat id, and mark `telegram` tested.
+- Keep Telegram bind writes in one transaction, retry HTTP 429, and fail doctor when the bot username is missing.
 
 ## 0.0.0 - 2026-12-19
 

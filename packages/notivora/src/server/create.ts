@@ -33,6 +33,9 @@ import type { SmtpCredentials, SmtpSocketFactory } from '../channels/smtp.js'
 import type { BrevoCredentials } from '../channels/brevo.js'
 import type { TwilioSmsCredentials } from '../channels/twilio-sms.js'
 import type { VonageSmsCredentials } from '../channels/vonage-sms.js'
+import type { TelegramCredentials } from '../channels/telegram.js'
+import { handleTelegramWebhook, isTelegramWebhookEnabled, type TelegramWebhookResult } from '../channels/telegram-webhook.js'
+import { createLinks, type LinksApi } from '../links.js'
 import { normalizeRoutingConfig, type RoutingConfig } from '../routing.js'
 import {
   normalizeAudiencesConfig,
@@ -77,6 +80,8 @@ export interface CreateNotivoraInternalConfig<
   twilioIncludeEnv?: boolean
   vonageFallback?: Partial<VonageSmsCredentials>
   vonageIncludeEnv?: boolean
+  telegramFallback?: Partial<TelegramCredentials>
+  telegramIncludeEnv?: boolean
 }
 
 export interface NotivoraClient {
@@ -97,6 +102,9 @@ export interface NotivoraClient {
   unsubscribe(token: string): Promise<PreferenceRow>
   resendWebhookEnabled(): Promise<boolean>
   handleResendWebhook(input: { rawBody: string; headers: Headers }): Promise<ResendWebhookResult>
+  links: LinksApi
+  telegramWebhookEnabled(): Promise<boolean>
+  handleTelegramWebhook(input: { rawBody: string; headers: Headers }): Promise<TelegramWebhookResult>
 }
 
 type Trim<S extends string> = S extends ` ${infer Rest}` ? Trim<Rest> : S extends `${infer Rest} ` ? Trim<Rest> : S
@@ -187,6 +195,8 @@ function defaultTransport(config: CreateNotivoraInternalConfig, features: Featur
     twilioIncludeEnv: config.twilioIncludeEnv,
     vonageFallback: config.vonageFallback,
     vonageIncludeEnv: config.vonageIncludeEnv,
+    telegramFallback: config.telegramFallback,
+    telegramIncludeEnv: config.telegramIncludeEnv,
   })
 }
 
@@ -217,6 +227,13 @@ export function createNotivoraWithOptions<
     installFeatures: features,
     clock: config.clock,
   })
+  const links = createLinks({
+    databaseUrl: config.databaseUrl,
+    installFeatures: features,
+    clock: config.clock,
+    telegramFallback: config.telegramFallback,
+    telegramIncludeEnv: config.telegramIncludeEnv,
+  })
   const preferences = createPreferences({ databaseUrl: config.databaseUrl, clock: config.clock })
   const unsubscribeSecret = config.unsubscribeSecret ?? process.env.NOTIVORA_UNSUBSCRIBE_SECRET
   const unsubscribeBaseUrl = config.unsubscribeBaseUrl ?? process.env.NOTIVORA_UNSUBSCRIBE_BASE_URL
@@ -238,6 +255,12 @@ export function createNotivoraWithOptions<
       async register(input) {
         if (autoMigrate) await migrate({ databaseUrl: config.databaseUrl, features })
         return endpoints.register(input)
+      },
+    },
+    links: {
+      async create(input) {
+        if (autoMigrate) await migrate({ databaseUrl: config.databaseUrl, features })
+        return links.create(input)
       },
     },
     preferences,
@@ -291,6 +314,24 @@ export function createNotivoraWithOptions<
         includeEnv: config.resendIncludeEnv,
       })
     },
+    async telegramWebhookEnabled() {
+      return isTelegramWebhookEnabled({
+        databaseUrl: config.databaseUrl,
+        installFeatures: features,
+      })
+    },
+    async handleTelegramWebhook(input) {
+      if (autoMigrate) await migrate({ databaseUrl: config.databaseUrl, features })
+      return handleTelegramWebhook({
+        databaseUrl: config.databaseUrl,
+        installFeatures: features,
+        rawBody: input.rawBody,
+        headers: input.headers,
+        clock: config.clock,
+        fallback: config.telegramFallback,
+        includeEnv: config.telegramIncludeEnv,
+      })
+    },
     async migrate() {
       return migrate({ databaseUrl: config.databaseUrl, features })
     },
@@ -315,6 +356,8 @@ export function createNotivoraWithOptions<
         twilioIncludeEnv: config.twilioIncludeEnv,
         vonageFallback: config.vonageFallback,
         vonageIncludeEnv: config.vonageIncludeEnv,
+        telegramFallback: config.telegramFallback,
+        telegramIncludeEnv: config.telegramIncludeEnv,
       })
     },
     async send(input) {
@@ -346,6 +389,8 @@ export function createNotivoraWithOptions<
         twilioIncludeEnv: config.twilioIncludeEnv,
         vonageFallback: config.vonageFallback,
         vonageIncludeEnv: config.vonageIncludeEnv,
+        telegramFallback: config.telegramFallback,
+        telegramIncludeEnv: config.telegramIncludeEnv,
         routing,
         maxRecipients: audiences.maxRecipients,
         resolveRecipient: config.resolveRecipient,

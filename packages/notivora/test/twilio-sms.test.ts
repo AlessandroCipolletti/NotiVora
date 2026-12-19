@@ -183,6 +183,7 @@ test('features telegram does not require Twilio env and doctor stays ok', async 
       NOTIVORA_TWILIO_SMS_FROM: undefined,
       NOTIVORA_TELEGRAM_BOT_TOKEN: 'telegram-test-token',
       NOTIVORA_TELEGRAM_WEBHOOK_SECRET: 'telegram-test-secret',
+      NOTIVORA_TELEGRAM_BOT_USERNAME: 'notivora_test_bot',
     },
     async () => {
       const client = createNotivora({

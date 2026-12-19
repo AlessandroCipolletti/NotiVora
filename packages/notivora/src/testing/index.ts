@@ -187,6 +187,39 @@ export function createVonageFakeFetch(options?: {
   }
 }
 
+export interface TelegramCapture {
+  requests: Array<{
+    url: string
+    chatId: string | null
+    text: string | null
+  }>
+}
+
+export function createTelegramFakeFetch(options?: {
+  status?: number
+  body?: unknown
+  requests?: TelegramCapture['requests']
+}): { fetch: FetchLike; requests: TelegramCapture['requests'] } {
+  const requests = options?.requests ?? []
+  return {
+    requests,
+    async fetch(url, init) {
+      const parsed = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {}
+      requests.push({
+        url,
+        chatId: typeof parsed.chat_id === 'string' || typeof parsed.chat_id === 'number' ? String(parsed.chat_id) : null,
+        text: typeof parsed.text === 'string' ? parsed.text : null,
+      })
+      const status = options?.status ?? 200
+      const body = options?.body ?? { ok: true, result: { message_id: 42 } }
+      return new Response(JSON.stringify(body), {
+        status,
+        headers: { 'content-type': 'application/json' },
+      })
+    },
+  }
+}
+
 export function createBrevoFakeFetch(options?: {
   status?: number
   body?: unknown
@@ -227,6 +260,7 @@ export interface NotivoraTestHelper {
   brevo: BrevoCapture
   twilio: TwilioCapture
   vonage: VonageCapture
+  telegram: TelegramCapture
   client: NotivoraClient
   databaseUrl: string
 }
@@ -254,12 +288,15 @@ export async function createNotivoraForTests(options?: {
   const twilioFake = createTwilioFakeFetch({ requests: twilio.requests })
   const vonage: VonageCapture = { requests: [] }
   const vonageFake = createVonageFakeFetch({ requests: vonage.requests })
+  const telegram: TelegramCapture = { requests: [] }
+  const telegramFake = createTelegramFakeFetch({ requests: telegram.requests })
   const databaseUrl = options?.databaseUrl ?? sqliteMemoryUrl(`test-${randomUUID()}`)
   const features = options?.features ?? 'inbox'
   const selected = resolveFeatureSelection(features)
   const defaultFetch: FetchLike = async (url, init) => {
     if (url.startsWith('https://api.twilio.com/')) return twilioFake.fetch(url, init)
     if (url.startsWith('https://rest.nexmo.com/')) return vonageFake.fetch(url, init)
+    if (url.startsWith('https://api.telegram.org/')) return telegramFake.fetch(url, init)
     if (selected.includes('brevo')) return brevoFake.fetch(url, init)
     return fake.fetch(url, init)
   }
@@ -287,6 +324,11 @@ export async function createNotivoraForTests(options?: {
     apiSecret: 'vonage_test_helper_secret',
     from: 'NotiVora',
   }
+  const telegramFallback = {
+    botToken: 'telegram_test_helper_token',
+    webhookSecret: 'telegram_test_helper_webhook',
+    botUsername: 'notivora_test_bot',
+  }
   const transport =
     options?.transport ??
     ({
@@ -307,6 +349,8 @@ export async function createNotivoraForTests(options?: {
           twilioIncludeEnv: false,
           vonageFallback,
           vonageIncludeEnv: false,
+          telegramFallback,
+          telegramIncludeEnv: false,
         }).send(message)
       },
     } satisfies TransportAdapter)
@@ -327,6 +371,8 @@ export async function createNotivoraForTests(options?: {
     twilioIncludeEnv: false,
     vonageFallback,
     vonageIncludeEnv: false,
+    telegramFallback,
+    telegramIncludeEnv: false,
     clock: options?.clock,
     unsubscribeSecret: 'test-unsubscribe-secret',
     unsubscribeBaseUrl: 'http://notivora.local',
@@ -361,6 +407,7 @@ export async function createNotivoraForTests(options?: {
     brevo,
     twilio,
     vonage,
+    telegram,
     client: notifications,
     databaseUrl,
   }

@@ -110,9 +110,13 @@ test('fallback keeps the first retryable delivery queued and does not create lat
     category: 'transactional',
     inline: { title: 'Hello', body: 'World' },
   })
-  assert.equal(sent.deliveries.length, 1)
-  assert.equal(sent.deliveries[0]?.channel, 'email')
-  assert.equal(sent.deliveries[0]?.status, 'queued')
+  assert.equal(sent.deliveries.some((delivery) => delivery.channel === 'email' && delivery.status === 'queued'), true)
+  assert.equal(
+    sent.deliveries.some(
+      (delivery) => delivery.channel === 'telegram' && delivery.status === 'skipped' && delivery.code === 'ADDRESS_MISSING',
+    ),
+    true,
+  )
   assert.equal(sent.status, 'queued')
   const driver = await openDriver(databaseUrl)
   try {

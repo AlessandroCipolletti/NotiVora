@@ -6,6 +6,7 @@ import type { FetchLike, ResendCredentials } from './resend.js'
 import type { SmtpCredentials, SmtpSocketFactory } from './smtp.js'
 import { createTwilioSmsTransport, type TwilioSmsCredentials } from './twilio-sms.js'
 import { createVonageSmsTransport, type VonageSmsCredentials } from './vonage-sms.js'
+import { createTelegramTransport, type TelegramCredentials } from './telegram.js'
 
 function isNoAdapter(result: void | TransportResult): boolean {
   return Boolean(result && result.errorCode === 'NO_ADAPTER')
@@ -26,6 +27,8 @@ export function createDeliveryTransport(options: {
   twilioIncludeEnv?: boolean
   vonageFallback?: Partial<VonageSmsCredentials>
   vonageIncludeEnv?: boolean
+  telegramFallback?: Partial<TelegramCredentials>
+  telegramIncludeEnv?: boolean
 }): TransportAdapter {
   const email = createEmailTransport({
     databaseUrl: options.databaseUrl,
@@ -53,6 +56,13 @@ export function createDeliveryTransport(options: {
     fallback: options.vonageFallback,
     includeEnv: options.vonageIncludeEnv,
   })
+  const telegram = createTelegramTransport({
+    databaseUrl: options.databaseUrl,
+    installFeatures: options.installFeatures,
+    fetch: options.fetch,
+    fallback: options.telegramFallback,
+    includeEnv: options.telegramIncludeEnv,
+  })
   return {
     async send(message) {
       if (message.channel === 'email') return email.send(message)
@@ -61,6 +71,7 @@ export function createDeliveryTransport(options: {
         if (!isNoAdapter(vonageResult)) return vonageResult
         return twilio.send(message)
       }
+      if (message.channel === 'telegram') return telegram.send(message)
       return { retry: false, errorCode: 'NO_ADAPTER' }
     },
   }

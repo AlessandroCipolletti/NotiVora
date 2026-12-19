@@ -32,6 +32,7 @@ export function requiredSecretKeys(id: ProviderId, features: readonly FeatureId[
     if (key === 'NOTIVORA_REPLY_DOMAIN') return features.includes('replies')
     if (key === 'NOTIVORA_EMAIL_FROM_NAME') return false
     if (key === 'NOTIVORA_RESEND_WEBHOOK_SECRET') return false
+    if (key === 'NOTIVORA_TELEGRAM_BOT_USERNAME') return false
     if (key === 'NOTIVORA_SLACK_SIGNING_SECRET' || key === 'NOTIVORA_DISCORD_PUBLIC_KEY') return interactive
     return true
   })

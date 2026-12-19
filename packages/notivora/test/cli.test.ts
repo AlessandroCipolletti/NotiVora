@@ -173,7 +173,11 @@ test('features list --json marks only telegram selected', () => {
   ]) {
     assert.equal(key in telegram, true)
   }
-  assert.deepEqual(telegram.secretKeys, ['NOTIVORA_TELEGRAM_BOT_TOKEN', 'NOTIVORA_TELEGRAM_WEBHOOK_SECRET'])
+  assert.deepEqual(telegram.secretKeys, [
+    'NOTIVORA_TELEGRAM_BOT_TOKEN',
+    'NOTIVORA_TELEGRAM_WEBHOOK_SECRET',
+    'NOTIVORA_TELEGRAM_BOT_USERNAME',
+  ])
   assert.equal(telegram.runtimeConfigurable, true)
 })
 

@@ -5,6 +5,7 @@ import type { SmtpCredentials } from './channels/smtp.js'
 import type { BrevoCredentials } from './channels/brevo.js'
 import type { TwilioSmsCredentials } from './channels/twilio-sms.js'
 import type { VonageSmsCredentials } from './channels/vonage-sms.js'
+import type { TelegramCredentials } from './channels/telegram.js'
 import { listProviderStatus, resolveInstallFeatures, resolveProviderCredentials, type ProviderStatus } from './runtime/secrets.js'
 import { openDriver } from './storage/driver.js'
 
@@ -19,6 +20,7 @@ export interface DoctorReport {
   brevoConfigured: boolean
   twilioConfigured: boolean
   vonageConfigured: boolean
+  telegramConfigured: boolean
   next: string[]
 }
 
@@ -37,6 +39,8 @@ export async function runDoctor(options: {
   twilioIncludeEnv?: boolean
   vonageFallback?: Partial<VonageSmsCredentials>
   vonageIncludeEnv?: boolean
+  telegramFallback?: Partial<TelegramCredentials>
+  telegramIncludeEnv?: boolean
 }): Promise<DoctorReport> {
   const databaseUrl = options.databaseUrl ?? process.env.NOTIVORA_DATABASE_URL
   const featuresInput = options.features ?? process.env.NOTIVORA_FEATURES
@@ -54,6 +58,7 @@ export async function runDoctor(options: {
       brevoConfigured: false,
       twilioConfigured: false,
       vonageConfigured: false,
+      telegramConfigured: false,
       next: ['Set NOTIVORA_DATABASE_URL', ...next],
     }
   }
@@ -76,6 +81,7 @@ export async function runDoctor(options: {
       brevoConfigured: false,
       twilioConfigured: false,
       vonageConfigured: false,
+      telegramConfigured: false,
       next,
     }
   }
@@ -100,12 +106,16 @@ export async function runDoctor(options: {
         options.vonageFallback?.apiSecret?.trim() &&
         options.vonageFallback?.from?.trim(),
     )
+    const telegramFallbackReady = Boolean(
+      options.telegramFallback?.botToken?.trim() && options.telegramFallback?.webhookSecret?.trim(),
+    )
     const providers = listed.map((provider) => {
       if (provider.id === 'resend' && fallbackReady) return { ...provider, configured: true }
       if (provider.id === 'smtp' && smtpFallbackReady) return { ...provider, configured: true }
       if (provider.id === 'brevo' && brevoFallbackReady) return { ...provider, configured: true }
       if (provider.id === 'twilio-sms' && twilioFallbackReady) return { ...provider, configured: true }
       if (provider.id === 'vonage-sms' && vonageFallbackReady) return { ...provider, configured: true }
+      if (provider.id === 'telegram' && telegramFallbackReady) return { ...provider, configured: true }
       return provider
     })
     const missing = providers.filter((provider) => !provider.configured).map((provider) => provider.id)
@@ -209,6 +219,29 @@ export async function runDoctor(options: {
     )
     const vonageConfigured = vonageKey && vonageSecret && vonageFrom
     const vonageMissing = features.includes('vonage-sms') && !vonageConfigured
+    const telegramSecrets = features.includes('telegram')
+      ? await resolveProviderCredentials({
+          databaseUrl,
+          installFeatures: fallbackFeatures,
+          provider: 'telegram',
+          includeEnv: options.telegramIncludeEnv,
+        })
+      : {}
+    const telegramToken = Boolean(
+      telegramSecrets.NOTIVORA_TELEGRAM_BOT_TOKEN?.trim() ||
+        (features.includes('telegram') && options.telegramFallback?.botToken?.trim()),
+    )
+    const telegramWebhook = Boolean(
+      telegramSecrets.NOTIVORA_TELEGRAM_WEBHOOK_SECRET?.trim() ||
+        (features.includes('telegram') && options.telegramFallback?.webhookSecret?.trim()),
+    )
+    const telegramUsername = Boolean(
+      telegramSecrets.NOTIVORA_TELEGRAM_BOT_USERNAME?.trim() ||
+        (features.includes('telegram') && options.telegramFallback?.botUsername?.trim()),
+    )
+    const telegramConfigured = telegramToken && telegramWebhook
+    const telegramMissing = features.includes('telegram') && !telegramConfigured
+    const telegramUsernameMissing = features.includes('telegram') && !telegramUsername
     const hints = [
       ...(missing.length > 0 ? [`Set secrets for ${missing.join(', ')}`] : []),
       ...(unsubscribeMissing ? ['Set NOTIVORA_UNSUBSCRIBE_SECRET and NOTIVORA_UNSUBSCRIBE_BASE_URL'] : []),
@@ -225,6 +258,9 @@ export async function runDoctor(options: {
       ...(vonageMissing && !vonageKey ? ['Set NOTIVORA_VONAGE_API_KEY'] : []),
       ...(vonageMissing && vonageKey && !vonageSecret ? ['Set NOTIVORA_VONAGE_API_SECRET'] : []),
       ...(vonageMissing && vonageKey && vonageSecret && !vonageFrom ? ['Set NOTIVORA_VONAGE_SMS_FROM'] : []),
+      ...(telegramMissing && !telegramToken ? ['Set NOTIVORA_TELEGRAM_BOT_TOKEN'] : []),
+      ...(telegramMissing && telegramToken && !telegramWebhook ? ['Set NOTIVORA_TELEGRAM_WEBHOOK_SECRET'] : []),
+      ...(telegramUsernameMissing ? ['Set NOTIVORA_TELEGRAM_BOT_USERNAME'] : []),
     ]
     return {
       ok:
@@ -235,7 +271,9 @@ export async function runDoctor(options: {
         !smtpMissing &&
         !brevoMissing &&
         !twilioMissing &&
-        !vonageMissing,
+        !vonageMissing &&
+        !telegramMissing &&
+        !telegramUsernameMissing,
       database: 'up',
       databaseConfigured: true,
       features,
@@ -245,6 +283,7 @@ export async function runDoctor(options: {
       brevoConfigured,
       twilioConfigured,
       vonageConfigured,
+      telegramConfigured,
       next: hints.length === 0 ? next : [...hints, ...next],
     }
   } catch (error) {
@@ -260,6 +299,7 @@ export async function runDoctor(options: {
       brevoConfigured: false,
       twilioConfigured: false,
       vonageConfigured: false,
+      telegramConfigured: false,
       next: code === 'CONFIG_SECRET_MISSING' ? ['Set NOTIVORA_CONFIG_SECRET', ...next] : next,
     }
   }

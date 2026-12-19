@@ -43,6 +43,10 @@
     "vonage-sms": {
       "status": "present",
       "tested": true
+    },
+    "telegram": {
+      "status": "present",
+      "tested": true
     }
   },
   "presets": {

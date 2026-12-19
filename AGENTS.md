@@ -20,7 +20,7 @@ node packages/notivora/bin/notivora.js --help
 | `pnpm run ci` | Typecheck, ESLint, branding check, `manifest:check`. **No tests.** Husky pre-commit runs this. |
 | `pnpm run verify` | `ci` + package tests + `test:release` + `recipes`. Run before opening a PR. |
 | `pnpm test` | Package tests under `packages/notivora/test/`. |
-| `pnpm run recipes` | Runs `core-send`, `inbox-send`, `resend-send`, `resend-bounce`, `authvora-send-mail`, `smtp-send`, `brevo-template-send`, `workspace-fanout`, `payvora-owner-notice`, `actor-notice`, `twilio-sms-send`, `vonage-sms-send`, and the express-minimal example check. |
+| `pnpm run recipes` | Runs `core-send`, `inbox-send`, `resend-send`, `resend-bounce`, `authvora-send-mail`, `smtp-send`, `brevo-template-send`, `workspace-fanout`, `payvora-owner-notice`, `actor-notice`, `twilio-sms-send`, `vonage-sms-send`, `telegram-bind`, and the express-minimal example check. |
 | `pnpm release` / `pnpm release:dry` | Maintainer publish flow (see [docs/releasing.md](docs/releasing.md)). |
 
 GitHub Actions: **`.github/workflows/ci.yml`** runs `pnpm run ci` on push/PR to `main` or `master`. **`.github/workflows/monthly.yml`** runs `pnpm run verify` on a schedule.
@@ -50,6 +50,7 @@ GitHub Actions: **`.github/workflows/ci.yml`** runs `pnpm run ci` on push/PR to 
 - Feature `twilio-sms` posts to Twilio with `fetch`. Tests use a fake `fetch`. A missing phone skips SMS with `ADDRESS_MISSING`. The Twilio webhook is not mounted.
 - Feature `vonage-sms` posts to the Vonage SMS JSON API with `fetch`. Tests use a fake `fetch`. It cannot be selected with `twilio-sms`. The Vonage webhook is not mounted. Vonage WhatsApp is unsupported.
 - Connection routes list, register, and revoke endpoints when `telegram`, `slack`, `discord`, or `web-push` is selected. Slack and Discord addresses stay out of list JSON. Preset `inbox` does not mount those routes. Slack and Discord send are not in this step.
+- Feature `telegram` returns a `t.me` start URL, stores only the SHA-256 of the code, and writes a subject chat id on a signed `/start`. Send uses that chat. A missing chat skips with `ADDRESS_MISSING`. Never log the bot token.
 - `dispatch` claims due queued rows with SQL, retries on a fixed backoff, and `notivora dispatch` runs one batch.
 - `docs/agents/capabilities.json` must match `packages/notivora/capabilities.json` (`pnpm manifest:check`).
 - `scripts/release-lib.ts` holds `VERSION_FILES`, `NPM_PACKAGE_NAME`, and tarball rules.
