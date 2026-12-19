@@ -13,5 +13,5 @@
     "notivora/mcp"
   ],
   "tested_features": [],
-  "recipes": ["placeholder"]
+  "recipes": ["core-send"]
 }

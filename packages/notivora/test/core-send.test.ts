@@ -1,0 +1,259 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { createNotivoraHandler } from '../dist/http/index.js'
+import { createNotivora } from '../dist/server/index.js'
+import { createNotivoraForTests } from '../dist/testing/index.js'
+import { openDriver, sqliteMemoryUrl } from '../dist/storage/driver.js'
+
+test('first send returns one delivery and replay keeps the same notification', async () => {
+  const { client, capture } = await createNotivoraForTests({ features: 'inbox' })
+  const first = await client.send({
+    idempotencyKey: 'invoice-paid:inv_1',
+    to: { subjectId: 'user-1' },
+    category: 'transactional',
+    inline: { title: 'Invoice paid', body: 'Thanks' },
+  })
+  assert.equal(first.deliveries.length, 1)
+  assert.equal(first.deliveries[0]?.channel, 'in_app')
+  assert.equal(capture.messages.length, 1)
+  assert.deepEqual(capture.messages[0], {
+    channel: 'in_app',
+    to: { subjectId: 'user-1' },
+    title: 'Invoice paid',
+    body: 'Thanks',
+  })
+
+  const replay = await client.send({
+    idempotencyKey: 'invoice-paid:inv_1',
+    to: { subjectId: 'user-1' },
+    category: 'transactional',
+    inline: { title: 'Invoice paid', body: 'Thanks' },
+  })
+  assert.equal(replay.notificationId, first.notificationId)
+  assert.equal(capture.messages.length, 1)
+})
+
+test('a second idempotency key creates a second notification', async () => {
+  const { client, databaseUrl } = await createNotivoraForTests({ features: 'inbox' })
+  await client.send({
+    idempotencyKey: 'event-a',
+    to: { subjectId: 'user-1' },
+    category: 'product',
+    inline: { title: 'A' },
+  })
+  await client.send({
+    idempotencyKey: 'event-b',
+    to: { subjectId: 'user-1' },
+    category: 'product',
+    inline: { title: 'B' },
+  })
+  const driver = await openDriver(databaseUrl)
+  try {
+    const rows = await driver.all<{ id: string }>('SELECT id FROM notivora_notifications')
+    assert.equal(rows.length, 2)
+  } finally {
+    await driver.close()
+  }
+})
+
+test('channels email with only in-app selected throws CHANNEL_NOT_ENABLED', async () => {
+  const { client } = await createNotivoraForTests({ features: 'inbox' })
+  await assert.rejects(
+    () =>
+      client.send({
+        idempotencyKey: 'email-only',
+        to: { subjectId: 'user-1', email: 'a@example.com' },
+        category: 'transactional',
+        channels: ['email'],
+        inline: { title: 'Nope' },
+      }),
+    (error: unknown) => error instanceof Error && 'code' in error && error.code === 'CHANNEL_NOT_ENABLED',
+  )
+})
+
+test('two deliveries are not created for the same subject and channel', async () => {
+  const { client, databaseUrl } = await createNotivoraForTests({ features: 'inbox' })
+  const first = await client.send({
+    idempotencyKey: 'once',
+    to: { subjectId: 'user-1' },
+    category: 'security',
+    channels: ['in_app', 'in_app'],
+    inline: { title: 'Once' },
+  })
+  assert.equal(first.deliveries.length, 1)
+  const driver = await openDriver(databaseUrl)
+  try {
+    const rows = await driver.all<{ id: string }>('SELECT id FROM notivora_deliveries')
+    assert.equal(rows.length, 1)
+  } finally {
+    await driver.close()
+  }
+})
+
+test('missing idempotencyKey throws at runtime', async () => {
+  const { client } = await createNotivoraForTests({ features: 'inbox' })
+  await assert.rejects(
+    () =>
+      client.send({
+        idempotencyKey: '',
+        to: { subjectId: 'user-1' },
+        category: 'transactional',
+      }),
+    (error: unknown) => error instanceof Error && 'code' in error && error.code === 'IDEMPOTENCY_KEY_REQUIRED',
+  )
+})
+
+test('no channels and no in-app throws NO_ROUTE', async () => {
+  const { client } = await createNotivoraForTests({ features: 'telegram' })
+  await assert.rejects(
+    () =>
+      client.send({
+        idempotencyKey: 'no-route',
+        to: { subjectId: 'user-1' },
+        category: 'transactional',
+      }),
+    (error: unknown) => error instanceof Error && 'code' in error && error.code === 'NO_ROUTE',
+  )
+})
+
+test('production client without a transport leaves the delivery queued', async () => {
+  const databaseUrl = sqliteMemoryUrl(`queued-${Date.now()}`)
+  const client = createNotivora({ databaseUrl, features: 'inbox' })
+  await client.migrate()
+  const result = await client.send({
+    idempotencyKey: 'queued-only',
+    to: { subjectId: 'user-1' },
+    category: 'transactional',
+    inline: { title: 'Queued' },
+  })
+  assert.equal(result.status, 'queued')
+  assert.equal(result.deliveries[0]?.status, 'queued')
+})
+
+test('sendAt is stored on next_attempt_at and a future row stays queued', async () => {
+  const { client, capture, databaseUrl } = await createNotivoraForTests({ features: 'inbox' })
+  const sendAt = '2099-01-01T00:00:00.000Z'
+  const result = await client.send({
+    idempotencyKey: 'later',
+    to: { subjectId: 'user-1' },
+    category: 'transactional',
+    inline: { title: 'Later' },
+    sendAt,
+  })
+  assert.equal(result.status, 'queued')
+  assert.equal(capture.messages.length, 0)
+  const driver = await openDriver(databaseUrl)
+  try {
+    const row = await driver.get<{ next_attempt_at: string; status: string }>(
+      'SELECT next_attempt_at, status FROM notivora_deliveries WHERE notification_id = ?',
+      [result.notificationId],
+    )
+    assert.equal(row?.next_attempt_at, sendAt)
+    assert.equal(row?.status, 'queued')
+    const notification = await driver.get<{ data_json: string }>(
+      'SELECT data_json FROM notivora_notifications WHERE id = ?',
+      [result.notificationId],
+    )
+    const payload = JSON.parse(notification?.data_json ?? '{}') as { data: Record<string, string>; inline: { title?: string } }
+    assert.deepEqual(payload.data, {})
+    assert.equal(payload.inline.title, 'Later')
+  } finally {
+    await driver.close()
+  }
+})
+
+test('tenant runtime features decide CHANNEL_NOT_ENABLED', async () => {
+  const { client } = await createNotivoraForTests({ features: 'inbox' })
+  await client.config.setFeatures({
+    tenantId: 'acme',
+    features: ['in-app', 'resend'],
+    actorSubjectId: 'admin-1',
+  })
+  const sent = await client.send({
+    idempotencyKey: 'tenant-email',
+    tenantId: 'acme',
+    to: { subjectId: 'user-1', email: 'a@example.com' },
+    category: 'transactional',
+    channels: ['email'],
+    inline: { title: 'Mail', body: 'Hi' },
+  })
+  assert.equal(sent.deliveries[0]?.channel, 'email')
+  await assert.rejects(
+    () =>
+      client.send({
+        idempotencyKey: 'other-email',
+        tenantId: 'globex',
+        to: { subjectId: 'user-2', email: 'b@example.com' },
+        category: 'transactional',
+        channels: ['email'],
+      }),
+    (error: unknown) => error instanceof Error && 'code' in error && error.code === 'CHANNEL_NOT_ENABLED',
+  )
+})
+
+test('replay returns the original notification after the channel is disabled', async () => {
+  const { client, capture } = await createNotivoraForTests({ features: 'inbox' })
+  const first = await client.send({
+    idempotencyKey: 'replay-after-disable',
+    to: { subjectId: 'user-1' },
+    category: 'transactional',
+    inline: { title: 'Keep' },
+  })
+  await client.config.setFeatures({
+    tenantId: 'acme',
+    features: ['telegram'],
+    actorSubjectId: 'admin-1',
+  })
+  const replay = await client.send({
+    idempotencyKey: 'replay-after-disable',
+    tenantId: 'acme',
+    to: { subjectId: 'user-1' },
+    category: 'transactional',
+    channels: ['in_app'],
+  })
+  assert.equal(replay.notificationId, first.notificationId)
+  assert.equal(capture.messages.length, 1)
+})
+
+test('a past sendAt is attempted immediately and data is stored', async () => {
+  const { client, capture, databaseUrl } = await createNotivoraForTests({ features: 'inbox' })
+  const result = await client.send({
+    idempotencyKey: 'past-send-at',
+    to: { subjectId: 'user-1' },
+    category: 'product',
+    inline: { title: 'Now', body: 'Go' },
+    data: { invoiceId: 'inv_1' },
+    sendAt: '2020-01-01T00:00:00.000Z',
+  })
+  assert.equal(result.status, 'sent')
+  assert.equal(capture.messages.length, 1)
+  const driver = await openDriver(databaseUrl)
+  try {
+    const notification = await driver.get<{ data_json: string }>(
+      'SELECT data_json FROM notivora_notifications WHERE id = ?',
+      [result.notificationId],
+    )
+    const payload = JSON.parse(notification?.data_json ?? '{}') as {
+      data: Record<string, string>
+      inline: { title?: string; body?: string }
+    }
+    assert.deepEqual(payload.data, { invoiceId: 'inv_1' })
+    assert.equal(payload.inline.title, 'Now')
+  } finally {
+    await driver.close()
+  }
+})
+
+test('GET /notivora/health returns ok without auth', async () => {
+  const client = createNotivora({
+    databaseUrl: sqliteMemoryUrl(`health-${Date.now()}`),
+    features: 'inbox',
+  })
+  const handler = createNotivoraHandler({
+    notivora: client,
+    authenticate: async () => null,
+  })
+  const response = await handler(new Request('http://notivora.local/notivora/health'))
+  assert.equal(response.status, 200)
+  assert.deepEqual(await response.json(), { ok: true })
+})

@@ -9,6 +9,8 @@ import {
 import { runDoctor, type DoctorReport } from '../doctor.js'
 import { createRuntimeConfig, type RuntimeConfigApi } from '../runtime/config.js'
 import { migrate, migrateStatus, type MigrateStatus } from '../storage/migrate.js'
+import { sendNotification } from '../send/send.js'
+import type { SendInput, SendResult, TransportAdapter } from '../send/types.js'
 import { DEFAULT_AUTO_MIGRATE } from './defaults.js'
 
 export interface CreateNotivoraConfig<
@@ -20,12 +22,19 @@ export interface CreateNotivoraConfig<
   runtimeConfig?: boolean
 }
 
+export interface CreateNotivoraInternalConfig<
+  F extends string | readonly string[] | undefined = string | readonly string[] | undefined,
+> extends CreateNotivoraConfig<F> {
+  transport?: TransportAdapter
+}
+
 export interface NotivoraClient {
   features: FeatureId[]
   config: RuntimeConfigApi
   migrate(): Promise<MigrateStatus>
   migrateStatus(): Promise<MigrateStatus>
   doctor(): Promise<DoctorReport>
+  send(input: SendInput): Promise<SendResult>
 }
 
 type Trim<S extends string> = S extends ` ${infer Rest}` ? Trim<Rest> : S extends `${infer Rest} ` ? Trim<Rest> : S
@@ -79,6 +88,13 @@ export function createNotivora<
   const F extends string | readonly string[] | undefined = undefined,
   const Runtime extends boolean = true,
 >(config: CreateNotivoraConfig<F> & { runtimeConfig?: Runtime }): NotivoraClientFor<F, Runtime> {
+  return createNotivoraWithOptions(config)
+}
+
+export function createNotivoraWithOptions<
+  const F extends string | readonly string[] | undefined = undefined,
+  const Runtime extends boolean = true,
+>(config: CreateNotivoraInternalConfig<F> & { runtimeConfig?: Runtime }): NotivoraClientFor<F, Runtime> {
   const features = selectedFeatures(config)
   const autoMigrate = config.autoMigrate ?? DEFAULT_AUTO_MIGRATE
   const runtimeConfig = config.runtimeConfig ?? true
@@ -97,6 +113,16 @@ export function createNotivora<
     async doctor() {
       if (autoMigrate) await migrate({ databaseUrl: config.databaseUrl, features })
       return runDoctor({ databaseUrl: config.databaseUrl, features })
+    },
+    async send(input) {
+      if (autoMigrate) await migrate({ databaseUrl: config.databaseUrl, features })
+      const resolved = await runtime.get(input.tenantId ? { tenantId: input.tenantId } : undefined)
+      return sendNotification({
+        databaseUrl: config.databaseUrl,
+        input,
+        features: resolved.features,
+        transport: config.transport,
+      })
     },
   }
 

@@ -5,6 +5,7 @@ export const METHOD_OWNERS = {
   migrate: 'core',
   migrateStatus: 'core',
   doctor: 'core',
+  send: 'core',
 } as const
 
 export type ClientMethod = keyof typeof METHOD_OWNERS

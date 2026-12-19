@@ -1,0 +1,64 @@
+export const SEND_CHANNELS = [
+  'in_app',
+  'email',
+  'sms',
+  'whatsapp',
+  'web_push',
+  'telegram',
+  'slack',
+  'discord',
+] as const
+
+export type SendChannel = (typeof SEND_CHANNELS)[number]
+
+export const SEND_CATEGORIES = ['security', 'transactional', 'product'] as const
+
+export type SendCategory = (typeof SEND_CATEGORIES)[number]
+
+export interface SendRecipient {
+  subjectId: string
+  email?: string
+  phone?: string
+  locale?: string
+}
+
+export interface SendInline {
+  title?: string
+  body?: string
+}
+
+export interface SendInput {
+  idempotencyKey: string
+  to: SendRecipient
+  category: SendCategory
+  channels?: SendChannel[]
+  inline?: SendInline
+  data?: Record<string, string>
+  sendAt?: string
+  tenantId?: string
+  actorSubjectId?: string
+}
+
+export interface SendDeliveryResult {
+  id: string
+  subjectId: string
+  channel: SendChannel
+  status: string
+}
+
+export interface SendResult {
+  notificationId: string
+  status: 'queued' | 'sent' | 'suppressed'
+  deliveries: SendDeliveryResult[]
+}
+
+export interface TransportMessage {
+  channel: SendChannel
+  to: SendRecipient
+  title?: string
+  body?: string
+}
+
+export interface TransportAdapter {
+  send(message: TransportMessage): Promise<void>
+}

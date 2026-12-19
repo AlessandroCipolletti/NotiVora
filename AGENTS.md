@@ -20,7 +20,7 @@ node packages/notivora/bin/notivora.js --help
 | `pnpm run ci` | Typecheck, ESLint, branding check, `manifest:check`. **No tests.** Husky pre-commit runs this. |
 | `pnpm run verify` | `ci` + package tests + `test:release` + `recipes`. Run before opening a PR. |
 | `pnpm test` | Package tests under `packages/notivora/test/`. |
-| `pnpm run recipes` | Stub today; replace with real host scenarios. |
+| `pnpm run recipes` | Runs `core-send`: one send, one replay, one captured message. |
 | `pnpm release` / `pnpm release:dry` | Maintainer publish flow (see [docs/releasing.md](docs/releasing.md)). |
 
 GitHub Actions: **`.github/workflows/ci.yml`** runs `pnpm run ci` on push/PR to `main` or `master`. **`.github/workflows/monthly.yml`** runs `pnpm run verify` on a schedule.
@@ -35,6 +35,7 @@ GitHub Actions: **`.github/workflows/ci.yml`** runs `pnpm run ci` on push/PR to 
 - `notivora inspect`, `init`, `doctor`, `manifest`, and `features list` are the agent setup path. `features list --json` is the route and env catalog.
 - Runtime feature overrides live in `notivora_feature_config`. Resolution is workspace, then install, then environment. Disable does not drop tables.
 - Runtime provider secrets live encrypted in `notivora_provider_secrets`. Reads return only `configured`. Never log secret values.
+- `send` stores one notification per idempotency key. Replay returns the original notification and does not send again.
 - `docs/agents/capabilities.json` must match `packages/notivora/capabilities.json` (`pnpm manifest:check`).
 - `scripts/release-lib.ts` holds `VERSION_FILES`, `NPM_PACKAGE_NAME`, and tarball rules.
 - `scripts/check-branding.js` fails if a leftover boilerplate package name appears in tracked files.
