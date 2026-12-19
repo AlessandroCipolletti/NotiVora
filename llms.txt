@@ -13,6 +13,7 @@ Nothing is tested yet. Do not send production mail with this package until a pre
 - `notivora init --preset <name> --dry-run`
 - `notivora migrate`
 - `notivora doctor --json`
+- `notivora dispatch`
 
 ## Agent pages
 
