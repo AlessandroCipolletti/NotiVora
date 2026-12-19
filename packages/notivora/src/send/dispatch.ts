@@ -107,6 +107,7 @@ function copyForChannel(
   if (channel === 'telegram' && rendered?.sms) return { body: rendered.sms.text }
   if (channel === 'slack' && rendered?.sms) return { body: rendered.sms.text }
   if (channel === 'discord' && rendered?.sms) return { body: rendered.sms.text }
+  if (channel === 'web_push' && rendered?.inApp) return { title: rendered.inApp.title, body: rendered.inApp.body }
   if (channel === 'in_app' && rendered?.inApp) return { title: rendered.inApp.title, body: rendered.inApp.body }
   if (channel === 'whatsapp' && rendered?.whatsapp) {
     return { title: rendered.whatsapp.providerTemplate, body: rendered.whatsapp.language }

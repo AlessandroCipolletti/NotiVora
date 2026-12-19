@@ -16,7 +16,7 @@ NotiVora is a library inside the host application. These are non-goals:
 - Receiving mail over Brevo. Brevo is send-only. Email replies require `resend` or `ses`.
 - Parsing Resend reply bodies. Delivery webhooks mark delivered or bounced. Reply correlation is a later step.
 - Continuing fallback after a later dispatch. The first attempt walks the list once.
-- Web Push delivery. Preset `product` includes `web-push`, and that channel is not tested.
+- A Web Push permission page or service worker. The host obtains the subscription.
 - Telegram reply correlation. Connect and outbound send are in place. Reply messages wait for a later step.
 - Slack buttons, thread replies, and inbound signature verification. Outbound send is in place.
 - Discord interaction payloads, replies, and inbound verification. Outbound send is in place.

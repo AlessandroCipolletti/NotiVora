@@ -34,6 +34,12 @@ import type { BrevoCredentials } from '../channels/brevo.js'
 import type { TwilioSmsCredentials } from '../channels/twilio-sms.js'
 import type { VonageSmsCredentials } from '../channels/vonage-sms.js'
 import type { TelegramCredentials } from '../channels/telegram.js'
+import type { VapidCredentials } from '../channels/web-push.js'
+import {
+  createPushSubscriptions,
+  isWebPushEnabled,
+  type PushSubscriptionsApi,
+} from '../push-subscriptions.js'
 import { handleTelegramWebhook, isTelegramWebhookEnabled, type TelegramWebhookResult } from '../channels/telegram-webhook.js'
 import { createLinks, type LinksApi } from '../links.js'
 import { consumeAction, isActionsEnabled, type ActionEvent, type OnAction } from '../actions.js'
@@ -85,6 +91,8 @@ export interface CreateNotivoraInternalConfig<
   vonageIncludeEnv?: boolean
   telegramFallback?: Partial<TelegramCredentials>
   telegramIncludeEnv?: boolean
+  vapidFallback?: Partial<VapidCredentials>
+  vapidIncludeEnv?: boolean
   actionSecret?: string
   actionIncludeEnv?: boolean
 }
@@ -102,6 +110,8 @@ export interface NotivoraClient {
   inboxEnabled(tenantId?: string): Promise<boolean>
   endpoints: EndpointsApi
   endpointsEnabled(tenantId?: string): Promise<boolean>
+  pushSubscriptions: PushSubscriptionsApi
+  webPushEnabled(tenantId?: string): Promise<boolean>
   preferences: PreferencesApi
   preferencesEnabled(tenantId?: string): Promise<boolean>
   unsubscribe(token: string): Promise<PreferenceRow>
@@ -204,6 +214,8 @@ function defaultTransport(config: CreateNotivoraInternalConfig, features: Featur
     vonageIncludeEnv: config.vonageIncludeEnv,
     telegramFallback: config.telegramFallback,
     telegramIncludeEnv: config.telegramIncludeEnv,
+    vapidFallback: config.vapidFallback,
+    vapidIncludeEnv: config.vapidIncludeEnv,
   })
 }
 
@@ -230,6 +242,11 @@ export function createNotivoraWithOptions<
   const runtime = createRuntimeConfig({ databaseUrl: config.databaseUrl, installFeatures: features })
   const inbox = createInbox({ databaseUrl: config.databaseUrl, clock: config.clock })
   const endpoints = createEndpoints({
+    databaseUrl: config.databaseUrl,
+    installFeatures: features,
+    clock: config.clock,
+  })
+  const pushSubscriptions = createPushSubscriptions({
     databaseUrl: config.databaseUrl,
     installFeatures: features,
     clock: config.clock,
@@ -282,6 +299,23 @@ export function createNotivoraWithOptions<
     },
     async endpointsEnabled(tenantId?: string) {
       return isEndpointsEnabled({
+        databaseUrl: config.databaseUrl,
+        installFeatures: features,
+        tenantId,
+      })
+    },
+    pushSubscriptions: {
+      async put(input) {
+        if (autoMigrate) await migrate({ databaseUrl: config.databaseUrl, features })
+        return pushSubscriptions.put(input)
+      },
+      async revoke(input) {
+        if (autoMigrate) await migrate({ databaseUrl: config.databaseUrl, features })
+        return pushSubscriptions.revoke(input)
+      },
+    },
+    async webPushEnabled(tenantId?: string) {
+      return isWebPushEnabled({
         databaseUrl: config.databaseUrl,
         installFeatures: features,
         tenantId,
@@ -383,6 +417,8 @@ export function createNotivoraWithOptions<
         vonageIncludeEnv: config.vonageIncludeEnv,
         telegramFallback: config.telegramFallback,
         telegramIncludeEnv: config.telegramIncludeEnv,
+        vapidFallback: config.vapidFallback,
+        vapidIncludeEnv: config.vapidIncludeEnv,
       })
     },
     async send(input) {
@@ -416,6 +452,8 @@ export function createNotivoraWithOptions<
         vonageIncludeEnv: config.vonageIncludeEnv,
         telegramFallback: config.telegramFallback,
         telegramIncludeEnv: config.telegramIncludeEnv,
+        vapidFallback: config.vapidFallback,
+        vapidIncludeEnv: config.vapidIncludeEnv,
         routing,
         maxRecipients: audiences.maxRecipients,
         resolveRecipient: config.resolveRecipient,

@@ -20,6 +20,7 @@ const recipes = [
   'slack-send',
   'discord-send',
   'action-link',
+  'web-push-send',
 ]
 
 for (const recipe of recipes) {

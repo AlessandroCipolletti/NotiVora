@@ -10,7 +10,7 @@ export const CHAT_FEATURES = {
     env: ['NOTIVORA_VAPID_PUBLIC_KEY', 'NOTIVORA_VAPID_PRIVATE_KEY', 'NOTIVORA_VAPID_SUBJECT'],
     tasks: [],
     liveState: 'Stored push subscriptions block disable until they are revoked.',
-    docs: 'docs/agents/features/web-push.md',
+    docs: 'docs/agents/web-push.md',
     inbound: false,
     providerGroup: null,
     endpointScope: 'subject',

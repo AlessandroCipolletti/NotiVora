@@ -50,6 +50,7 @@ export type { RoutingConfig, RoutingMode, RoutingRule } from '../routing.js'
 export type { DispatchResult } from '../send/dispatch.js'
 export type { PreferenceRow, PreferencesApi, PreferenceState } from '../preferences.js'
 export type { EndpointView, EndpointsApi, EndpointRole, RegisterChannel } from '../endpoints.js'
+export type { PushSubscriptionsApi, PushSubscriptionInput } from '../push-subscriptions.js'
 export type { LinksApi } from '../links.js'
 export {
   bindAuthvoraMemberRemoved,

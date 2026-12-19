@@ -9,6 +9,7 @@ import { createVonageSmsTransport, type VonageSmsCredentials } from './vonage-sm
 import { createTelegramTransport, type TelegramCredentials } from './telegram.js'
 import { createSlackTransport } from './slack.js'
 import { createDiscordTransport } from './discord.js'
+import { createWebPushTransport, type VapidCredentials } from './web-push.js'
 
 function isNoAdapter(result: void | TransportResult): boolean {
   return Boolean(result && result.errorCode === 'NO_ADAPTER')
@@ -31,6 +32,8 @@ export function createDeliveryTransport(options: {
   vonageIncludeEnv?: boolean
   telegramFallback?: Partial<TelegramCredentials>
   telegramIncludeEnv?: boolean
+  vapidFallback?: Partial<VapidCredentials>
+  vapidIncludeEnv?: boolean
 }): TransportAdapter {
   const email = createEmailTransport({
     databaseUrl: options.databaseUrl,
@@ -75,6 +78,13 @@ export function createDeliveryTransport(options: {
     installFeatures: options.installFeatures,
     fetch: options.fetch,
   })
+  const webPush = createWebPushTransport({
+    databaseUrl: options.databaseUrl,
+    installFeatures: options.installFeatures,
+    fetch: options.fetch,
+    fallback: options.vapidFallback,
+    includeEnv: options.vapidIncludeEnv,
+  })
   return {
     async send(message) {
       if (message.channel === 'email') return email.send(message)
@@ -86,6 +96,7 @@ export function createDeliveryTransport(options: {
       if (message.channel === 'telegram') return telegram.send(message)
       if (message.channel === 'slack') return slack.send(message)
       if (message.channel === 'discord') return discord.send(message)
+      if (message.channel === 'web_push') return webPush.send(message)
       return { retry: false, errorCode: 'NO_ADAPTER' }
     },
   }

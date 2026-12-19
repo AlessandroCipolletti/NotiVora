@@ -6,6 +6,7 @@ import type { BrevoCredentials } from './channels/brevo.js'
 import type { TwilioSmsCredentials } from './channels/twilio-sms.js'
 import type { VonageSmsCredentials } from './channels/vonage-sms.js'
 import type { TelegramCredentials } from './channels/telegram.js'
+import { resolveVapidCredentials, type VapidCredentials } from './channels/web-push.js'
 import { listProviderStatus, resolveInstallFeatures, resolveProviderCredentials, type ProviderStatus } from './runtime/secrets.js'
 import { openDriver } from './storage/driver.js'
 
@@ -21,6 +22,7 @@ export interface DoctorReport {
   twilioConfigured: boolean
   vonageConfigured: boolean
   telegramConfigured: boolean
+  vapidConfigured: boolean
   next: string[]
 }
 
@@ -41,6 +43,8 @@ export async function runDoctor(options: {
   vonageIncludeEnv?: boolean
   telegramFallback?: Partial<TelegramCredentials>
   telegramIncludeEnv?: boolean
+  vapidFallback?: Partial<VapidCredentials>
+  vapidIncludeEnv?: boolean
 }): Promise<DoctorReport> {
   const databaseUrl = options.databaseUrl ?? process.env.NOTIVORA_DATABASE_URL
   const featuresInput = options.features ?? process.env.NOTIVORA_FEATURES
@@ -59,6 +63,7 @@ export async function runDoctor(options: {
       twilioConfigured: false,
       vonageConfigured: false,
       telegramConfigured: false,
+      vapidConfigured: false,
       next: ['Set NOTIVORA_DATABASE_URL', ...next],
     }
   }
@@ -82,6 +87,7 @@ export async function runDoctor(options: {
       twilioConfigured: false,
       vonageConfigured: false,
       telegramConfigured: false,
+      vapidConfigured: false,
       next,
     }
   }
@@ -109,6 +115,11 @@ export async function runDoctor(options: {
     const telegramFallbackReady = Boolean(
       options.telegramFallback?.botToken?.trim() && options.telegramFallback?.webhookSecret?.trim(),
     )
+    const vapidFallbackReady = Boolean(
+      options.vapidFallback?.publicKey?.trim() &&
+        options.vapidFallback?.privateKey?.trim() &&
+        options.vapidFallback?.subject?.trim(),
+    )
     const providers = listed.map((provider) => {
       if (provider.id === 'resend' && fallbackReady) return { ...provider, configured: true }
       if (provider.id === 'smtp' && smtpFallbackReady) return { ...provider, configured: true }
@@ -116,9 +127,9 @@ export async function runDoctor(options: {
       if (provider.id === 'twilio-sms' && twilioFallbackReady) return { ...provider, configured: true }
       if (provider.id === 'vonage-sms' && vonageFallbackReady) return { ...provider, configured: true }
       if (provider.id === 'telegram' && telegramFallbackReady) return { ...provider, configured: true }
+      if (provider.id === 'web-push' && vapidFallbackReady) return { ...provider, configured: true }
       return provider
     })
-    const missing = providers.filter((provider) => !provider.configured).map((provider) => provider.id)
     const unsubscribeSecret = options.unsubscribeSecret ?? process.env.NOTIVORA_UNSUBSCRIBE_SECRET
     const unsubscribeBaseUrl = options.unsubscribeBaseUrl ?? process.env.NOTIVORA_UNSUBSCRIBE_BASE_URL
     const unsubscribeMissing =
@@ -242,8 +253,42 @@ export async function runDoctor(options: {
     const telegramConfigured = telegramToken && telegramWebhook
     const telegramMissing = features.includes('telegram') && !telegramConfigured
     const telegramUsernameMissing = features.includes('telegram') && !telegramUsername
+    const vapidSecrets = features.includes('web-push')
+      ? await resolveProviderCredentials({
+          databaseUrl,
+          installFeatures: fallbackFeatures,
+          provider: 'web-push',
+          includeEnv: options.vapidIncludeEnv,
+        })
+      : {}
+    const vapidPublic = Boolean(
+      vapidSecrets.NOTIVORA_VAPID_PUBLIC_KEY?.trim() ||
+        (features.includes('web-push') && options.vapidFallback?.publicKey?.trim()),
+    )
+    const vapidPrivate = Boolean(
+      vapidSecrets.NOTIVORA_VAPID_PRIVATE_KEY?.trim() ||
+        (features.includes('web-push') && options.vapidFallback?.privateKey?.trim()),
+    )
+    const vapidSubject = Boolean(
+      vapidSecrets.NOTIVORA_VAPID_SUBJECT?.trim() ||
+        (features.includes('web-push') && options.vapidFallback?.subject?.trim()),
+    )
+    const vapidResolved = features.includes('web-push')
+      ? await resolveVapidCredentials({
+          databaseUrl,
+          installFeatures: fallbackFeatures,
+          fallback: options.vapidFallback,
+          includeEnv: options.vapidIncludeEnv,
+        })
+      : null
+    const vapidConfigured = Boolean(vapidResolved)
+    const vapidMissing = features.includes('web-push') && !vapidConfigured
+    const reportedProviders = providers.map((provider) =>
+      provider.id === 'web-push' ? { ...provider, configured: vapidConfigured } : provider,
+    )
+    const reportedMissing = reportedProviders.filter((provider) => !provider.configured).map((provider) => provider.id)
     const hints = [
-      ...(missing.length > 0 ? [`Set secrets for ${missing.join(', ')}`] : []),
+      ...(reportedMissing.length > 0 ? [`Set secrets for ${reportedMissing.join(', ')}`] : []),
       ...(unsubscribeMissing ? ['Set NOTIVORA_UNSUBSCRIBE_SECRET and NOTIVORA_UNSUBSCRIBE_BASE_URL'] : []),
       ...(resendMissing && !resendConfigured ? ['Set NOTIVORA_RESEND_API_KEY'] : []),
       ...(resendMissing && resendConfigured && !resendFrom ? ['Set NOTIVORA_EMAIL_FROM'] : []),
@@ -261,21 +306,24 @@ export async function runDoctor(options: {
       ...(telegramMissing && !telegramToken ? ['Set NOTIVORA_TELEGRAM_BOT_TOKEN'] : []),
       ...(telegramMissing && telegramToken && !telegramWebhook ? ['Set NOTIVORA_TELEGRAM_WEBHOOK_SECRET'] : []),
       ...(telegramUsernameMissing ? ['Set NOTIVORA_TELEGRAM_BOT_USERNAME'] : []),
+      ...(vapidMissing && !vapidPublic ? ['Set NOTIVORA_VAPID_PUBLIC_KEY'] : []),
+      ...(vapidMissing && vapidPublic && !vapidPrivate ? ['Set NOTIVORA_VAPID_PRIVATE_KEY'] : []),
+      ...(vapidMissing && vapidPublic && vapidPrivate && !vapidSubject ? ['Set NOTIVORA_VAPID_SUBJECT'] : []),
       ...(features.includes('slack') &&
       (features.includes('actions') || features.includes('replies')) &&
-      missing.includes('slack')
+      reportedMissing.includes('slack')
         ? ['Set NOTIVORA_SLACK_SIGNING_SECRET']
         : []),
       ...(features.includes('discord') &&
       (features.includes('actions') || features.includes('replies')) &&
-      missing.includes('discord')
+      reportedMissing.includes('discord')
         ? ['Set NOTIVORA_DISCORD_PUBLIC_KEY']
         : []),
-      ...(features.includes('actions') && missing.includes('actions') ? ['Set NOTIVORA_ACTION_SECRET'] : []),
+      ...(features.includes('actions') && reportedMissing.includes('actions') ? ['Set NOTIVORA_ACTION_SECRET'] : []),
     ]
     return {
       ok:
-        missing.length === 0 &&
+        reportedMissing.length === 0 &&
         !unsubscribeMissing &&
         !resendMissing &&
         !resendWebhookMissing &&
@@ -284,17 +332,19 @@ export async function runDoctor(options: {
         !twilioMissing &&
         !vonageMissing &&
         !telegramMissing &&
-        !telegramUsernameMissing,
+        !telegramUsernameMissing &&
+        !vapidMissing,
       database: 'up',
       databaseConfigured: true,
       features,
-      providers,
+      providers: reportedProviders,
       resendConfigured,
       smtpConfigured,
       brevoConfigured,
       twilioConfigured,
       vonageConfigured,
       telegramConfigured,
+      vapidConfigured,
       next: hints.length === 0 ? next : [...hints, ...next],
     }
   } catch (error) {
@@ -311,6 +361,7 @@ export async function runDoctor(options: {
       twilioConfigured: false,
       vonageConfigured: false,
       telegramConfigured: false,
+      vapidConfigured: false,
       next: code === 'CONFIG_SECRET_MISSING' ? ['Set NOTIVORA_CONFIG_SECRET', ...next] : next,
     }
   }

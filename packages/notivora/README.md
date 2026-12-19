@@ -21,7 +21,7 @@ node packages/notivora/bin/notivora.js --help
 |---------|------|
 | `pnpm run ci` | Every commit (hook) and every push to `main` on GitHub |
 | `pnpm run verify` | Before a pull request; monthly on GitHub |
-| `pnpm run recipes` | Runs `core-send`, `inbox-send`, `resend-send`, `resend-bounce`, `authvora-send-mail`, `smtp-send`, `brevo-template-send`, `workspace-fanout`, `payvora-owner-notice`, `actor-notice`, `twilio-sms-send`, `vonage-sms-send`, `telegram-bind`, `slack-send`, `discord-send`, and `action-link` |
+| `pnpm run recipes` | Runs `core-send`, `inbox-send`, `resend-send`, `resend-bounce`, `authvora-send-mail`, `smtp-send`, `brevo-template-send`, `workspace-fanout`, `payvora-owner-notice`, `actor-notice`, `twilio-sms-send`, `vonage-sms-send`, `telegram-bind`, `slack-send`, `discord-send`, `action-link`, and `web-push-send` |
 | `pnpm release:dry patch` | Dry-run a release (needs clean git on `main`) |
 | `pnpm release patch` | Maintainer publish (needs `NPM_TOKEN`) |
 

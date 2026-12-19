@@ -60,6 +60,8 @@
 - Post Discord once per tenant audience, retry HTTP 5xx after backoff, and keep a Discord webhook out of Slack sends.
 - Issue single-use action tokens, consume the first successful link, and mark `actions` tested.
 - Consume action tokens from the notification workspace, keep a second action open, and keep replay from minting a new token.
+- Store browser push subscriptions, send with in-tree VAPID, and mark `web-push` tested. Preset `product` stays untested.
+- Revoke a gone push subscription, keep VAPID secrets out of config JSON, and keep push redaction off other channels.
 
 ## 0.0.0 - 2026-12-19
 

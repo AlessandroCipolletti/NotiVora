@@ -59,6 +59,10 @@
     "actions": {
       "status": "present",
       "tested": true
+    },
+    "web-push": {
+      "status": "present",
+      "tested": true
     }
   },
   "presets": {

@@ -2,7 +2,7 @@
 
 Status: `untested`.
 
-This preset adds Resend mail, templates, preferences, web push, and routing to the inbox. `web-push` is not tested. Do not send production mail with this preset until this page says `tested`.
+This preset adds Resend mail, templates, preferences, web push, and routing to the inbox. Channel `web-push` is tested. This preset is not tested. Do not send production mail with this preset until this page says `tested`.
 
 ## Feature ids
 
@@ -69,7 +69,7 @@ Do not create these host tables:
 
 ## Send
 
-Pass a `routing` policy on `createNotivora`. See [routing](../routing.md). `web-push` is not tested.
+Pass a `routing` policy on `createNotivora`. See [routing](../routing.md). See [web push](../web-push.md).
 
 ## Tests
 
@@ -81,7 +81,7 @@ const { notifications } = await createNotivoraForTests({
 })
 ```
 
-Host tests use this helper. Do not mock a live Resend socket. The helper uses a fake `fetch`. `web-push` is not tested.
+Host tests use this helper. Do not mock a live Resend socket. The helper uses a fake `fetch`.
 
 ## Stop list
 
@@ -93,4 +93,4 @@ Host tests use this helper. Do not mock a live Resend socket. The helper uses a 
 
 ## Configure
 
-`product` is enabled by `NOTIVORA_FEATURES=product`. An admin may later change a workspace through the runtime config API. `web-push` is not tested.
+`product` is enabled by `NOTIVORA_FEATURES=product`. An admin may later change a workspace through the runtime config API. This preset stays untested.

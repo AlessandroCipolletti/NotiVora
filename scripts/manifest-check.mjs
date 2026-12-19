@@ -66,9 +66,10 @@ const TESTED_ALLOWLIST = {
   slack: 'packages/notivora/test/slack.test.ts',
   discord: 'packages/notivora/test/discord.test.ts',
   actions: 'packages/notivora/test/actions.test.ts',
+  'web-push': 'packages/notivora/test/web-push.test.ts',
 }
 
-const TESTED_FEATURES = ['in-app', 'templates', 'preferences', 'resend', 'smtp', 'brevo', 'routing', 'audiences', 'twilio-sms', 'vonage-sms', 'telegram', 'slack', 'discord', 'actions']
+const TESTED_FEATURES = ['in-app', 'templates', 'preferences', 'resend', 'smtp', 'brevo', 'routing', 'audiences', 'twilio-sms', 'vonage-sms', 'telegram', 'slack', 'discord', 'actions', 'web-push']
 
 const REQUIRED_REPLACES = [
   'notifications',
@@ -320,6 +321,25 @@ for (const phrase of [
 ]) {
   if (!actionsPage.includes(phrase)) fail(`actions page must contain: ${phrase}`)
 }
+const webPushFeature = capabilitiesPkg.features?.['web-push']
+if (webPushFeature?.status !== 'present' || webPushFeature?.tested !== true) {
+  fail('feature web-push must be present and tested.')
+}
+if (!existsSync(path.join(root, 'docs/agents/web-push.md'))) {
+  fail('docs/agents/web-push.md is missing.')
+}
+const webPushPage = readFileSync(path.join(root, 'docs/agents/web-push.md'), 'utf8')
+for (const phrase of [
+  'Notification.requestPermission',
+  'does not ship that page',
+  'ADDRESS_MISSING',
+  'vapidConfigured',
+  'NOTIVORA_VAPID_PRIVATE_KEY',
+  '{ title, body }',
+  'PUT /notivora/push-subscriptions',
+]) {
+  if (!webPushPage.includes(phrase)) fail(`web-push page must contain: ${phrase}`)
+}
 const audiencesPage = readFileSync(path.join(root, 'docs/agents/audiences.md'), 'utf8')
 for (const phrase of [
   'resolveTenantRecipients',
@@ -341,7 +361,7 @@ if (!existsSync(path.join(root, 'docs/agents/presets/product.md'))) {
 }
 const productPage = readFileSync(path.join(root, 'docs/agents/presets/product.md'), 'utf8')
 if (!productPage.includes('web-push') || !productPage.includes('not tested')) {
-  fail('product preset page must say web-push is not tested.')
+  fail('product preset page must stay untested.')
 }
 if (productPage.includes('Status: `tested`')) {
   fail('product preset page must stay untested.')
@@ -435,6 +455,9 @@ if (!integrationRoot.tested_features.includes('discord')) {
 if (!integrationRoot.tested_features.includes('actions')) {
   fail('integration tested_features must include actions.')
 }
+if (!integrationRoot.tested_features.includes('web-push')) {
+  fail('integration tested_features must include web-push.')
+}
 if (
   integrationRoot.tested_features.some(
     (id) =>
@@ -451,11 +474,12 @@ if (
       id !== 'telegram' &&
       id !== 'slack' &&
       id !== 'discord' &&
-      id !== 'actions',
+      id !== 'actions' &&
+      id !== 'web-push',
   )
 ) {
   fail(
-    'integration tested_features must not include a feature other than in-app, templates, preferences, resend, smtp, brevo, routing, audiences, twilio-sms, vonage-sms, telegram, slack, discord, or actions.',
+    'integration tested_features must not include a feature other than in-app, templates, preferences, resend, smtp, brevo, routing, audiences, twilio-sms, vonage-sms, telegram, slack, discord, actions, or web-push.',
   )
 }
 if (!integrationRoot.tested_presets?.includes('transactional-email')) {
@@ -518,6 +542,9 @@ if (!integrationRoot.recipes.includes('discord-send')) {
 }
 if (!integrationRoot.recipes.includes('action-link')) {
   fail('integration recipes must include action-link.')
+}
+if (!integrationRoot.recipes.includes('web-push-send')) {
+  fail('integration recipes must include web-push-send.')
 }
 
 const llmsPath = path.join(root, 'llms.txt')

@@ -6,6 +6,7 @@ import { createNotivoraWithOptions, type NotivoraClient } from '../server/create
 import { sqliteMemoryUrl } from '../storage/driver.js'
 import { createDeliveryTransport } from '../channels/transport.js'
 import { type FetchLike } from '../channels/resend.js'
+import { generateVapidKeys } from '../channels/web-push.js'
 import { signSvixPayload } from '../channels/svix.js'
 import { resolveFeatureSelection } from '../features/registry.js'
 import type { TransportAdapter, TransportMessage } from '../send/types.js'
@@ -212,6 +213,12 @@ export interface DiscordCapture {
   }>
 }
 
+export interface WebPushCapture {
+  requests: Array<{
+    host: string
+  }>
+}
+
 export function createDiscordFakeFetch(options?: {
   status?: number
   body?: string
@@ -229,6 +236,29 @@ export function createDiscordFakeFetch(options?: {
       })
       const status = options?.status ?? 200
       const body = options?.body ?? 'ok'
+      return new Response(body, { status })
+    },
+  }
+}
+
+export function createWebPushFakeFetch(options?: {
+  status?: number
+  body?: string
+  requests?: WebPushCapture['requests']
+}): { fetch: FetchLike; requests: WebPushCapture['requests'] } {
+  const requests = options?.requests ?? []
+  return {
+    requests,
+    async fetch(url) {
+      let host = ''
+      try {
+        host = new URL(url).host
+      } catch {
+        host = ''
+      }
+      requests.push({ host })
+      const status = options?.status ?? 201
+      const body = options?.body ?? ''
       return new Response(body, { status })
     },
   }
@@ -324,6 +354,7 @@ export interface NotivoraTestHelper {
   telegram: TelegramCapture
   slack: SlackCapture
   discord: DiscordCapture
+  webPush: WebPushCapture
   actions: { calls: ActionEvent[] }
   client: NotivoraClient
   databaseUrl: string
@@ -360,6 +391,9 @@ export async function createNotivoraForTests(options?: {
   const slackFake = createSlackFakeFetch({ requests: slack.requests })
   const discord: DiscordCapture = { requests: [] }
   const discordFake = createDiscordFakeFetch({ requests: discord.requests })
+  const webPush: WebPushCapture = { requests: [] }
+  const webPushFake = createWebPushFakeFetch({ requests: webPush.requests })
+  const vapidFallback = generateVapidKeys()
   const databaseUrl = options?.databaseUrl ?? sqliteMemoryUrl(`test-${randomUUID()}`)
   const features = options?.features ?? 'inbox'
   const selected = resolveFeatureSelection(features)
@@ -371,6 +405,8 @@ export async function createNotivoraForTests(options?: {
     if (/^https:\/\/(?:(?:canary|ptb)\.)?discord(?:app)?\.com\/api\/webhooks\//.test(url)) {
       return discordFake.fetch(url, init)
     }
+    const encoding = new Headers(init?.headers).get('content-encoding')
+    if (encoding === 'aes128gcm') return webPushFake.fetch(url, init)
     if (selected.includes('brevo')) return brevoFake.fetch(url, init)
     return fake.fetch(url, init)
   }
@@ -425,6 +461,8 @@ export async function createNotivoraForTests(options?: {
           vonageIncludeEnv: false,
           telegramFallback,
           telegramIncludeEnv: false,
+          vapidFallback,
+          vapidIncludeEnv: false,
         }).send(message)
       },
     } satisfies TransportAdapter)
@@ -448,6 +486,8 @@ export async function createNotivoraForTests(options?: {
     vonageIncludeEnv: false,
     telegramFallback,
     telegramIncludeEnv: false,
+    vapidFallback,
+    vapidIncludeEnv: false,
     actionSecret: 'test-action-secret',
     actionIncludeEnv: false,
     publicBaseUrl: options?.publicBaseUrl ?? 'http://notivora.local',
@@ -492,6 +532,7 @@ export async function createNotivoraForTests(options?: {
     telegram,
     slack,
     discord,
+    webPush,
     actions: { calls: actionCalls },
     client: notifications,
     databaseUrl,

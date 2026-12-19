@@ -12,6 +12,7 @@ import { requireVonageSmsCredentials, type VonageSmsCredentials } from '../chann
 import { lookupTelegramChat, requireTelegramCredentials, type TelegramCredentials } from '../channels/telegram.js'
 import { lookupSlackWebhook } from '../channels/slack.js'
 import { lookupDiscordWebhook } from '../channels/discord.js'
+import { lookupPushSubscription, requireVapidCredentials, type VapidCredentials } from '../channels/web-push.js'
 import {
   insertActionRows,
   issueActions,
@@ -433,6 +434,8 @@ export async function sendNotification(options: {
   vonageIncludeEnv?: boolean
   telegramFallback?: Partial<TelegramCredentials>
   telegramIncludeEnv?: boolean
+  vapidFallback?: Partial<VapidCredentials>
+  vapidIncludeEnv?: boolean
   routing?: RoutingConfig
   maxRecipients?: number
   resolveRecipient?: ResolveRecipient
@@ -549,6 +552,21 @@ export async function sendNotification(options: {
           channels = channels.filter((channel) => channel !== 'discord')
         }
       }
+      if (channels.includes('web_push')) {
+        const subscription = await lookupPushSubscription({
+          databaseUrl: options.databaseUrl,
+          subjectId: recipient.subjectId,
+        })
+        if (!subscription) {
+          skipped.push({
+            subjectId: recipient.subjectId,
+            channel: 'web_push',
+            status: 'skipped',
+            code: 'ADDRESS_MISSING',
+          })
+          channels = channels.filter((channel) => channel !== 'web_push')
+        }
+      }
       const missing =
         options.input.audience && channels.some(channelNeedsAddress)
           ? missingAddressChannels(channels, recipient)
@@ -613,6 +631,16 @@ export async function sendNotification(options: {
         tenantId: options.input.tenantId,
         fallback: options.telegramFallback,
         includeEnv: options.telegramIncludeEnv,
+      })
+    }
+    const anyWebPush = plans.some((plan) => plan.channels.includes('web_push'))
+    if (anyWebPush && options.features.includes('web-push')) {
+      await requireVapidCredentials({
+        databaseUrl: options.databaseUrl,
+        installFeatures: [...(options.installFeatures ?? options.features)],
+        tenantId: options.input.tenantId,
+        fallback: options.vapidFallback,
+        includeEnv: options.vapidIncludeEnv,
       })
     }
     const anyEmail = plans.some((plan) => plan.channels.includes('email'))

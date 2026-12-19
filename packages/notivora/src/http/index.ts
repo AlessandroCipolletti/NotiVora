@@ -113,6 +113,7 @@ export function createNotivoraHandler(options: NotivoraHandlerOptions): (request
       const unsubscribeMatch = path.match(new RegExp(`^${prefixPattern}/unsubscribe/([^/]+)$`))
       const actionMatch = path.match(new RegExp(`^${prefixPattern}/actions/([^/]+)$`))
       const endpointMatch = path.match(new RegExp(`^${prefixPattern}/endpoints/([^/]+)$`))
+      const pushDeleteMatch = path.match(new RegExp(`^${prefixPattern}/push-subscriptions/([^/]+)$`))
       const isInboxList = request.method === 'GET' && path === `${prefix}/inbox`
       const isInboxReadAll = request.method === 'POST' && path === `${prefix}/inbox/read-all`
       const isInboxRead = request.method === 'POST' && Boolean(inboxReadMatch)
@@ -120,6 +121,9 @@ export function createNotivoraHandler(options: NotivoraHandlerOptions): (request
       const isEndpointsRegister = request.method === 'POST' && path === `${prefix}/endpoints`
       const isEndpointsRevoke = request.method === 'DELETE' && Boolean(endpointMatch)
       const isEndpoints = isEndpointsList || isEndpointsRegister || isEndpointsRevoke
+      const isPushPut = request.method === 'PUT' && path === `${prefix}/push-subscriptions`
+      const isPushDelete = request.method === 'DELETE' && Boolean(pushDeleteMatch)
+      const isPush = isPushPut || isPushDelete
       const isTelegramLink = request.method === 'POST' && path === `${prefix}/links/telegram`
       const isPreferencesGet = request.method === 'GET' && path === `${prefix}/preferences`
       const isPreferencesPut = request.method === 'PUT' && path === `${prefix}/preferences`
@@ -170,11 +174,15 @@ export function createNotivoraHandler(options: NotivoraHandlerOptions): (request
       if (isTelegramLink && !(await notifications.telegramWebhookEnabled())) {
         return json(404, { code: 'NOT_FOUND' })
       }
+      if (isPush && !(await notifications.webPushEnabled())) {
+        return json(404, { code: 'NOT_FOUND' })
+      }
 
       if (
         !isInbox &&
         !isPreferences &&
         !isEndpoints &&
+        !isPush &&
         !isTelegramLink &&
         !isInstallGet &&
         !isInstallPut &&
@@ -206,6 +214,55 @@ export function createNotivoraHandler(options: NotivoraHandlerOptions): (request
       }
       if (isEndpoints && !(await notifications.endpointsEnabled(auth.tenantId))) {
         return json(404, { code: 'NOT_FOUND' })
+      }
+      if (isPush && !(await notifications.webPushEnabled(auth.tenantId))) {
+        return json(404, { code: 'NOT_FOUND' })
+      }
+      if (isPushPut) {
+        const body = await readBody(request)
+        const keys =
+          body.keys !== null && typeof body.keys === 'object' && !Array.isArray(body.keys)
+            ? (body.keys as Record<string, unknown>)
+            : {}
+        try {
+          return json(
+            200,
+            await notifications.pushSubscriptions.put({
+              subjectId: auth.subjectId,
+              tenantId: auth.tenantId,
+              subscription: {
+                endpoint: typeof body.endpoint === 'string' ? body.endpoint : '',
+                keys: {
+                  p256dh: typeof keys.p256dh === 'string' ? keys.p256dh : '',
+                  auth: typeof keys.auth === 'string' ? keys.auth : '',
+                },
+              },
+            }),
+          )
+        } catch (error) {
+          if (isNotivoraError(error) && error.code === 'FEATURE_NOT_ENABLED') {
+            return json(404, { code: 'NOT_FOUND' })
+          }
+          throw error
+        }
+      }
+      if (isPushDelete) {
+        const subscriptionId = decodeURIComponent(pushDeleteMatch?.[1] ?? '')
+        try {
+          return json(
+            200,
+            await notifications.pushSubscriptions.revoke({
+              id: subscriptionId,
+              subjectId: auth.subjectId,
+              tenantId: auth.tenantId,
+            }),
+          )
+        } catch (error) {
+          if (isNotivoraError(error) && error.code === 'FEATURE_NOT_ENABLED') {
+            return json(404, { code: 'NOT_FOUND' })
+          }
+          throw error
+        }
       }
       if (isTelegramLink) {
         try {

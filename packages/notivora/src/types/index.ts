@@ -42,6 +42,7 @@ export type {
 export type { ActionEvent, OnAction } from '../actions.js'
 export type { PreferenceRow, PreferenceState } from '../preferences.js'
 export type { EndpointView, EndpointRole, RegisterChannel } from '../endpoints.js'
+export type { PushSubscriptionInput } from '../push-subscriptions.js'
 export type { LinksApi } from '../links.js'
 export type { RoutingConfig, RoutingMode, RoutingRule } from '../routing.js'
 export {
