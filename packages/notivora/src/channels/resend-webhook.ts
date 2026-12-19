@@ -1,12 +1,14 @@
 import { isoNow, systemClock, type Clock } from '../clock.js'
 import { NotivoraError } from '../errors.js'
 import type { FeatureId } from '../features/ids.js'
+import type { OnReply, ReplyEvent } from '../replies.js'
 import { listTenantOverrides, withDriver } from '../runtime/config-store.js'
 import { resolveEffectiveFeatures } from '../runtime/secrets.js'
 import type { SqlDriver } from '../storage/driver.js'
 import { tableExists } from '../storage/migrate.js'
 import { normalizeEmailAddress } from '../suppressions.js'
-import { resolveResendWebhookSecret, type ResendCredentials } from './resend.js'
+import { enrichResendInboundPayload, finishResendInbound, storeResendInbound } from './resend-inbound.js'
+import { resolveResendWebhookSecret, type FetchLike, type ResendCredentials } from './resend.js'
 import { verifySvixSignature } from './svix.js'
 
 export interface ResendWebhookResult {
@@ -128,6 +130,30 @@ export async function isResendWebhookEnabled(options: {
   })
 }
 
+async function repliesSelected(options: {
+  databaseUrl: string
+  installFeatures: FeatureId[]
+}): Promise<boolean> {
+  const install = await resolveEffectiveFeatures({
+    databaseUrl: options.databaseUrl,
+    installFeatures: options.installFeatures,
+  })
+  if (install.features.includes('replies')) return true
+  return withDriver(options.databaseUrl, async (driver) => {
+    if (!(await tableExists(driver, 'notivora_feature_config'))) return false
+    const tenants = await listTenantOverrides(driver)
+    for (const tenantId of tenants) {
+      const resolved = await resolveEffectiveFeatures({
+        databaseUrl: options.databaseUrl,
+        installFeatures: options.installFeatures,
+        tenantId,
+      })
+      if (resolved.features.includes('replies')) return true
+    }
+    return false
+  })
+}
+
 export async function handleResendWebhook(options: {
   databaseUrl: string
   installFeatures: FeatureId[]
@@ -136,6 +162,8 @@ export async function handleResendWebhook(options: {
   clock?: Clock
   fallback?: Partial<ResendCredentials>
   includeEnv?: boolean
+  fetch?: FetchLike
+  onReply?: OnReply
 }): Promise<ResendWebhookResult> {
   const clock = options.clock ?? systemClock
   const enabled = await isResendWebhookEnabled({
@@ -179,6 +207,26 @@ export async function handleResendWebhook(options: {
     throw new NotivoraError('INVALID_INPUT', 'Webhook event id is required.')
   }
   const receivedAt = isoNow(clock)
+  const inbound = eventType(payload) === 'email.received'
+  const correlate =
+    inbound &&
+    (await repliesSelected({
+      databaseUrl: options.databaseUrl,
+      installFeatures: options.installFeatures,
+    }))
+  if (correlate) {
+    payload = await enrichResendInboundPayload({
+      payload,
+      databaseUrl: options.databaseUrl,
+      installFeatures: options.installFeatures,
+      fallback: options.fallback,
+      includeEnv: options.includeEnv,
+      fetch: options.fetch,
+    })
+  }
+  let reply: ReplyEvent | undefined
+  let notify = false
+  let duplicate = false
   await withDriver(options.databaseUrl, async (driver) => {
     try {
       await driver.transaction(async (tx) => {
@@ -186,11 +234,25 @@ export async function handleResendWebhook(options: {
           `INSERT INTO notivora_provider_events (provider, event_id, received_at) VALUES ('resend', ?, ?)`,
           [eventId, receivedAt],
         )
-        await applyEvent({ driver: tx, payload, receivedAt })
+        if (correlate) {
+          const stored = await storeResendInbound({ driver: tx, payload, eventId, now: receivedAt })
+          reply = stored.event
+          notify = stored.notify
+          return
+        }
+        if (!inbound) await applyEvent({ driver: tx, payload, receivedAt })
       })
     } catch (error) {
       if (!isUniqueConflict(error)) throw error
+      duplicate = true
     }
   })
+  if (reply && notify && !duplicate) {
+    try {
+      await finishResendInbound({ event: reply, onReply: options.onReply })
+    } catch {
+      // The inbound row stays. The host callback must be idempotent.
+    }
+  }
   return { status: 200, body: { ok: true } }
 }

@@ -69,6 +69,8 @@
 - Cover SES missing keys, workspace send, HTML, dispatch retry, and the `ses-send` recipe. Treat a named SES client error as a failed delivery.
 - Open in-app reply windows, accept inbox text, call `onReply`, and mark `replies` tested for the in-app path.
 - Keep inbox replies on sent rows for the callback subject and tenant, mark a past window `expired`, and store an audio pointer without bytes.
+- Correlate Resend inbound mail to an open reply window, store ambiguous mail, and keep SMTP send-only.
+- Load a received Resend email when the webhook omits the body, match thread ids without a substring scan, and keep a workspace reply domain off another workspace.
 
 ## 0.0.0 - 2026-12-19
 

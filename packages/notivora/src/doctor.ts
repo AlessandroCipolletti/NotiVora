@@ -27,6 +27,7 @@ export interface DoctorReport {
   vonageConfigured: boolean
   telegramConfigured: boolean
   vapidConfigured: boolean
+  replyDomain: string | null
   next: string[]
 }
 
@@ -72,6 +73,7 @@ export async function runDoctor(options: {
       vonageConfigured: false,
       telegramConfigured: false,
       vapidConfigured: false,
+      replyDomain: null,
       next: ['Set NOTIVORA_DATABASE_URL', ...next],
     }
   }
@@ -98,6 +100,7 @@ export async function runDoctor(options: {
       vonageConfigured: false,
       telegramConfigured: false,
       vapidConfigured: false,
+      replyDomain: null,
       next,
     }
   }
@@ -165,6 +168,11 @@ export async function runDoctor(options: {
     )
     const resendMissing = features.includes('resend') && (!resendConfigured || !resendFrom)
     const resendWebhookMissing = features.includes('resend') && !resendWebhook
+    const replyDomain =
+      features.includes('resend')
+        ? resendSecrets.NOTIVORA_REPLY_DOMAIN?.trim() || options.resendFallback?.replyDomain?.trim() || ''
+        : ''
+    const replyDomainMissing = features.includes('resend') && features.includes('replies') && !replyDomain
     const smtpSecrets = features.includes('smtp')
       ? await resolveProviderCredentials({
           databaseUrl,
@@ -330,6 +338,7 @@ export async function runDoctor(options: {
       ...(resendMissing && !resendConfigured ? ['Set NOTIVORA_RESEND_API_KEY'] : []),
       ...(resendMissing && resendConfigured && !resendFrom ? ['Set NOTIVORA_EMAIL_FROM'] : []),
       ...(resendWebhookMissing ? ['Set NOTIVORA_RESEND_WEBHOOK_SECRET'] : []),
+      ...(replyDomainMissing ? ['Set NOTIVORA_REPLY_DOMAIN'] : []),
       ...(smtpMissing && !smtpConfigured ? ['Set NOTIVORA_SMTP_URL'] : []),
       ...(smtpMissing && smtpConfigured && !smtpFrom ? ['Set NOTIVORA_EMAIL_FROM'] : []),
       ...(brevoMissing && !brevoConfigured ? ['Set NOTIVORA_BREVO_API_KEY'] : []),
@@ -370,6 +379,7 @@ export async function runDoctor(options: {
         !unsubscribeMissing &&
         !resendMissing &&
         !resendWebhookMissing &&
+        !replyDomainMissing &&
         !smtpMissing &&
         !brevoMissing &&
         !sesMissing &&
@@ -392,6 +402,7 @@ export async function runDoctor(options: {
       vonageConfigured,
       telegramConfigured,
       vapidConfigured,
+      replyDomain: replyDomain || null,
       next: hints.length === 0 ? next : [...hints, ...next],
     }
   } catch (error) {
@@ -411,6 +422,7 @@ export async function runDoctor(options: {
       vonageConfigured: false,
       telegramConfigured: false,
       vapidConfigured: false,
+      replyDomain: null,
       next: code === 'CONFIG_SECRET_MISSING' ? ['Set NOTIVORA_CONFIG_SECRET', ...next] : next,
     }
   }

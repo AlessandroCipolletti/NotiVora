@@ -361,7 +361,10 @@ for (const phrase of [
   '8192',
   'onReply',
   'in_app',
-  'External channels are not correlated yet',
+  'provider_thread',
+  'reply_address',
+  'ambiguous',
+  'NOTIVORA_REPLY_DOMAIN',
   'INBOUND_CHANNEL_MISSING',
 ]) {
   if (!repliesPage.includes(phrase)) fail(`replies page must contain: ${phrase}`)
@@ -610,6 +613,9 @@ if (!integrationRoot.recipes.includes('ses-send')) {
 }
 if (!integrationRoot.recipes.includes('reply-in-app')) {
   fail('integration recipes must include reply-in-app.')
+}
+if (!integrationRoot.recipes.includes('reply-resend-fake')) {
+  fail('integration recipes must include reply-resend-fake.')
 }
 if (!integrationRoot.recipes.includes('workspace-fanout')) {
   fail('integration recipes must include workspace-fanout.')

@@ -4,7 +4,7 @@ import { isNotivoraError, NotivoraError } from '../errors.js'
 import type { FeatureId } from '../features/ids.js'
 import { withDriver } from '../runtime/config-store.js'
 import type { SqlDriver } from '../storage/driver.js'
-import { requireResendCredentials, type ResendCredentials } from '../channels/resend.js'
+import { requireResendCredentials, resolveResendReplyDomain, type ResendCredentials } from '../channels/resend.js'
 import { requireSmtpCredentials, type SmtpCredentials } from '../channels/smtp.js'
 import { parseBrevoTemplateId, requireBrevoCredentials, type BrevoCredentials } from '../channels/brevo.js'
 import { requireSesCredentials, requireSesPeer, type SesCredentials, type SesSendClient } from '../channels/ses.js'
@@ -21,7 +21,14 @@ import {
   requireSendActions,
   type IssuedActions,
 } from '../actions.js'
-import { insertReplyWindow, requireExpectsReply, requireSingleReplyRecipient } from '../replies.js'
+import {
+  createReplyToken,
+  hashReplyToken,
+  insertReplyWindow,
+  replyAddress,
+  requireExpectsReply,
+  requireSingleReplyRecipient,
+} from '../replies.js'
 import { optedOutChannels, unsubscribeHeaders } from '../preferences.js'
 import { dropSuppressedChannels } from '../suppressions.js'
 import { renderTemplate, type RenderedChannels, type TemplateRegistry } from '../templates.js'
@@ -719,8 +726,29 @@ export async function sendNotification(options: {
       }
     }
     const first = recipients[0]
-    const singleHeaders = recipients.length === 1 && first ? headersBySubject[first.subjectId] : undefined
     const notificationId = randomUUID()
+    let replyTokenHash: string | null = null
+    const emailPlan = plans.find((plan) => plan.channels.includes('email'))
+    if (expectsReply && first && emailPlan && options.features.includes('resend')) {
+      const domain = await resolveResendReplyDomain({
+        databaseUrl: options.databaseUrl,
+        installFeatures: [...(options.installFeatures ?? options.features)],
+        tenantId: options.input.tenantId,
+        fallback: options.resendFallback?.replyDomain,
+        includeEnv: options.resendIncludeEnv,
+      })
+      if (!domain) {
+        throw new NotivoraError('PROVIDER_NOT_CONFIGURED', 'Resend reply domain is not configured for this workspace.')
+      }
+      const token = createReplyToken()
+      replyTokenHash = hashReplyToken(token)
+      const replyTo = replyAddress(token, domain)
+      headersBySubject[first.subjectId] = {
+        ...(headersBySubject[first.subjectId] ?? {}),
+        'Reply-To': replyTo,
+      }
+    }
+    const singleHeaders = recipients.length === 1 && first ? headersBySubject[first.subjectId] : undefined
     const requestedActions = requireSendActions(options.input.actions)
     let issued: IssuedActions | undefined
     if (requestedActions) {
@@ -839,6 +867,9 @@ export async function sendNotification(options: {
             subjectId: recipients[0].subjectId,
             expectsReply,
             createdAt,
+            channel: replyTokenHash ? 'email' : 'in_app',
+            address: recipients[0].email ? recipients[0].email.trim().toLowerCase() : null,
+            replyTokenHash,
           })
         }
       })

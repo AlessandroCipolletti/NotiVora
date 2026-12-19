@@ -1,6 +1,6 @@
 # Replies
 
-Feature `replies` opens a reply window when `send` includes `expectsReply`. The in-app inbox accepts text. The host receives `onReply` once per stored inbound row. External channels are not correlated yet. Resend inbound, Twilio inbound, Telegram replies, WhatsApp, and Slack or Discord thread replies wait for later steps.
+Feature `replies` opens a reply window when `send` includes `expectsReply`. The in-app inbox accepts text. A Resend `email.received` event can attach to that window. The host receives `onReply` once per stored inbound row. SES inbound, Twilio inbound, Telegram replies, WhatsApp, and Slack or Discord thread replies wait for later steps.
 
 Selecting `replies` migrates `notivora_reply_windows` and `notivora_inbound_messages`. Audio bytes are not stored. `media` is the pointer `{ contentType, providerMediaId, byteLength }` only.
 
@@ -15,6 +15,8 @@ expectsReply?: { ttlSeconds?: number, policy?: 'first' | 'until_expiry', accept?
 Defaults: `ttlSeconds` 7 days, policy `first`, accept `['text']`. `expectsReply: true` uses those defaults.
 
 If the resolved recipient list has more than one subject, `send` throws `REPLY_REQUIRES_SINGLE_RECIPIENT` before insert. A single `to` is valid.
+
+When `resend` is also selected and the send includes email, NotiVora generates a token, stores its SHA-256 on the window, and sets `Reply-To` to `n-<token>@<NOTIVORA_REPLY_DOMAIN>`. The raw token is not stored. Read the domain from the workspace secret, then the install secret, then the environment. A missing domain throws `PROVIDER_NOT_CONFIGURED`.
 
 ## Inbox
 
@@ -32,9 +34,28 @@ If the resolved recipient list has more than one subject, `send` throws `REPLY_R
 
 Policy `until_expiry` keeps the window `open` until `expires_at` and calls `onReply` for each accepted post.
 
+## Resend inbound
+
+`POST /notivora/webhooks/resend` correlates inbound mail only when both `resend` and `replies` are selected. If `replies` is off, inbound events are ignored and delivery events still apply.
+
+A Resend `email.received` webhook carries metadata. When the text or thread headers are missing, NotiVora loads the received email with the install Resend key. Tests pass those fields on the fixture and do not open a socket.
+
+After the Svix check, insert `notivora_provider_events` first. A duplicate event id returns 200 and stops.
+
+Correlation order:
+
+1. `In-Reply-To` or `References` matches a stored `provider_message_id` → `provider_thread`
+2. The recipient local part is `n-<token>` and the hash matches one open window → `reply_address`
+3. Exactly one open window exists for that sender address → `latest_open_window`
+4. Otherwise `ambiguous`, `window_id` is null, and the row is still stored
+
+Text is truncated to 8192. The body is not logged. Policy `first` closes the chosen window only. Ambiguous mail does not close every window and does not call `onAction`.
+
 ## Doctor
 
 When `replies` is selected, `in-app` is not selected, and no inbound channel (`resend`, `ses`, `twilio-sms`, `telegram`, `whatsapp`) is selected, doctor adds `INBOUND_CHANNEL_MISSING` and `ok` is false. Inbox plus replies does not warn.
+
+When `resend` and `replies` are both on and `NOTIVORA_REPLY_DOMAIN` is empty, doctor `ok` is false. Doctor may print the domain. It does not print the webhook secret.
 
 ```ts
 await notifications.send({

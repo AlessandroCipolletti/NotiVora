@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { isoNow, systemClock, type Clock } from './clock.js'
 import { NotivoraError } from './errors.js'
 import type { FeatureId } from './features/ids.js'
@@ -101,6 +101,18 @@ export function requireSingleReplyRecipient(expectsReply: ResolvedExpectsReply |
   }
 }
 
+export function hashReplyToken(token: string): string {
+  return createHash('sha256').update(token).digest('hex')
+}
+
+export function createReplyToken(): string {
+  return randomBytes(24).toString('base64url')
+}
+
+export function replyAddress(token: string, domain: string): string {
+  return `n-${token}@${domain}`
+}
+
 export async function insertReplyWindow(
   tx: SqlDriver,
   options: {
@@ -108,17 +120,23 @@ export async function insertReplyWindow(
     subjectId: string
     expectsReply: ResolvedExpectsReply
     createdAt: string
+    channel?: string
+    address?: string | null
+    replyTokenHash?: string | null
   },
 ): Promise<void> {
   const expiresAt = new Date(Date.parse(options.createdAt) + options.expectsReply.ttlSeconds * 1000).toISOString()
   await tx.run(
     `INSERT INTO notivora_reply_windows
-      (id, notification_id, subject_id, channel, policy, accept, status, expires_at, created_at)
-     VALUES (?, ?, ?, 'in_app', ?, ?, 'open', ?, ?)`,
+      (id, notification_id, subject_id, channel, address, reply_token, policy, accept, status, expires_at, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?)`,
     [
       randomUUID(),
       options.notificationId,
       options.subjectId,
+      options.channel ?? 'in_app',
+      options.address ?? null,
+      options.replyTokenHash ?? null,
       options.expectsReply.policy,
       JSON.stringify(options.expectsReply.accept),
       expiresAt,

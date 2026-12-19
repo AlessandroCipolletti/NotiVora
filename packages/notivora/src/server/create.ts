@@ -371,6 +371,8 @@ export function createNotivoraWithOptions<
         clock: config.clock,
         fallback: config.resendFallback,
         includeEnv: config.resendIncludeEnv,
+        fetch: config.fetch,
+        onReply: config.onReply,
       })
     },
     async telegramWebhookEnabled() {

@@ -23,6 +23,7 @@ const recipes = [
   'action-link',
   'web-push-send',
   'reply-in-app',
+  'reply-resend-fake',
   'product-send',
   'workspace-preset',
 ]

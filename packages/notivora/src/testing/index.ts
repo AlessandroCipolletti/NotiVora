@@ -64,6 +64,7 @@ export function createLogCapture(): LogCapture {
 export function createResendFakeFetch(options?: {
   status?: number
   body?: unknown
+  receiving?: Record<string, Record<string, unknown>>
   capture?: LogCapture
   requests?: ResendCapture['requests']
 }): { fetch: FetchLike; requests: ResendCapture['requests'] } {
@@ -78,6 +79,14 @@ export function createResendFakeFetch(options?: {
         authorization: headers.get('authorization'),
         body: parsed,
       })
+      if (url.startsWith('https://api.resend.com/emails/receiving/')) {
+        const emailId = decodeURIComponent(url.slice('https://api.resend.com/emails/receiving/'.length))
+        const received = options?.receiving?.[emailId] ?? { id: emailId, text: null, headers: {} }
+        return new Response(JSON.stringify(received), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
       options?.capture?.messages.push({
         channel: 'email',
         to: { subjectId: '', email: typeof parsed.to === 'string' ? parsed.to : undefined },
@@ -448,6 +457,7 @@ export async function createNotivoraForTests(options?: {
     apiKey: 're_test_helper',
     from: 'noreply@notivora.test',
     webhookSecret: TEST_RESEND_WEBHOOK_SECRET,
+    replyDomain: 'reply.notivora.test',
   }
   const smtpFallback = {
     url: 'smtp://helper:helper-secret@127.0.0.1:587',

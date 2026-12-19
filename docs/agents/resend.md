@@ -21,9 +21,11 @@ Find the delivery by `provider_message_id`:
 - `email.delivered` sets status `delivered`.
 - `email.bounced` or `email.complained` sets status `bounced`, inserts `notivora_suppressions` with kind `email` and reason `bounce` or `complaint`, and cancels every other `queued` email delivery to that address.
 
-A later `send` to a suppressed email drops that channel even for `security`. If no channel remains, the notification is still stored and the result status is `suppressed`. Unhandled event types return 200. Reply bodies are not parsed here.
+A later `send` to a suppressed email drops that channel even for `security`. If no channel remains, the notification is still stored and the result status is `suppressed`. Unhandled event types return 200.
 
-Doctor reports whether Resend is configured and never prints the webhook secret. If `resend` is selected and the webhook secret is empty, doctor `ok` is false.
+When `replies` is also selected, `email.received` is correlated as described in [Replies](replies.md). If the webhook omits the body or thread headers, NotiVora loads the received email with `fetch`. If `replies` is off, inbound events are ignored and delivery events still apply. SMTP stays send-only and has no inbound route.
+
+Doctor reports whether Resend is configured and never prints the webhook secret. If `resend` is selected and the webhook secret is empty, doctor `ok` is false. If `resend` and `replies` are both on and `NOTIVORA_REPLY_DOMAIN` is empty, doctor `ok` is false. Doctor may print the domain.
 
 ```ts
 await notifications.send({

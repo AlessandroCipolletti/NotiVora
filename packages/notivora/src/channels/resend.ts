@@ -4,6 +4,7 @@ import { resolveEffectiveFeatures, resolveProviderCredentials } from '../runtime
 import type { TransportAdapter, TransportMessage, TransportResult } from '../send/types.js'
 
 export const RESEND_EMAILS_URL = 'https://api.resend.com/emails'
+export const RESEND_RECEIVING_URL = 'https://api.resend.com/emails/receiving'
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>
 
@@ -11,6 +12,7 @@ export interface ResendCredentials {
   apiKey: string
   from: string
   webhookSecret?: string
+  replyDomain?: string
 }
 
 function trim(value: string | undefined): string {
@@ -65,6 +67,42 @@ export async function resolveResendWebhookSecret(options: {
   })
   const secret = trim(stored.NOTIVORA_RESEND_WEBHOOK_SECRET) || trim(options.fallback)
   return secret || null
+}
+
+export async function resolveResendApiKey(options: {
+  databaseUrl: string
+  installFeatures: FeatureId[]
+  tenantId?: string
+  fallback?: string
+  includeEnv?: boolean
+}): Promise<string | null> {
+  const stored = await resolveProviderCredentials({
+    databaseUrl: options.databaseUrl,
+    installFeatures: options.installFeatures,
+    tenantId: options.tenantId,
+    provider: 'resend',
+    includeEnv: options.includeEnv,
+  })
+  const apiKey = trim(stored.NOTIVORA_RESEND_API_KEY) || trim(options.fallback)
+  return apiKey || null
+}
+
+export async function resolveResendReplyDomain(options: {
+  databaseUrl: string
+  installFeatures: FeatureId[]
+  tenantId?: string
+  fallback?: string
+  includeEnv?: boolean
+}): Promise<string | null> {
+  const stored = await resolveProviderCredentials({
+    databaseUrl: options.databaseUrl,
+    installFeatures: options.installFeatures,
+    tenantId: options.tenantId,
+    provider: 'resend',
+    includeEnv: options.includeEnv,
+  })
+  const domain = trim(stored.NOTIVORA_REPLY_DOMAIN) || trim(options.fallback)
+  return domain || null
 }
 
 function errorCodeFromBody(body: unknown, apiKey: string): string {

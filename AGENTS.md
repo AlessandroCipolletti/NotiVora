@@ -20,7 +20,7 @@ node packages/notivora/bin/notivora.js --help
 | `pnpm run ci` | Typecheck, ESLint, branding check, `manifest:check`. **No tests.** Husky pre-commit runs this. |
 | `pnpm run verify` | `ci` + package tests + `test:release` + `recipes`. Run before opening a PR. |
 | `pnpm test` | Package tests under `packages/notivora/test/`. |
-| `pnpm run recipes` | Runs `core-send`, `inbox-send`, `resend-send`, `resend-bounce`, `authvora-send-mail`, `smtp-send`, `brevo-template-send`, `ses-send`, `workspace-fanout`, `payvora-owner-notice`, `actor-notice`, `twilio-sms-send`, `vonage-sms-send`, `telegram-bind`, `slack-send`, `discord-send`, `action-link`, `web-push-send`, `reply-in-app`, `product-send`, `workspace-preset`, and the express-minimal example check. |
+| `pnpm run recipes` | Runs `core-send`, `inbox-send`, `resend-send`, `resend-bounce`, `authvora-send-mail`, `smtp-send`, `brevo-template-send`, `ses-send`, `workspace-fanout`, `payvora-owner-notice`, `actor-notice`, `twilio-sms-send`, `vonage-sms-send`, `telegram-bind`, `slack-send`, `discord-send`, `action-link`, `web-push-send`, `reply-in-app`, `reply-resend-fake`, `product-send`, `workspace-preset`, and the express-minimal example check. |
 | `pnpm release` / `pnpm release:dry` | Maintainer publish flow (see [docs/releasing.md](docs/releasing.md)). |
 
 GitHub Actions: **`.github/workflows/ci.yml`** runs `pnpm run ci` on push/PR to `main` or `master`. **`.github/workflows/monthly.yml`** runs `pnpm run verify` on a schedule.
@@ -40,7 +40,7 @@ GitHub Actions: **`.github/workflows/ci.yml`** runs `pnpm run ci` on push/PR to 
 - Preset `inbox` is tested. Host tests use `createNotivoraForTests` from `notivora/testing`. The inbox preset page is `docs/agents/presets/inbox.md`.
 - Templates are code objects from `defineTemplates`. `send({ template, data })` renders them. There is no template table.
 - Preferences opt out `transactional` and `product` per channel. `security` stays locked. Unsubscribe tokens use `NOTIVORA_UNSUBSCRIBE_SECRET`.
-- Feature `resend` posts to Resend with `fetch`. Tests use a fake `fetch`. A verified Resend webhook marks delivered or bounced and suppresses the address.
+- Feature `resend` posts to Resend with `fetch`. Tests use a fake `fetch`. A verified Resend webhook marks delivered or bounced and suppresses the address. When `replies` is also selected, `email.received` correlates to an open window or is stored as ambiguous. A metadata-only webhook loads the received email with the install key.
 - Feature `smtp` sends through an injected socket factory. Tests use a fake socket. SMTP is send-only and cannot be selected with Resend.
 - Feature `brevo` posts a numeric template id and params with `fetch`. Tests use a fake `fetch`. Brevo is send-only and cannot be selected with Resend, SMTP, or SES.
 - Feature `ses` sends with the optional `@aws-sdk/client-sesv2` peer. Only the SES adapter dynamic-imports that package. Tests inject a fake client. A missing peer throws `PEER_MISSING`. The SNS webhook is not mounted. Never log the secret access key.
@@ -56,7 +56,7 @@ GitHub Actions: **`.github/workflows/ci.yml`** runs `pnpm run ci` on push/PR to 
 - Feature `discord` posts `{ content }` to the tenant incoming webhook an owner registered. A missing webhook skips with `ADDRESS_MISSING`. A Slack endpoint is not used for Discord. Send-only Discord does not require `NOTIVORA_DISCORD_PUBLIC_KEY`. There is no bot token. Never log the webhook URL.
 - Feature `actions` stores the SHA-256 of a random token and puts the raw token only in `https://<host>/notivora/actions/<token>`. The first successful consume calls `onAction` once. Sibling tokens for the same action close too. `NOTIVORA_ACTION_SECRET` is required when the feature is on. Never log the token.
 - Feature `web-push` stores a subject subscription from `PUT /notivora/push-subscriptions` and sends `{ title, body }` with in-tree VAPID. A second PUT revokes the previous row. A missing subscription skips with `ADDRESS_MISSING`. List JSON omits the endpoint and keys. Never log the VAPID private key.
-- Feature `replies` opens a window when `send` includes `expectsReply`. `POST /notivora/inbox/:deliveryId/reply` stores text for that subject's sent delivery and calls `onReply`. Policy `first` closes the window before the callback. External channels are not correlated yet. Audio bytes are not stored.
+- Feature `replies` opens a window when `send` includes `expectsReply`. `POST /notivora/inbox/:deliveryId/reply` stores text for that subject's sent delivery and calls `onReply`. Policy `first` closes the window before the callback. Resend inbound uses the existing webhook. SES, SMS, Telegram, WhatsApp, Slack, and Discord replies are not correlated yet. Audio bytes are not stored.
 - `dispatch` claims due queued rows with SQL, retries on a fixed backoff, and `notivora dispatch` runs one batch.
 - `docs/agents/capabilities.json` must match `packages/notivora/capabilities.json` (`pnpm manifest:check`).
 - `scripts/release-lib.ts` holds `VERSION_FILES`, `NPM_PACKAGE_NAME`, and tarball rules.
