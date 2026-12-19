@@ -12,3 +12,4 @@ export { FeatureSelectionError, resolveFeatureSelection } from '../features/regi
 export { NotivoraError, isNotivoraError } from '../errors.js'
 export { DEFAULT_AUTO_MIGRATE } from './defaults.js'
 export type { SendInput, SendResult, SendChannel, SendCategory } from '../send/types.js'
+export type { DispatchResult } from '../send/dispatch.js'

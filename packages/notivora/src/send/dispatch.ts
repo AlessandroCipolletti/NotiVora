@@ -1,0 +1,176 @@
+import { isoNow, systemClock, type Clock } from '../clock.js'
+import { withDriver } from '../runtime/config-store.js'
+import type { SqlDriver } from '../storage/driver.js'
+import type { SendChannel, SendRecipient, TransportAdapter, TransportResult } from './types.js'
+
+const MAX_ATTEMPTS = 5
+const BACKOFF_MS = [60_000, 5 * 60_000, 30 * 60_000, 2 * 60 * 60_000] as const
+
+interface DueDeliveryRow {
+  id: string
+  notification_id: string
+  subject_id: string
+  channel: string
+  address: string | null
+  status: string
+  attempts: number
+  next_attempt_at: string
+}
+
+interface NotificationPayloadRow {
+  data_json: string
+}
+
+export interface DispatchResult {
+  claimed: number
+  sent: number
+  retried: number
+  failed: number
+}
+
+function recipientFrom(row: DueDeliveryRow): SendRecipient {
+  const to: SendRecipient = { subjectId: row.subject_id }
+  if (row.channel === 'email' && row.address) to.email = row.address
+  if ((row.channel === 'sms' || row.channel === 'whatsapp') && row.address) to.phone = row.address
+  return to
+}
+
+function readInline(dataJson: string): { title?: string; body?: string } {
+  try {
+    const parsed = JSON.parse(dataJson) as { inline?: { title?: string; body?: string } }
+    return parsed.inline ?? {}
+  } catch {
+    return {}
+  }
+}
+
+function classify(result: void | TransportResult): { ok: true } | { ok: false; retry: boolean; errorCode: string } {
+  if (!result) return { ok: true }
+  if (result.retry) return { ok: false, retry: true, errorCode: result.errorCode ?? 'RETRYABLE' }
+  return { ok: false, retry: false, errorCode: result.errorCode ?? 'NON_RETRYABLE' }
+}
+
+async function markSuccess(driver: SqlDriver, id: string, sentAt: string): Promise<void> {
+  await driver.run(
+    `UPDATE notivora_deliveries
+     SET status = 'sent', sent_at = ?, last_error_code = NULL, attempts = attempts + 1
+     WHERE id = ? AND status = 'sending'`,
+    [sentAt, id],
+  )
+}
+
+async function markRetryable(driver: SqlDriver, row: DueDeliveryRow, now: string, errorCode: string): Promise<'retried' | 'failed'> {
+  const attempts = row.attempts + 1
+  if (attempts >= MAX_ATTEMPTS) {
+    await driver.run(
+      `UPDATE notivora_deliveries
+       SET status = 'failed', attempts = ?, last_error_code = ?
+       WHERE id = ? AND status = 'sending'`,
+      [attempts, errorCode, row.id],
+    )
+    return 'failed'
+  }
+  const delay = BACKOFF_MS[attempts - 1] ?? BACKOFF_MS[BACKOFF_MS.length - 1]
+  const nextAttemptAt = new Date(Date.parse(now) + delay).toISOString()
+  await driver.run(
+    `UPDATE notivora_deliveries
+     SET status = 'queued', attempts = ?, last_error_code = ?, next_attempt_at = ?
+     WHERE id = ? AND status = 'sending'`,
+    [attempts, errorCode, nextAttemptAt, row.id],
+  )
+  return 'retried'
+}
+
+async function markFailed(driver: SqlDriver, row: DueDeliveryRow, errorCode: string): Promise<void> {
+  await driver.run(
+    `UPDATE notivora_deliveries
+     SET status = 'failed', attempts = attempts + 1, last_error_code = ?
+     WHERE id = ? AND status = 'sending'`,
+    [errorCode, row.id],
+  )
+}
+
+export async function dispatchDue(options: {
+  databaseUrl: string
+  transport?: TransportAdapter
+  clock?: Clock
+  notificationId?: string
+}): Promise<DispatchResult> {
+  const clock = options.clock ?? systemClock
+  const result: DispatchResult = { claimed: 0, sent: 0, retried: 0, failed: 0 }
+  if (!options.transport) return result
+
+  return withDriver(options.databaseUrl, async (driver) => {
+    const now = isoNow(clock)
+    const due = options.notificationId
+      ? await driver.all<DueDeliveryRow>(
+          `SELECT id, notification_id, subject_id, channel, address, status, attempts, next_attempt_at
+           FROM notivora_deliveries
+           WHERE notification_id = ? AND status = 'queued' AND next_attempt_at <= ?
+           ORDER BY next_attempt_at, id`,
+          [options.notificationId, now],
+        )
+      : await driver.all<DueDeliveryRow>(
+          `SELECT id, notification_id, subject_id, channel, address, status, attempts, next_attempt_at
+           FROM notivora_deliveries
+           WHERE status = 'queued' AND next_attempt_at <= ?
+           ORDER BY next_attempt_at, id`,
+          [now],
+        )
+
+    for (const row of due) {
+      const claimed = await driver.run(
+        `UPDATE notivora_deliveries
+         SET status = 'sending'
+         WHERE id = ? AND status = 'queued' AND next_attempt_at <= ?`,
+        [row.id, now],
+      )
+      if (claimed.changes === 0) continue
+      result.claimed += 1
+
+      const current = await driver.get<DueDeliveryRow>(
+        `SELECT id, notification_id, subject_id, channel, address, status, attempts, next_attempt_at
+         FROM notivora_deliveries WHERE id = ?`,
+        [row.id],
+      )
+      if (!current) continue
+
+      const notification = await driver.get<NotificationPayloadRow>(
+        'SELECT data_json FROM notivora_notifications WHERE id = ?',
+        [row.notification_id],
+      )
+      const inline = readInline(notification?.data_json ?? '{}')
+
+      let outcome: { ok: true } | { ok: false; retry: boolean; errorCode: string }
+      try {
+        outcome = classify(
+          await options.transport?.send({
+            channel: current.channel as SendChannel,
+            to: recipientFrom(current),
+            title: inline.title,
+            body: inline.body,
+          }),
+        )
+      } catch {
+        outcome = { ok: false, retry: true, errorCode: 'TRANSPORT_ERROR' }
+      }
+
+      const finishedAt = isoNow(clock)
+      if (outcome.ok) {
+        await markSuccess(driver, row.id, finishedAt)
+        result.sent += 1
+        continue
+      }
+      if (!outcome.retry) {
+        await markFailed(driver, current, outcome.errorCode)
+        result.failed += 1
+        continue
+      }
+      const retry = await markRetryable(driver, current, finishedAt, outcome.errorCode)
+      if (retry === 'failed') result.failed += 1
+      else result.retried += 1
+    }
+
+    return result
+  })
+}

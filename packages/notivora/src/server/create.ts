@@ -9,6 +9,8 @@ import {
 import { runDoctor, type DoctorReport } from '../doctor.js'
 import { createRuntimeConfig, type RuntimeConfigApi } from '../runtime/config.js'
 import { migrate, migrateStatus, type MigrateStatus } from '../storage/migrate.js'
+import type { Clock } from '../clock.js'
+import { dispatchDue, type DispatchResult } from '../send/dispatch.js'
 import { sendNotification } from '../send/send.js'
 import type { SendInput, SendResult, TransportAdapter } from '../send/types.js'
 import { DEFAULT_AUTO_MIGRATE } from './defaults.js'
@@ -26,6 +28,7 @@ export interface CreateNotivoraInternalConfig<
   F extends string | readonly string[] | undefined = string | readonly string[] | undefined,
 > extends CreateNotivoraConfig<F> {
   transport?: TransportAdapter
+  clock?: Clock
 }
 
 export interface NotivoraClient {
@@ -35,6 +38,7 @@ export interface NotivoraClient {
   migrateStatus(): Promise<MigrateStatus>
   doctor(): Promise<DoctorReport>
   send(input: SendInput): Promise<SendResult>
+  dispatch(): Promise<DispatchResult>
 }
 
 type Trim<S extends string> = S extends ` ${infer Rest}` ? Trim<Rest> : S extends `${infer Rest} ` ? Trim<Rest> : S
@@ -122,6 +126,15 @@ export function createNotivoraWithOptions<
         input,
         features: resolved.features,
         transport: config.transport,
+        clock: config.clock,
+      })
+    },
+    async dispatch() {
+      if (autoMigrate) await migrate({ databaseUrl: config.databaseUrl, features })
+      return dispatchDue({
+        databaseUrl: config.databaseUrl,
+        transport: config.transport,
+        clock: config.clock,
       })
     },
   }

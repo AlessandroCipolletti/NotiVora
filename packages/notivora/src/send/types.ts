@@ -59,6 +59,11 @@ export interface TransportMessage {
   body?: string
 }
 
+export interface TransportResult {
+  retry: boolean
+  errorCode?: string
+}
+
 export interface TransportAdapter {
-  send(message: TransportMessage): Promise<void>
+  send(message: TransportMessage): Promise<void | TransportResult>
 }

@@ -8,4 +8,5 @@ export type {
   SendInput,
   SendRecipient,
   SendResult,
+  TransportResult,
 } from '../send/types.js'

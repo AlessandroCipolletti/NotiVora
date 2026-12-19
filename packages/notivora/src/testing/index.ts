@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import type { Clock } from '../clock.js'
 import { PACKAGE_VERSION } from '../version.js'
 import { createNotivoraWithOptions, type NotivoraClient } from '../server/create.js'
 import { sqliteMemoryUrl } from '../storage/driver.js'
@@ -31,13 +32,17 @@ export function createLogCapture(): LogCapture {
 
 export async function createNotivoraForTests(options?: {
   features?: string | readonly string[]
+  databaseUrl?: string
+  clock?: Clock
+  transport?: TransportAdapter
 }): Promise<{ client: NotivoraClient; capture: LogCapture; databaseUrl: string }> {
   const capture = createLogCapture()
-  const databaseUrl = sqliteMemoryUrl(`test-${randomUUID()}`)
+  const databaseUrl = options?.databaseUrl ?? sqliteMemoryUrl(`test-${randomUUID()}`)
   const client = createNotivoraWithOptions({
     databaseUrl,
     features: options?.features ?? 'inbox',
-    transport: capture.adapter,
+    transport: options?.transport ?? capture.adapter,
+    clock: options?.clock,
   })
   await client.migrate()
   return { client, capture, databaseUrl }

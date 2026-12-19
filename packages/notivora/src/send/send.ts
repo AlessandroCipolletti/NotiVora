@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto'
+import { isoNow, systemClock, type Clock } from '../clock.js'
 import { NotivoraError } from '../errors.js'
 import type { FeatureId } from '../features/ids.js'
 import { withDriver } from '../runtime/config-store.js'
 import type { SqlDriver } from '../storage/driver.js'
 import { addressFor, featureEnablesChannel, isSendChannel } from './channels.js'
+import { dispatchDue } from './dispatch.js'
 import {
   SEND_CATEGORIES,
   type SendChannel,
@@ -24,10 +26,6 @@ interface DeliveryRow {
   channel: string
   status: string
   next_attempt_at: string
-}
-
-function nowIso(): string {
-  return new Date().toISOString()
 }
 
 function requireIdempotencyKey(input: SendInput): string {
@@ -112,10 +110,11 @@ export async function sendNotification(options: {
   input: SendInput
   features: readonly FeatureId[]
   transport?: TransportAdapter
+  clock?: Clock
 }): Promise<SendResult> {
+  const clock = options.clock ?? systemClock
   const idempotencyKey = requireIdempotencyKey(options.input)
-  const createdAt = nowIso()
-  const nextAttemptAt = options.input.sendAt ?? createdAt
+  const createdAt = isoNow(clock)
 
   const stored = await withDriver(options.databaseUrl, async (driver) => {
     const existing = await driver.get<NotificationRow>(
@@ -125,6 +124,7 @@ export async function sendNotification(options: {
     if (existing) return { notificationId: existing.id, replay: true }
 
     requireSendInput(options.input)
+    const nextAttemptAt = options.input.sendAt ? new Date(options.input.sendAt).toISOString() : createdAt
     const channels = resolveChannels(options.input, options.features)
     const notificationId = randomUUID()
     try {
@@ -176,26 +176,11 @@ export async function sendNotification(options: {
   })
 
   if (!stored.replay && options.transport) {
-    await withDriver(options.databaseUrl, async (driver) => {
-      const due = await driver.all<DeliveryRow>(
-        `SELECT id, notification_id, subject_id, channel, status, next_attempt_at
-         FROM notivora_deliveries
-         WHERE notification_id = ? AND status = 'queued' AND next_attempt_at <= ?`,
-        [stored.notificationId, nowIso()],
-      )
-      for (const delivery of due) {
-        await options.transport?.send({
-          channel: delivery.channel as SendChannel,
-          to: options.input.to,
-          title: options.input.inline?.title,
-          body: options.input.inline?.body,
-        })
-        const sentAt = nowIso()
-        await driver.run(
-          `UPDATE notivora_deliveries SET status = 'sent', sent_at = ?, attempts = attempts + 1 WHERE id = ?`,
-          [sentAt, delivery.id],
-        )
-      }
+    await dispatchDue({
+      databaseUrl: options.databaseUrl,
+      transport: options.transport,
+      clock,
+      notificationId: stored.notificationId,
     })
   }
 

@@ -6,6 +6,7 @@ import { inspectPackage } from '../inspect.js'
 import { applyInit, planInit, type InitRecipe } from '../init.js'
 import { runDoctor } from '../doctor.js'
 import { migrate, migrateStatus } from '../storage/migrate.js'
+import { dispatchDue } from '../send/dispatch.js'
 import { isNotivoraError, NotivoraError } from '../errors.js'
 
 const HELP = `Usage: notivora <command> [--json]
@@ -158,8 +159,13 @@ export async function main(argv: string[]): Promise<number> {
       return 0
     }
     if (command === 'dispatch') {
-      process.stderr.write('dispatch is not implemented in this step.\n')
-      return 1
+      const databaseUrl = process.env.NOTIVORA_DATABASE_URL
+      if (!databaseUrl) {
+        throw new NotivoraError('DATABASE_URL_MISSING', 'NOTIVORA_DATABASE_URL is missing.')
+      }
+      const result = await dispatchDue({ databaseUrl })
+      print(json ? result : `dispatched ${result.claimed}`, json)
+      return 0
     }
     process.stderr.write(`Unknown command: ${command}\n`)
     process.stderr.write(HELP)
