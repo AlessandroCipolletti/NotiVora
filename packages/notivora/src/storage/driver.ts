@@ -17,7 +17,20 @@ export interface SqlDriver {
   get<T>(sql: string, params?: unknown[]): Promise<T | undefined>
   all<T>(sql: string, params?: unknown[]): Promise<T[]>
   run(sql: string, params?: unknown[]): Promise<{ changes: number }>
+  transaction<T>(run: (tx: SqlDriver) => Promise<T>): Promise<T>
   close(): Promise<void>
+}
+
+async function runTransaction<T>(driver: SqlDriver, run: (tx: SqlDriver) => Promise<T>): Promise<T> {
+  await driver.exec('BEGIN')
+  try {
+    const result = await run(driver)
+    await driver.exec('COMMIT')
+    return result
+  } catch (error) {
+    await driver.exec('ROLLBACK')
+    throw error
+  }
 }
 
 export function isMemorySqliteUrl(databaseUrl: string): boolean {
@@ -115,6 +128,10 @@ class SqliteDriver implements SqlDriver {
     return { changes: Number(result.changes ?? 0) }
   }
 
+  async transaction<T>(run: (tx: SqlDriver) => Promise<T>): Promise<T> {
+    return runTransaction(this, run)
+  }
+
   async close(): Promise<void> {
     if (this.shared) return
     this.db.close()
@@ -127,19 +144,20 @@ function namedMemoryKey(databaseUrl: string): string | null {
   return databaseUrl.startsWith('sqlite:memory:') && databaseUrl !== 'sqlite:memory:' ? databaseUrl : null
 }
 
-class PostgresDriver implements SqlDriver {
-  dialect = 'postgres' as const
-  private readonly pool: {
-    query: (sql: string, params?: unknown[]) => Promise<{ rows: unknown[]; rowCount: number | null }>
-    end: () => Promise<void>
-  }
+type PgQueryable = {
+  query: (sql: string, params?: unknown[]) => Promise<{ rows: unknown[]; rowCount: number | null }>
+}
 
-  constructor(pool: PostgresDriver['pool']) {
-    this.pool = pool
-  }
+class PostgresQueryableDriver implements SqlDriver {
+  dialect = 'postgres' as const
+
+  constructor(
+    private readonly client: PgQueryable,
+    private readonly releaseClient?: () => void,
+  ) {}
 
   private query(sql: string, params: unknown[] = []) {
-    return this.pool.query(toPg(sql), bindParams(params))
+    return this.client.query(toPg(sql), bindParams(params))
   }
 
   async exec(sql: string): Promise<void> {
@@ -161,6 +179,54 @@ class PostgresDriver implements SqlDriver {
     return { changes: result.rowCount ?? 0 }
   }
 
+  async transaction<T>(run: (tx: SqlDriver) => Promise<T>): Promise<T> {
+    return runTransaction(this, run)
+  }
+
+  async close(): Promise<void> {
+    this.releaseClient?.()
+  }
+}
+
+class PostgresDriver implements SqlDriver {
+  dialect = 'postgres' as const
+  private readonly pool: PgQueryable & {
+    connect: () => Promise<PgQueryable & { release: () => void }>
+    end: () => Promise<void>
+  }
+  private readonly inner: PostgresQueryableDriver
+
+  constructor(pool: PostgresDriver['pool']) {
+    this.pool = pool
+    this.inner = new PostgresQueryableDriver(pool)
+  }
+
+  exec(sql: string): Promise<void> {
+    return this.inner.exec(sql)
+  }
+
+  get<T>(sql: string, params?: unknown[]): Promise<T | undefined> {
+    return this.inner.get<T>(sql, params)
+  }
+
+  all<T>(sql: string, params?: unknown[]): Promise<T[]> {
+    return this.inner.all<T>(sql, params)
+  }
+
+  run(sql: string, params?: unknown[]): Promise<{ changes: number }> {
+    return this.inner.run(sql, params)
+  }
+
+  async transaction<T>(run: (tx: SqlDriver) => Promise<T>): Promise<T> {
+    const client = await this.pool.connect()
+    const tx = new PostgresQueryableDriver(client, () => client.release())
+    try {
+      return await runTransaction(tx, run)
+    } finally {
+      await tx.close()
+    }
+  }
+
   async close(): Promise<void> {
     await this.pool.end()
   }
@@ -170,22 +236,22 @@ type MysqlQueryable = {
   query: (sql: string, params?: unknown[]) => Promise<[unknown, unknown]>
 }
 
-class MysqlDriver implements SqlDriver {
+class MysqlQueryableDriver implements SqlDriver {
   dialect = 'mysql' as const
-  private readonly pool: MysqlQueryable & { end: () => Promise<void> }
 
-  constructor(pool: MysqlDriver['pool']) {
-    this.pool = pool
-  }
+  constructor(
+    private readonly client: MysqlQueryable,
+    private readonly releaseClient?: () => void,
+  ) {}
 
   private async queryRows(sql: string, params: unknown[] = []): Promise<unknown[]> {
-    const [rows] = await this.pool.query(sql, bindParams(params))
+    const [rows] = await this.client.query(sql, bindParams(params))
     if (!Array.isArray(rows)) return []
     return rows.map((row) => normalizeRow(row))
   }
 
   async exec(sql: string): Promise<void> {
-    for (const statement of splitStatements(sql)) await this.pool.query(statement)
+    for (const statement of splitStatements(sql)) await this.client.query(statement)
   }
 
   async get<T>(sql: string, params: unknown[] = []): Promise<T | undefined> {
@@ -198,12 +264,60 @@ class MysqlDriver implements SqlDriver {
   }
 
   async run(sql: string, params: unknown[] = []): Promise<{ changes: number }> {
-    const [result] = await this.pool.query(sql, bindParams(params))
+    const [result] = await this.client.query(sql, bindParams(params))
     const changes =
       result && typeof result === 'object' && 'affectedRows' in result
         ? Number((result as { affectedRows: number }).affectedRows ?? 0)
         : 0
     return { changes }
+  }
+
+  async transaction<T>(run: (tx: SqlDriver) => Promise<T>): Promise<T> {
+    return runTransaction(this, run)
+  }
+
+  async close(): Promise<void> {
+    this.releaseClient?.()
+  }
+}
+
+class MysqlDriver implements SqlDriver {
+  dialect = 'mysql' as const
+  private readonly pool: MysqlQueryable & {
+    getConnection: () => Promise<MysqlQueryable & { release: () => void }>
+    end: () => Promise<void>
+  }
+  private readonly inner: MysqlQueryableDriver
+
+  constructor(pool: MysqlDriver['pool']) {
+    this.pool = pool
+    this.inner = new MysqlQueryableDriver(pool)
+  }
+
+  exec(sql: string): Promise<void> {
+    return this.inner.exec(sql)
+  }
+
+  get<T>(sql: string, params?: unknown[]): Promise<T | undefined> {
+    return this.inner.get<T>(sql, params)
+  }
+
+  all<T>(sql: string, params?: unknown[]): Promise<T[]> {
+    return this.inner.all<T>(sql, params)
+  }
+
+  run(sql: string, params?: unknown[]): Promise<{ changes: number }> {
+    return this.inner.run(sql, params)
+  }
+
+  async transaction<T>(run: (tx: SqlDriver) => Promise<T>): Promise<T> {
+    const connection = await this.pool.getConnection()
+    const tx = new MysqlQueryableDriver(connection, () => connection.release())
+    try {
+      return await runTransaction(tx, run)
+    } finally {
+      await tx.close()
+    }
   }
 
   async close(): Promise<void> {
@@ -281,7 +395,9 @@ export async function openDriver(
   }
   if (isPostgresUrl(databaseUrl)) {
     const pg = moduleExports(await loadOptional('pg', load))
-    const Pool = exported(pg, 'Pool') as new (config: { connectionString: string }) => PostgresDriver['pool']
+    const Pool = exported(pg, 'Pool') as new (config: { connectionString: string }) => ConstructorParameters<
+      typeof PostgresDriver
+    >[0]
     if (typeof Pool !== 'function') throw peerMissing('pg')
     return new PostgresDriver(new Pool({ connectionString: databaseUrl }))
   }

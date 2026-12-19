@@ -15,6 +15,8 @@ test('first send returns one delivery and replay keeps the same notification', a
   })
   assert.equal(first.deliveries.length, 1)
   assert.equal(first.deliveries[0]?.channel, 'in_app')
+  assert.equal(first.status, 'sent')
+  assert.equal(first.deliveries[0]?.status, 'sent')
   assert.equal(capture.messages.length, 1)
   assert.deepEqual(capture.messages[0], {
     channel: 'in_app',
@@ -30,6 +32,7 @@ test('first send returns one delivery and replay keeps the same notification', a
     inline: { title: 'Invoice paid', body: 'Thanks' },
   })
   assert.equal(replay.notificationId, first.notificationId)
+  assert.equal(replay.deliveries[0]?.id, first.deliveries[0]?.id)
   assert.equal(capture.messages.length, 1)
 })
 
@@ -99,6 +102,14 @@ test('missing idempotencyKey throws at runtime', async () => {
         to: { subjectId: 'user-1' },
         category: 'transactional',
       }),
+    (error: unknown) => error instanceof Error && 'code' in error && error.code === 'IDEMPOTENCY_KEY_REQUIRED',
+  )
+  await assert.rejects(
+    () =>
+      client.send({
+        to: { subjectId: 'user-1' },
+        category: 'transactional',
+      } as never),
     (error: unknown) => error instanceof Error && 'code' in error && error.code === 'IDEMPOTENCY_KEY_REQUIRED',
   )
 })
@@ -242,6 +253,76 @@ test('a past sendAt is attempted immediately and data is stored', async () => {
   } finally {
     await driver.close()
   }
+})
+
+test('a successful send sets sent_at', async () => {
+  const { client, databaseUrl } = await createNotivoraForTests({ features: 'inbox' })
+  const result = await client.send({
+    idempotencyKey: 'sent-at',
+    to: { subjectId: 'user-1' },
+    category: 'transactional',
+    inline: { title: 'Sent' },
+  })
+  const driver = await openDriver(databaseUrl)
+  try {
+    const row = await driver.get<{ status: string; sent_at: string | null }>(
+      'SELECT status, sent_at FROM notivora_deliveries WHERE notification_id = ?',
+      [result.notificationId],
+    )
+    assert.equal(row?.status, 'sent')
+    assert.equal(typeof row?.sent_at, 'string')
+  } finally {
+    await driver.close()
+  }
+})
+
+test('replay returns the original notification even if the replay payload is invalid', async () => {
+  const { client, capture } = await createNotivoraForTests({ features: 'inbox' })
+  const first = await client.send({
+    idempotencyKey: 'replay-invalid',
+    to: { subjectId: 'user-1' },
+    category: 'transactional',
+    inline: { title: 'Keep' },
+  })
+  const replay = await client.send({
+    idempotencyKey: 'replay-invalid',
+    to: { subjectId: 'user-1' },
+    category: 'transactional',
+    channels: ['email'],
+  })
+  assert.equal(replay.notificationId, first.notificationId)
+  assert.equal(capture.messages.length, 1)
+})
+
+test('install runtime features decide the default route', async () => {
+  const { client } = await createNotivoraForTests({ features: 'inbox' })
+  await client.config.setFeatures({
+    features: ['telegram'],
+    actorSubjectId: 'admin-1',
+  })
+  await assert.rejects(
+    () =>
+      client.send({
+        idempotencyKey: 'install-route',
+        to: { subjectId: 'user-1' },
+        category: 'transactional',
+      }),
+    (error: unknown) => error instanceof Error && 'code' in error && error.code === 'NO_ROUTE',
+  )
+})
+
+test('invalid sendAt throws INVALID_INPUT', async () => {
+  const { client } = await createNotivoraForTests({ features: 'inbox' })
+  await assert.rejects(
+    () =>
+      client.send({
+        idempotencyKey: 'bad-send-at',
+        to: { subjectId: 'user-1' },
+        category: 'transactional',
+        sendAt: 'tomorrow',
+      }),
+    (error: unknown) => error instanceof Error && 'code' in error && error.code === 'INVALID_INPUT',
+  )
 })
 
 test('GET /notivora/health returns ok without auth', async () => {

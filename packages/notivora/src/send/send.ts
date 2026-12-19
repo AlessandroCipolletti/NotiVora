@@ -30,13 +30,18 @@ function nowIso(): string {
   return new Date().toISOString()
 }
 
-function requireSendInput(input: SendInput): void {
+function requireIdempotencyKey(input: SendInput): string {
   if (!input || typeof input !== 'object') {
     throw new NotivoraError('INVALID_INPUT', 'send requires an input object.')
   }
   if (typeof input.idempotencyKey !== 'string' || input.idempotencyKey.trim() === '') {
     throw new NotivoraError('IDEMPOTENCY_KEY_REQUIRED', 'idempotencyKey is required.')
   }
+  return input.idempotencyKey.trim()
+}
+
+function requireSendInput(input: SendInput): void {
+  requireIdempotencyKey(input)
   if (input.data) {
     for (const [key, value] of Object.entries(input.data)) {
       if (typeof value !== 'string') {
@@ -59,6 +64,9 @@ function requireSendInput(input: SendInput): void {
         throw new NotivoraError('CHANNEL_NOT_ENABLED', `Channel "${String(channel)}" is not enabled.`)
       }
     }
+  }
+  if (input.sendAt !== undefined && Number.isNaN(Date.parse(input.sendAt))) {
+    throw new NotivoraError('INVALID_INPUT', 'sendAt must be an ISO timestamp.')
   }
 }
 
@@ -99,46 +107,35 @@ function resolveChannels(input: SendInput, features: readonly FeatureId[]): Send
   throw new NotivoraError('NO_ROUTE', 'No channel is available. Enable in-app or pass an enabled channel.')
 }
 
-async function withTransaction<T>(driver: SqlDriver, run: () => Promise<T>): Promise<T> {
-  await driver.exec('BEGIN')
-  try {
-    const result = await run()
-    await driver.exec('COMMIT')
-    return result
-  } catch (error) {
-    await driver.exec('ROLLBACK')
-    throw error
-  }
-}
-
 export async function sendNotification(options: {
   databaseUrl: string
   input: SendInput
   features: readonly FeatureId[]
   transport?: TransportAdapter
 }): Promise<SendResult> {
-  requireSendInput(options.input)
+  const idempotencyKey = requireIdempotencyKey(options.input)
   const createdAt = nowIso()
   const nextAttemptAt = options.input.sendAt ?? createdAt
 
   const stored = await withDriver(options.databaseUrl, async (driver) => {
     const existing = await driver.get<NotificationRow>(
       'SELECT id, idempotency_key FROM notivora_notifications WHERE idempotency_key = ?',
-      [options.input.idempotencyKey],
+      [idempotencyKey],
     )
     if (existing) return { notificationId: existing.id, replay: true }
 
+    requireSendInput(options.input)
     const channels = resolveChannels(options.input, options.features)
     const notificationId = randomUUID()
     try {
-      await withTransaction(driver, async () => {
-        await driver.run(
+      await driver.transaction(async (tx) => {
+        await tx.run(
           `INSERT INTO notivora_notifications
             (id, idempotency_key, category, template_id, data_json, actor_subject_id, tenant_id, created_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             notificationId,
-            options.input.idempotencyKey,
+            idempotencyKey,
             options.input.category,
             null,
             JSON.stringify({
@@ -151,7 +148,7 @@ export async function sendNotification(options: {
           ],
         )
         for (const channel of channels) {
-          await driver.run(
+          await tx.run(
             `INSERT INTO notivora_deliveries
               (id, notification_id, subject_id, channel, address, status, attempts, next_attempt_at, created_at)
              VALUES (?, ?, ?, ?, ?, 'queued', 0, ?, ?)`,
@@ -170,7 +167,7 @@ export async function sendNotification(options: {
     } catch (error) {
       const replay = await driver.get<NotificationRow>(
         'SELECT id, idempotency_key FROM notivora_notifications WHERE idempotency_key = ?',
-        [options.input.idempotencyKey],
+        [idempotencyKey],
       )
       if (replay) return { notificationId: replay.id, replay: true }
       throw error

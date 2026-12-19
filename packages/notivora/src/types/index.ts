@@ -1,4 +1,5 @@
 export { PACKAGE_VERSION } from '../version.js'
+export { NotivoraError, isNotivoraError } from '../errors.js'
 export type {
   SendCategory,
   SendChannel,
