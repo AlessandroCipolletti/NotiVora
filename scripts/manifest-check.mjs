@@ -60,9 +60,10 @@ const TESTED_ALLOWLIST = {
   brevo: 'packages/notivora/test/brevo.test.ts',
   routing: 'packages/notivora/test/routing.test.ts',
   audiences: 'packages/notivora/test/audiences.test.ts',
+  'twilio-sms': 'packages/notivora/test/twilio-sms.test.ts',
 }
 
-const TESTED_FEATURES = ['in-app', 'templates', 'preferences', 'resend', 'smtp', 'brevo', 'routing', 'audiences']
+const TESTED_FEATURES = ['in-app', 'templates', 'preferences', 'resend', 'smtp', 'brevo', 'routing', 'audiences', 'twilio-sms']
 
 const REQUIRED_REPLACES = [
   'notifications',
@@ -197,6 +198,25 @@ if (audiencesFeature?.status !== 'present' || audiencesFeature?.tested !== true)
 if (!existsSync(path.join(root, 'docs/agents/audiences.md'))) {
   fail('docs/agents/audiences.md is missing.')
 }
+const twilioFeature = capabilitiesPkg.features?.['twilio-sms']
+if (twilioFeature?.status !== 'present' || twilioFeature?.tested !== true) {
+  fail('feature twilio-sms must be present and tested.')
+}
+if (!existsSync(path.join(root, 'docs/agents/twilio-sms.md'))) {
+  fail('docs/agents/twilio-sms.md is missing.')
+}
+const twilioPage = readFileSync(path.join(root, 'docs/agents/twilio-sms.md'), 'utf8')
+for (const phrase of [
+  'NOTIVORA_TWILIO_AUTH_TOKEN',
+  'twilioConfigured',
+  'ADDRESS_MISSING',
+  'Messages.json',
+  'returns 404',
+  'blank phone',
+  'cannot override `From`',
+]) {
+  if (!twilioPage.includes(phrase)) fail(`twilio-sms page must contain: ${phrase}`)
+}
 const audiencesPage = readFileSync(path.join(root, 'docs/agents/audiences.md'), 'utf8')
 for (const phrase of [
   'resolveTenantRecipients',
@@ -294,6 +314,9 @@ if (!integrationRoot.tested_features.includes('routing')) {
 if (!integrationRoot.tested_features.includes('audiences')) {
   fail('integration tested_features must include audiences.')
 }
+if (!integrationRoot.tested_features.includes('twilio-sms')) {
+  fail('integration tested_features must include twilio-sms.')
+}
 if (
   integrationRoot.tested_features.some(
     (id) =>
@@ -304,11 +327,12 @@ if (
       id !== 'smtp' &&
       id !== 'brevo' &&
       id !== 'routing' &&
-      id !== 'audiences',
+      id !== 'audiences' &&
+      id !== 'twilio-sms',
   )
 ) {
   fail(
-    'integration tested_features must not include a feature other than in-app, templates, preferences, resend, smtp, brevo, routing, or audiences.',
+    'integration tested_features must not include a feature other than in-app, templates, preferences, resend, smtp, brevo, routing, audiences, or twilio-sms.',
   )
 }
 if (!integrationRoot.tested_presets?.includes('transactional-email')) {
@@ -353,6 +377,9 @@ if (!integrationRoot.recipes.includes('payvora-owner-notice')) {
 }
 if (!integrationRoot.recipes.includes('actor-notice')) {
   fail('integration recipes must include actor-notice.')
+}
+if (!integrationRoot.recipes.includes('twilio-sms-send')) {
+  fail('integration recipes must include twilio-sms-send.')
 }
 
 const llmsPath = path.join(root, 'llms.txt')

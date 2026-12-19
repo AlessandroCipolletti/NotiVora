@@ -4,7 +4,7 @@ import { PACKAGE_VERSION } from '../version.js'
 import { createNotivoraHandler } from '../http/index.js'
 import { createNotivoraWithOptions, type NotivoraClient } from '../server/create.js'
 import { sqliteMemoryUrl } from '../storage/driver.js'
-import { createEmailTransport } from '../channels/email.js'
+import { createDeliveryTransport } from '../channels/transport.js'
 import { type FetchLike } from '../channels/resend.js'
 import { signSvixPayload } from '../channels/svix.js'
 import { resolveFeatureSelection } from '../features/registry.js'
@@ -102,6 +102,44 @@ export interface BrevoCapture {
   }>
 }
 
+export interface TwilioCapture {
+  requests: Array<{
+    url: string
+    authorization: string | null
+    to: string | null
+    from: string | null
+    body: string | null
+  }>
+}
+
+export function createTwilioFakeFetch(options?: {
+  status?: number
+  body?: unknown
+  requests?: TwilioCapture['requests']
+}): { fetch: FetchLike; requests: TwilioCapture['requests'] } {
+  const requests = options?.requests ?? []
+  return {
+    requests,
+    async fetch(url, init) {
+      const headers = new Headers(init?.headers)
+      const params = new URLSearchParams(typeof init?.body === 'string' ? init.body : '')
+      requests.push({
+        url,
+        authorization: headers.get('authorization'),
+        to: params.get('To'),
+        from: params.get('From'),
+        body: params.get('Body'),
+      })
+      const status = options?.status ?? 201
+      const responseBody = options?.body ?? { sid: 'SM_1' }
+      return new Response(JSON.stringify(responseBody), {
+        status,
+        headers: { 'content-type': 'application/json' },
+      })
+    },
+  }
+}
+
 export function createBrevoFakeFetch(options?: {
   status?: number
   body?: unknown
@@ -140,6 +178,7 @@ export interface NotivoraTestHelper {
   resend: ResendCapture
   smtp: SmtpCapture
   brevo: BrevoCapture
+  twilio: TwilioCapture
   client: NotivoraClient
   databaseUrl: string
 }
@@ -163,10 +202,17 @@ export async function createNotivoraForTests(options?: {
   const brevo: BrevoCapture = { requests: [] }
   const brevoFake = createBrevoFakeFetch({ requests: brevo.requests })
   const smtpFake = createSmtpFakeSocket()
+  const twilio: TwilioCapture = { requests: [] }
+  const twilioFake = createTwilioFakeFetch({ requests: twilio.requests })
   const databaseUrl = options?.databaseUrl ?? sqliteMemoryUrl(`test-${randomUUID()}`)
   const features = options?.features ?? 'inbox'
   const selected = resolveFeatureSelection(features)
-  const fetchImpl = options?.fetch ?? (selected.includes('brevo') ? brevoFake.fetch : fake.fetch)
+  const defaultFetch: FetchLike = async (url, init) => {
+    if (url.startsWith('https://api.twilio.com/')) return twilioFake.fetch(url, init)
+    if (selected.includes('brevo')) return brevoFake.fetch(url, init)
+    return fake.fetch(url, init)
+  }
+  const fetchImpl = options?.fetch ?? defaultFetch
   const resendFallback = {
     apiKey: 're_test_helper',
     from: 'noreply@notivora.test',
@@ -180,12 +226,17 @@ export async function createNotivoraForTests(options?: {
     apiKey: 'brevo_test_helper',
     from: 'noreply@notivora.test',
   }
+  const twilioFallback = {
+    accountSid: 'ACtesthelper',
+    authToken: 'twilio_test_helper_token',
+    from: '+15555550100',
+  }
   const transport =
     options?.transport ??
     ({
       async send(message) {
         capture.messages.push(message)
-        return createEmailTransport({
+        return createDeliveryTransport({
           databaseUrl,
           installFeatures: selected,
           fetch: fetchImpl,
@@ -196,6 +247,8 @@ export async function createNotivoraForTests(options?: {
           smtpIncludeEnv: false,
           brevoFallback,
           brevoIncludeEnv: false,
+          twilioFallback,
+          twilioIncludeEnv: false,
         }).send(message)
       },
     } satisfies TransportAdapter)
@@ -212,6 +265,8 @@ export async function createNotivoraForTests(options?: {
     smtpIncludeEnv: false,
     brevoFallback,
     brevoIncludeEnv: false,
+    twilioFallback,
+    twilioIncludeEnv: false,
     clock: options?.clock,
     unsubscribeSecret: 'test-unsubscribe-secret',
     unsubscribeBaseUrl: 'http://notivora.local',
@@ -239,6 +294,7 @@ export async function createNotivoraForTests(options?: {
     resend,
     smtp: smtpFake.capture,
     brevo,
+    twilio,
     client: notifications,
     databaseUrl,
   }

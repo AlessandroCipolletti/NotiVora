@@ -12,7 +12,7 @@ export const SMS_FEATURES = {
     env: ['NOTIVORA_TWILIO_ACCOUNT_SID', 'NOTIVORA_TWILIO_AUTH_TOKEN', 'NOTIVORA_TWILIO_SMS_FROM'],
     tasks: [],
     liveState: 'Queued Twilio SMS deliveries block disable until they finish or are cancelled.',
-    docs: 'docs/agents/features/twilio-sms.md',
+    docs: 'docs/agents/twilio-sms.md',
     inbound: true,
     providerGroup: 'sms',
     endpointScope: null,

@@ -3,6 +3,7 @@ import { resolveFeatureSelection } from './features/registry.js'
 import type { ResendCredentials } from './channels/resend.js'
 import type { SmtpCredentials } from './channels/smtp.js'
 import type { BrevoCredentials } from './channels/brevo.js'
+import type { TwilioSmsCredentials } from './channels/twilio-sms.js'
 import { listProviderStatus, resolveInstallFeatures, resolveProviderCredentials, type ProviderStatus } from './runtime/secrets.js'
 import { openDriver } from './storage/driver.js'
 
@@ -15,6 +16,7 @@ export interface DoctorReport {
   resendConfigured: boolean
   smtpConfigured: boolean
   brevoConfigured: boolean
+  twilioConfigured: boolean
   next: string[]
 }
 
@@ -29,6 +31,8 @@ export async function runDoctor(options: {
   smtpIncludeEnv?: boolean
   brevoFallback?: Partial<BrevoCredentials>
   brevoIncludeEnv?: boolean
+  twilioFallback?: Partial<TwilioSmsCredentials>
+  twilioIncludeEnv?: boolean
 }): Promise<DoctorReport> {
   const databaseUrl = options.databaseUrl ?? process.env.NOTIVORA_DATABASE_URL
   const featuresInput = options.features ?? process.env.NOTIVORA_FEATURES
@@ -44,6 +48,7 @@ export async function runDoctor(options: {
       resendConfigured: false,
       smtpConfigured: false,
       brevoConfigured: false,
+      twilioConfigured: false,
       next: ['Set NOTIVORA_DATABASE_URL', ...next],
     }
   }
@@ -64,6 +69,7 @@ export async function runDoctor(options: {
       resendConfigured: false,
       smtpConfigured: false,
       brevoConfigured: false,
+      twilioConfigured: false,
       next,
     }
   }
@@ -78,10 +84,16 @@ export async function runDoctor(options: {
     const fallbackReady = Boolean(options.resendFallback?.apiKey?.trim() && options.resendFallback?.from?.trim())
     const smtpFallbackReady = Boolean(options.smtpFallback?.url?.trim() && options.smtpFallback?.from?.trim())
     const brevoFallbackReady = Boolean(options.brevoFallback?.apiKey?.trim() && options.brevoFallback?.from?.trim())
+    const twilioFallbackReady = Boolean(
+      options.twilioFallback?.accountSid?.trim() &&
+        options.twilioFallback?.authToken?.trim() &&
+        options.twilioFallback?.from?.trim(),
+    )
     const providers = listed.map((provider) => {
       if (provider.id === 'resend' && fallbackReady) return { ...provider, configured: true }
       if (provider.id === 'smtp' && smtpFallbackReady) return { ...provider, configured: true }
       if (provider.id === 'brevo' && brevoFallbackReady) return { ...provider, configured: true }
+      if (provider.id === 'twilio-sms' && twilioFallbackReady) return { ...provider, configured: true }
       return provider
     })
     const missing = providers.filter((provider) => !provider.configured).map((provider) => provider.id)
@@ -141,6 +153,28 @@ export async function runDoctor(options: {
       brevoSecrets.NOTIVORA_EMAIL_FROM?.trim() || (features.includes('brevo') && options.brevoFallback?.from?.trim()),
     )
     const brevoMissing = features.includes('brevo') && (!brevoConfigured || !brevoFrom)
+    const twilioSecrets = features.includes('twilio-sms')
+      ? await resolveProviderCredentials({
+          databaseUrl,
+          installFeatures: fallbackFeatures,
+          provider: 'twilio-sms',
+          includeEnv: options.twilioIncludeEnv,
+        })
+      : {}
+    const twilioSid = Boolean(
+      twilioSecrets.NOTIVORA_TWILIO_ACCOUNT_SID?.trim() ||
+        (features.includes('twilio-sms') && options.twilioFallback?.accountSid?.trim()),
+    )
+    const twilioToken = Boolean(
+      twilioSecrets.NOTIVORA_TWILIO_AUTH_TOKEN?.trim() ||
+        (features.includes('twilio-sms') && options.twilioFallback?.authToken?.trim()),
+    )
+    const twilioFrom = Boolean(
+      twilioSecrets.NOTIVORA_TWILIO_SMS_FROM?.trim() ||
+        (features.includes('twilio-sms') && options.twilioFallback?.from?.trim()),
+    )
+    const twilioConfigured = twilioSid && twilioToken && twilioFrom
+    const twilioMissing = features.includes('twilio-sms') && !twilioConfigured
     const hints = [
       ...(missing.length > 0 ? [`Set secrets for ${missing.join(', ')}`] : []),
       ...(unsubscribeMissing ? ['Set NOTIVORA_UNSUBSCRIBE_SECRET and NOTIVORA_UNSUBSCRIBE_BASE_URL'] : []),
@@ -151,6 +185,9 @@ export async function runDoctor(options: {
       ...(smtpMissing && smtpConfigured && !smtpFrom ? ['Set NOTIVORA_EMAIL_FROM'] : []),
       ...(brevoMissing && !brevoConfigured ? ['Set NOTIVORA_BREVO_API_KEY'] : []),
       ...(brevoMissing && brevoConfigured && !brevoFrom ? ['Set NOTIVORA_EMAIL_FROM'] : []),
+      ...(twilioMissing && !twilioSid ? ['Set NOTIVORA_TWILIO_ACCOUNT_SID'] : []),
+      ...(twilioMissing && twilioSid && !twilioToken ? ['Set NOTIVORA_TWILIO_AUTH_TOKEN'] : []),
+      ...(twilioMissing && twilioSid && twilioToken && !twilioFrom ? ['Set NOTIVORA_TWILIO_SMS_FROM'] : []),
     ]
     return {
       ok:
@@ -159,7 +196,8 @@ export async function runDoctor(options: {
         !resendMissing &&
         !resendWebhookMissing &&
         !smtpMissing &&
-        !brevoMissing,
+        !brevoMissing &&
+        !twilioMissing,
       database: 'up',
       databaseConfigured: true,
       features,
@@ -167,6 +205,7 @@ export async function runDoctor(options: {
       resendConfigured,
       smtpConfigured,
       brevoConfigured,
+      twilioConfigured,
       next: hints.length === 0 ? next : [...hints, ...next],
     }
   } catch (error) {
@@ -180,6 +219,7 @@ export async function runDoctor(options: {
       resendConfigured: false,
       smtpConfigured: false,
       brevoConfigured: false,
+      twilioConfigured: false,
       next: code === 'CONFIG_SECRET_MISSING' ? ['Set NOTIVORA_CONFIG_SECRET', ...next] : next,
     }
   }

@@ -1,0 +1,31 @@
+# Twilio SMS
+
+Feature `twilio-sms` sends SMS with `fetch` to `POST https://api.twilio.com/2010-04-01/Accounts/<sid>/Messages.json`. Do not add the `twilio` npm package. Inbound waits for a later step. The webhook route is not mounted. `POST /notivora/webhooks/twilio` returns 404.
+
+The account SID is `NOTIVORA_TWILIO_ACCOUNT_SID`. The auth token is `NOTIVORA_TWILIO_AUTH_TOKEN`. `From` is `NOTIVORA_TWILIO_SMS_FROM`. Read each value from the workspace secret, then the install secret, then the environment. The send input cannot override `From`. Never log the token. Doctor reports `twilioConfigured` and never includes the token.
+
+If `twilio-sms` is selected and the SID, token, or `From` is empty, doctor `ok` is false. `send` to SMS throws `PROVIDER_NOT_CONFIGURED`. Construction does not throw. A missing workspace credential does not use another workspace's key.
+
+The address is `to.phone`, or the phone returned by `resolveRecipient`. A blank phone counts as missing. If both are missing, the SMS delivery is not inserted. The return value includes `{ channel: 'sms', status: 'skipped', code: 'ADDRESS_MISSING' }`. Other channels still send. An SMS-only send with no phone stores the notification, inserts no SMS delivery, and returns `suppressed`. A replay of that key returns the same skipped SMS result and does not POST. An audience recipient without a phone skips SMS for that person only.
+
+HTTP 2xx marks the delivery `sent` and stores Twilio's `sid` as `provider_message_id`. HTTP 4xx marks `failed`. HTTP 5xx or a thrown fetch retries with the dispatch backoff. The POST body is form fields `To`, `From`, and `Body`.
+
+Selecting `twilio-sms` migrates `notivora_suppressions` and `notivora_provider_events`. Phone suppressions are used later.
+
+`twilio-sms` cannot be selected with `vonage-sms`. `createNotivora({ features: 'twilio-sms,vonage-sms' })` throws `PROVIDER_GROUP_CONFLICT`.
+
+```ts
+await notifications.send({
+  idempotencyKey: 'invoice-paid:inv_1',
+  to: { subjectId: 'user-1', phone: '+15555550199' },
+  category: 'transactional',
+  channels: ['sms'],
+  inline: { body: 'Invoice inv_1 is paid.' },
+})
+```
+
+Tests pass a fake `fetch` to `createNotivora`. They never open a socket. Preset `inbox` and feature `telegram` do not require Twilio env.
+
+## Configure
+
+`twilio-sms` is enabled by `NOTIVORA_FEATURES` that includes `twilio-sms`. An admin may later store `NOTIVORA_TWILIO_ACCOUNT_SID`, `NOTIVORA_TWILIO_AUTH_TOKEN`, and `NOTIVORA_TWILIO_SMS_FROM` through the runtime secret API. Reads return only `configured`.

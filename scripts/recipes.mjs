@@ -14,6 +14,7 @@ const recipes = [
   'workspace-fanout',
   'payvora-owner-notice',
   'actor-notice',
+  'twilio-sms-send',
 ]
 
 for (const recipe of recipes) {

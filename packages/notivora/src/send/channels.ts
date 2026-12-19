@@ -10,9 +10,14 @@ export function featureEnablesChannel(features: readonly FeatureId[], channel: S
   return features.some((id) => FEATURE_DELIVERY_CHANNEL[id] === channel)
 }
 
+export function usablePhone(phone: string | undefined): string | undefined {
+  const value = phone?.replace(/[\r\n]/g, '').trim()
+  return value ? value : undefined
+}
+
 export function addressFor(channel: SendChannel, to: { subjectId: string; email?: string; phone?: string }): string | null {
   if (channel === 'email') return to.email ?? null
-  if (channel === 'sms' || channel === 'whatsapp') return to.phone ?? null
+  if (channel === 'sms' || channel === 'whatsapp') return usablePhone(to.phone) ?? null
   if (channel === 'in_app') return to.subjectId
   return null
 }

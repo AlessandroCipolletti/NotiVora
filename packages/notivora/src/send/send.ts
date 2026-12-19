@@ -7,6 +7,7 @@ import type { SqlDriver } from '../storage/driver.js'
 import { requireResendCredentials, type ResendCredentials } from '../channels/resend.js'
 import { requireSmtpCredentials, type SmtpCredentials } from '../channels/smtp.js'
 import { parseBrevoTemplateId, requireBrevoCredentials, type BrevoCredentials } from '../channels/brevo.js'
+import { requireTwilioSmsCredentials, type TwilioSmsCredentials } from '../channels/twilio-sms.js'
 import { optedOutChannels, unsubscribeHeaders } from '../preferences.js'
 import { dropSuppressedChannels } from '../suppressions.js'
 import { renderTemplate, type RenderedChannels, type TemplateRegistry } from '../templates.js'
@@ -16,7 +17,7 @@ import {
   type ResolveRecipient,
   type ResolveTenantRecipients,
 } from '../audiences.js'
-import { addressFor, featureEnablesChannel, isSendChannel } from './channels.js'
+import { addressFor, featureEnablesChannel, isSendChannel, usablePhone } from './channels.js'
 import { dispatchDue } from './dispatch.js'
 import {
   SEND_CATEGORIES,
@@ -35,7 +36,7 @@ function channelNeedsAddress(channel: SendChannel): boolean {
 function missingAddressChannels(channels: SendChannel[], recipient: SendRecipient): SendChannel[] {
   return channels.filter((channel) => {
     if (channel === 'email') return !recipient.email
-    if (channel === 'sms' || channel === 'whatsapp') return !recipient.phone
+    if (channel === 'sms' || channel === 'whatsapp') return !usablePhone(recipient.phone)
     return false
   })
 }
@@ -56,6 +57,13 @@ interface DeliveryRow {
   channel: string
   status: string
   next_attempt_at: string
+}
+
+interface SkippedDelivery {
+  subjectId: string
+  channel: SendChannel
+  status: 'skipped'
+  code: string
 }
 
 function requireIdempotencyKey(input: SendInput): string {
@@ -133,15 +141,54 @@ async function loadResult(driver: SqlDriver, notificationId: string): Promise<Se
     'SELECT id, notification_id, subject_id, channel, status, next_attempt_at FROM notivora_deliveries WHERE notification_id = ? ORDER BY created_at, id',
     [notificationId],
   )
+  const notification = await driver.get<{ data_json: string }>(
+    'SELECT data_json FROM notivora_notifications WHERE id = ?',
+    [notificationId],
+  )
+  const skipped = readSkipped(notification?.data_json)
   return {
     notificationId,
     status: resultStatus(deliveries),
-    deliveries: deliveries.map((delivery) => ({
-      id: delivery.id,
-      subjectId: delivery.subject_id,
-      channel: delivery.channel as SendChannel,
-      status: delivery.status,
-    })),
+    deliveries: [
+      ...deliveries.map((delivery) => ({
+        id: delivery.id,
+        subjectId: delivery.subject_id,
+        channel: delivery.channel as SendChannel,
+        status: delivery.status,
+      })),
+      ...skipped.map((delivery) => ({
+        id: '',
+        subjectId: delivery.subjectId,
+        channel: delivery.channel,
+        status: delivery.status,
+        code: delivery.code,
+      })),
+    ],
+  }
+}
+
+function readSkipped(dataJson: string | undefined): SkippedDelivery[] {
+  if (!dataJson) return []
+  try {
+    const parsed = JSON.parse(dataJson) as { skipped?: unknown }
+    if (!Array.isArray(parsed.skipped)) return []
+    return parsed.skipped.flatMap((row) => {
+      if (!row || typeof row !== 'object' || Array.isArray(row)) return []
+      const item = row as { subjectId?: unknown; channel?: unknown; status?: unknown; code?: unknown }
+      if (typeof item.subjectId !== 'string' || typeof item.channel !== 'string' || typeof item.code !== 'string') {
+        return []
+      }
+      return [
+        {
+          subjectId: item.subjectId,
+          channel: item.channel as SendChannel,
+          status: 'skipped' as const,
+          code: item.code,
+        },
+      ]
+    })
+  } catch {
+    return []
   }
 }
 
@@ -333,10 +380,11 @@ function renderedInline(channels: RenderedChannels, fallback: SendInline | undef
 }
 
 function snapshotRecipient(recipient: SendRecipient): SendRecipient {
+  const phone = usablePhone(recipient.phone)
   return {
     subjectId: recipient.subjectId,
     ...(recipient.email ? { email: recipient.email } : {}),
-    ...(recipient.phone ? { phone: recipient.phone } : {}),
+    ...(phone ? { phone } : {}),
     ...(recipient.locale ? { locale: recipient.locale } : {}),
   }
 }
@@ -345,6 +393,7 @@ interface RecipientPlan {
   recipient: SendRecipient
   channels: SendChannel[]
   missing: SendChannel[]
+  skipped: SkippedDelivery[]
   fallback: boolean
   firstDeliveryId?: string
 }
@@ -366,6 +415,8 @@ export async function sendNotification(options: {
   smtpIncludeEnv?: boolean
   brevoFallback?: Partial<BrevoCredentials>
   brevoIncludeEnv?: boolean
+  twilioFallback?: Partial<TwilioSmsCredentials>
+  twilioIncludeEnv?: boolean
   routing?: RoutingConfig
   maxRecipients?: number
   resolveRecipient?: ResolveRecipient
@@ -424,6 +475,16 @@ export async function sendNotification(options: {
         channels,
         email: recipient.email,
       })
+      const skipped: SkippedDelivery[] = []
+      if (channels.includes('sms') && !usablePhone(recipient.phone)) {
+        skipped.push({
+          subjectId: recipient.subjectId,
+          channel: 'sms',
+          status: 'skipped',
+          code: 'ADDRESS_MISSING',
+        })
+        channels = channels.filter((channel) => channel !== 'sms')
+      }
       const missing =
         options.input.audience && channels.some(channelNeedsAddress)
           ? missingAddressChannels(channels, recipient)
@@ -435,7 +496,18 @@ export async function sendNotification(options: {
         recipient,
         channels,
         missing,
+        skipped,
         fallback: planned.mode === 'fallback' && channels.length > 0,
+      })
+    }
+    const anySms = plans.some((plan) => plan.channels.includes('sms'))
+    if (anySms && options.features.includes('twilio-sms')) {
+      await requireTwilioSmsCredentials({
+        databaseUrl: options.databaseUrl,
+        installFeatures: [...(options.installFeatures ?? options.features)],
+        tenantId: options.input.tenantId,
+        fallback: options.twilioFallback,
+        includeEnv: options.twilioIncludeEnv,
       })
     }
     const anyEmail = plans.some((plan) => plan.channels.includes('email'))
@@ -515,6 +587,9 @@ export async function sendNotification(options: {
               ...(Object.keys(headersBySubject).length > 0 ? { headersBySubject } : {}),
               ...(first ? { to: snapshotRecipient(first) } : {}),
               recipients: recipients.map(snapshotRecipient),
+              ...(plans.some((plan) => plan.skipped.length > 0)
+                ? { skipped: plans.flatMap((plan) => plan.skipped) }
+                : {}),
             }),
             options.input.actorSubjectId ?? null,
             options.input.tenantId ?? null,

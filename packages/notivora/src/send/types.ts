@@ -66,6 +66,7 @@ export interface SendDeliveryResult {
   subjectId: string
   channel: SendChannel
   status: string
+  code?: string
 }
 
 export interface SendResult {

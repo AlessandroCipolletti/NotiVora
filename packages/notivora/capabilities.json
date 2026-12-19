@@ -35,6 +35,10 @@
     "audiences": {
       "status": "present",
       "tested": true
+    },
+    "twilio-sms": {
+      "status": "present",
+      "tested": true
     }
   },
   "presets": {

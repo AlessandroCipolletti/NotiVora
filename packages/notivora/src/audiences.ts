@@ -1,5 +1,6 @@
 import { NotivoraError } from './errors.js'
 import type { FeatureId } from './features/ids.js'
+import { usablePhone } from './send/channels.js'
 import type { SendAudience, SendInput, SendRecipient, TenantRecipient } from './send/types.js'
 
 export const DEFAULT_MAX_RECIPIENTS = 100
@@ -54,10 +55,11 @@ function uniqueRecipients(rows: SendRecipient[]): SendRecipient[] {
     const subjectId = row.subjectId.trim()
     if (!subjectId || seen.has(subjectId)) continue
     seen.add(subjectId)
+    const phone = usablePhone(row.phone)
     kept.push({
       subjectId,
       ...(row.email ? { email: row.email } : {}),
-      ...(row.phone ? { phone: row.phone } : {}),
+      ...(phone ? { phone } : {}),
       ...(row.locale ? { locale: row.locale } : {}),
     })
   }
@@ -69,13 +71,13 @@ async function fillRecipient(
   resolveRecipient?: ResolveRecipient,
 ): Promise<SendRecipient> {
   if (!resolveRecipient) return recipient
-  if (recipient.email && recipient.phone && recipient.locale) return recipient
+  if (recipient.email && usablePhone(recipient.phone) && recipient.locale) return recipient
   const resolved = await resolveRecipient(recipient.subjectId)
   if (!resolved) return recipient
   return {
     subjectId: recipient.subjectId,
     email: recipient.email ?? resolved.email,
-    phone: recipient.phone ?? resolved.phone,
+    phone: usablePhone(recipient.phone) ?? resolved.phone,
     locale: recipient.locale ?? resolved.locale,
   }
 }

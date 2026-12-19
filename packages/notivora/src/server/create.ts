@@ -25,11 +25,12 @@ import {
 } from '../preferences.js'
 import { bindTemplates } from '../template-store.js'
 import { defineTemplates, type TemplateRegistry } from '../templates.js'
-import { createEmailTransport } from '../channels/email.js'
+import { createDeliveryTransport } from '../channels/transport.js'
 import { type FetchLike, type ResendCredentials } from '../channels/resend.js'
 import { handleResendWebhook, type ResendWebhookResult } from '../channels/resend-webhook.js'
 import type { SmtpCredentials, SmtpSocketFactory } from '../channels/smtp.js'
 import type { BrevoCredentials } from '../channels/brevo.js'
+import type { TwilioSmsCredentials } from '../channels/twilio-sms.js'
 import { normalizeRoutingConfig, type RoutingConfig } from '../routing.js'
 import {
   normalizeAudiencesConfig,
@@ -70,6 +71,8 @@ export interface CreateNotivoraInternalConfig<
   smtpIncludeEnv?: boolean
   brevoFallback?: Partial<BrevoCredentials>
   brevoIncludeEnv?: boolean
+  twilioFallback?: Partial<TwilioSmsCredentials>
+  twilioIncludeEnv?: boolean
 }
 
 export interface NotivoraClient {
@@ -163,7 +166,7 @@ function assertEmailGroup(features: readonly FeatureId[]): void {
 
 function defaultTransport(config: CreateNotivoraInternalConfig, features: FeatureId[]): TransportAdapter | undefined {
   if (config.transport) return config.transport
-  return createEmailTransport({
+  return createDeliveryTransport({
     databaseUrl: config.databaseUrl,
     installFeatures: features,
     fetch: config.fetch,
@@ -174,6 +177,8 @@ function defaultTransport(config: CreateNotivoraInternalConfig, features: Featur
     smtpIncludeEnv: config.smtpIncludeEnv,
     brevoFallback: config.brevoFallback,
     brevoIncludeEnv: config.brevoIncludeEnv,
+    twilioFallback: config.twilioFallback,
+    twilioIncludeEnv: config.twilioIncludeEnv,
   })
 }
 
@@ -273,6 +278,8 @@ export function createNotivoraWithOptions<
         smtpIncludeEnv: config.smtpIncludeEnv,
         brevoFallback: config.brevoFallback,
         brevoIncludeEnv: config.brevoIncludeEnv,
+        twilioFallback: config.twilioFallback,
+        twilioIncludeEnv: config.twilioIncludeEnv,
       })
     },
     async send(input) {
@@ -300,6 +307,8 @@ export function createNotivoraWithOptions<
         smtpIncludeEnv: config.smtpIncludeEnv,
         brevoFallback: config.brevoFallback,
         brevoIncludeEnv: config.brevoIncludeEnv,
+        twilioFallback: config.twilioFallback,
+        twilioIncludeEnv: config.twilioIncludeEnv,
         routing,
         maxRecipients: audiences.maxRecipients,
         resolveRecipient: config.resolveRecipient,

@@ -41,6 +41,8 @@
 - Add sibling notice helpers for AuthVora member removal, Payvora owner fan-out, and Filevora or GenVora actor notices.
 - Cover shared actor fan-out, keep sent mail after member removal, and document founder-to-owner mapping on the host.
 - Show AuthVora host hooks on the coexistence page, require `audiences` for owner and shared notices, and suggest `bindAuthvoraMemberRemoved` when inspect sees AuthVora.
+- Send SMS through Twilio with `fetch`, skip a missing phone with `ADDRESS_MISSING`, and mark `twilio-sms` tested.
+- Treat a blank phone as missing, keep a Twilio token out of stored 4xx codes, and keep `From` locked to credentials.
 
 ## 0.0.0 - 2026-12-19
 
