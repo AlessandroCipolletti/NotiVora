@@ -51,7 +51,7 @@ export const CHAT_FEATURES = {
     summary:
       'Discord workspace webhook outbound. Shared endpoints and provider events. Connection list and revoke routes live on core.',
     requires: { all: [], any: [] },
-    tables: ['notivora_endpoints', 'notivora_link_tokens', 'notivora_provider_events'],
+    tables: ['notivora_endpoints', 'notivora_provider_events'],
     routes: ['POST /notivora/webhooks/discord'],
     env: ['NOTIVORA_DISCORD_PUBLIC_KEY'],
     tasks: [],

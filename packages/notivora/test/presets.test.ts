@@ -202,4 +202,6 @@ test('init for product writes a routing policy and init for workspace writes the
   assert.equal(workspace.module.includes("features: 'workspace'"), true)
   assert.equal(workspace.module.includes('resolveTenantRecipients'), true)
   assert.equal(workspace.module.includes("channels: ['in_app', 'email', 'web_push']"), true)
+  assert.equal(workspace.module.includes('async () => []'), false)
+  assert.equal(workspace.module.includes('Return tenant members from resolveTenantRecipients.'), true)
 })

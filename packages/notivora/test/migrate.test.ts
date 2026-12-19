@@ -106,6 +106,13 @@ test('telegram creates endpoints, link tokens, and provider events only', async 
   )
 })
 
+test('discord creates endpoints and provider events and does not create link tokens', async () => {
+  assert.deepEqual(
+    await tablesAfter('discord'),
+    [...CORE_TABLES, 'notivora_endpoints', 'notivora_provider_events'].sort(),
+  )
+})
+
 test('core notification and delivery columns match the migrate plan', async () => {
   const databaseUrl = sqliteUrl()
   await migrate({ databaseUrl, features: 'inbox' })

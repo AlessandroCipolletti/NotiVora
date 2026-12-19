@@ -64,6 +64,7 @@
 - Revoke a gone push subscription, keep VAPID secrets out of config JSON, and keep push redaction off other channels.
 - Mark presets `product` and `workspace` tested after every member feature is tested. Generate the preset pages from the registry.
 - Write a routing policy on product and workspace init, document the member hook, and cover those presets with recipes.
+- Stop Discord migrate from creating Telegram link tokens, fail a workspace audience send until the host implements the member hook, and cover Discord and Vonage action links plus a gone push 404.
 
 ## 0.0.0 - 2026-12-19
 

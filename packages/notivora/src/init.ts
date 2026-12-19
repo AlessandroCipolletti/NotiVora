@@ -88,7 +88,9 @@ export const sendMail = createAuthvoraSendMail({
     : ''
   const audiencesBlock = selected.includes('audiences')
     ? `,
-  resolveTenantRecipients: async () => [], // Host returns { subjectId, role, email?, phone? }[].`
+  resolveTenantRecipients: async () => {
+    throw new Error('Return tenant members from resolveTenantRecipients.')
+  },`
     : ''
   const module = `${recipeNote}${serverImport}
 import { createNotivoraHandler } from 'notivora/http'

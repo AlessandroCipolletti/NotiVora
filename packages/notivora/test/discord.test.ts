@@ -647,3 +647,23 @@ test('send-only Discord still posts when the public key is unset', async () => {
     assert.equal(discord.requests.length, 1)
   })
 })
+
+test('Discord content includes the action link', async () => {
+  const { handler, notifications, discord } = await createNotivoraForTests({
+    features: ['in-app', 'discord', 'actions'],
+  })
+  await registerOwner(handler)
+  await notifications.send({
+    idempotencyKey: 'discord-actions',
+    tenantId: 'acme',
+    to: { subjectId: 'user-1' },
+    category: 'transactional',
+    channels: ['discord'],
+    inline: { body: 'Please approve.' },
+    actions: [{ id: 'approve', label: 'Approve' }],
+  })
+  assert.equal(discord.requests.length, 1)
+  assert.equal(discord.requests[0]?.content?.includes('Please approve.'), true)
+  assert.equal(discord.requests[0]?.content?.includes('http://notivora.local/notivora/actions/'), true)
+  assert.deepEqual(discord.requests[0]?.keys, ['content'])
+})

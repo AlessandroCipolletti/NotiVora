@@ -515,6 +515,30 @@ test('HTTP 5xx retries and HTTP 410 revokes the subscription', async () => {
     ),
     true,
   )
+
+  const missingUrl = sqliteMemoryUrl(`push-404-${Date.now()}`)
+  const missing = createNotivoraWithOptions({
+    databaseUrl: missingUrl,
+    features: [...FEATURES],
+    fetch: async () => new Response('missing', { status: 404 }),
+    vapidFallback: vapid,
+    vapidIncludeEnv: false,
+  })
+  await missing.migrate()
+  const missingSub = browserSubscription()
+  await missing.pushSubscriptions.put({
+    subjectId: 'user-1',
+    subscription: { endpoint: missingSub.endpoint, keys: missingSub.keys },
+  })
+  const gone404 = await missing.send({
+    idempotencyKey: 'push-404',
+    to: { subjectId: 'user-1' },
+    category: 'transactional',
+    channels: ['web_push'],
+    inline: { title: 'Hello', body: 'World' },
+  })
+  assert.equal(gone404.deliveries.some((delivery) => delivery.channel === 'web_push' && delivery.status === 'failed'), true)
+  assert.equal(await unrevokedCount(missingUrl), 0)
 })
 
 test('doctor is not ok when web-push is selected and VAPID keys are missing', async () => {

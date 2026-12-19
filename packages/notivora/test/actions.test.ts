@@ -7,6 +7,7 @@ import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { createNotivora } from '../dist/server/index.js'
+import { createNotivoraWithOptions } from '../dist/server/create.js'
 import { createNotivoraForTests } from '../dist/testing/index.js'
 import { openDriver, sqliteMemoryUrl } from '../dist/storage/driver.js'
 
@@ -210,6 +211,23 @@ test('email and SMS bodies append the action link', async () => {
   assert.equal(email?.body?.includes('http://notivora.local/notivora/actions/'), true)
   assert.equal(twilio.requests[0]?.body?.includes('http://notivora.local/notivora/actions/'), true)
   assert.equal(twilio.requests[0]?.body?.includes('reply 1'), false)
+})
+
+test('Vonage SMS appends the action link', async () => {
+  const { notifications, vonage } = await createNotivoraForTests({
+    features: ['in-app', 'vonage-sms', 'actions'],
+  })
+  await notifications.send({
+    idempotencyKey: 'actions-vonage',
+    to: { subjectId: 'user-1', phone: '+15555550100' },
+    category: 'transactional',
+    channels: ['sms'],
+    inline: { body: 'Please approve.' },
+    actions: [{ id: 'approve', label: 'Approve' }],
+  })
+  assert.equal(vonage.requests[0]?.text?.includes('Please approve.'), true)
+  assert.equal(vonage.requests[0]?.text?.includes('http://notivora.local/notivora/actions/'), true)
+  assert.equal(vonage.requests[0]?.text?.includes('reply 1'), false)
 })
 
 test('doctor is not ok when actions is selected and the secret is missing', async () => {
@@ -478,6 +496,43 @@ test('config.get reports actions configured and never returns the secret', async
     const listed = await client.config.get()
     assert.equal(JSON.stringify(listed).includes(planted), false)
     assert.equal(listed.providers.find((provider) => provider.id === 'actions')?.configured, true)
+  } finally {
+    if (previous === undefined) delete process.env.NOTIVORA_CONFIG_SECRET
+    else process.env.NOTIVORA_CONFIG_SECRET = previous
+  }
+})
+
+test('a workspace without an action secret does not use another workspace secret', async () => {
+  const previous = process.env.NOTIVORA_CONFIG_SECRET
+  process.env.NOTIVORA_CONFIG_SECRET = 'notivora-config-secret-for-tests'
+  try {
+    const databaseUrl = sqliteMemoryUrl(`actions-workspace-${Date.now()}`)
+    const client = createNotivoraWithOptions({
+      databaseUrl,
+      features: ['in-app', 'actions'],
+      actionIncludeEnv: false,
+      publicBaseUrl: 'http://notivora.local',
+    })
+    await client.migrate()
+    await client.config.setSecret({
+      tenantId: 'acme',
+      provider: 'actions',
+      values: { NOTIVORA_ACTION_SECRET: 'acme-action-secret' },
+      actorSubjectId: 'admin-1',
+    })
+    await assert.rejects(
+      () =>
+        client.send({
+          idempotencyKey: 'actions-other-workspace',
+          tenantId: 'other',
+          to: { subjectId: 'user-1' },
+          category: 'transactional',
+          channels: ['in_app'],
+          inline: { body: 'Please approve.' },
+          actions: [{ id: 'approve', label: 'Approve' }],
+        }),
+      (error: unknown) => error instanceof Error && 'code' in error && error.code === 'PROVIDER_NOT_CONFIGURED',
+    )
   } finally {
     if (previous === undefined) delete process.env.NOTIVORA_CONFIG_SECRET
     else process.env.NOTIVORA_CONFIG_SECRET = previous
