@@ -54,6 +54,8 @@
 - Keep Telegram bind writes in one transaction, retry HTTP 429, and fail doctor when the bot username is missing.
 - Post Slack sends to the tenant incoming webhook, redact the URL, and mark `slack` tested for outbound.
 - Post Slack once per tenant audience, redact a custom webhook URL, and keep the Slack inbound route unmounted.
+- Cover connection auth edge cases, Telegram reconnect and 5xx retry, and Slack retry after backoff.
+- Store Telegram chat ids from the raw webhook JSON and replace a tenant webhook in one transaction.
 
 ## 0.0.0 - 2026-12-19
 

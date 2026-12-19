@@ -95,6 +95,13 @@ test('owner registers a Slack URL, list JSON hides the URL, and delete sets revo
     new Request(`http://notivora.local/notivora/endpoints/${created.id}`, { method: 'DELETE' }),
   )
   assert.equal(revoked.status, 200)
+  const after = await handler(new Request('http://notivora.local/notivora/endpoints'))
+  const afterBody = (await after.json()) as {
+    items: Array<{ id: string; revokedAt: string | null; connected: boolean }>
+  }
+  assert.equal(afterBody.items[0]?.id, created.id)
+  assert.equal(typeof afterBody.items[0]?.revokedAt, 'string')
+  assert.equal(afterBody.items[0]?.connected, true)
   const driver = await openDriver(databaseUrl)
   try {
     const row = await driver.get<{ revoked_at: string | null; address: string }>(
@@ -170,6 +177,8 @@ test('inbox does not mount POST /notivora/endpoints', async () => {
     }),
   )
   assert.equal(response.status, 404)
+  const listed = await handler(new Request('http://notivora.local/notivora/endpoints'))
+  assert.equal(listed.status, 404)
 })
 
 test('non-https webhook URLs are 400 and the error omits the URL', async () => {
@@ -443,6 +452,54 @@ test('registering discord while only slack is selected is 400', async () => {
   )
   assert.equal(response.status, 400)
   assert.equal(await endpointCount(databaseUrl), 0)
+})
+
+test('owner POST without tenantId is 400 and a caller without role is 403', async () => {
+  const { notifications, databaseUrl } = await ready()
+  const noTenant = handlerFor(notifications, { subjectId: 'owner-1', role: 'owner' })
+  const missingTenant = await noTenant(
+    new Request('http://notivora.local/notivora/endpoints', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ channel: 'slack', url: SLACK_URL }),
+    }),
+  )
+  assert.equal(missingTenant.status, 400)
+  const noRole = handlerFor(notifications, { subjectId: 'owner-1', tenantId: 'acme' })
+  const missingRole = await noRole(
+    new Request('http://notivora.local/notivora/endpoints', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ channel: 'slack', url: SLACK_URL }),
+    }),
+  )
+  assert.equal(missingRole.status, 403)
+  assert.equal(((await missingRole.json()) as { code: string }).code, 'FORBIDDEN')
+  assert.equal(await endpointCount(databaseUrl), 0)
+})
+
+test('owner list returns subject rows and tenant rows together', async () => {
+  const { notifications, databaseUrl } = await ready(['telegram', 'slack'])
+  await insertSubjectEndpoint(databaseUrl, { subjectId: 'owner-1', address: '123456789' })
+  await notifications.endpoints.register({ tenantId: 'acme', channel: 'slack', url: SLACK_URL })
+  const handler = handlerFor(notifications, { subjectId: 'owner-1', tenantId: 'acme', role: 'owner' })
+  const listed = await handler(new Request('http://notivora.local/notivora/endpoints'))
+  assert.equal(listed.status, 200)
+  const text = await listed.text()
+  assert.equal(text.includes(SLACK_URL), false)
+  assert.equal(text.includes('123456789'), false)
+  const body = JSON.parse(text) as {
+    items: Array<{ scope: string; channel: string; tenantId: string | null; chat?: string }>
+  }
+  assert.equal(body.items.length, 2)
+  assert.equal(
+    body.items.some((item) => item.scope === 'subject' && item.channel === 'telegram' && item.chat === '89'),
+    true,
+  )
+  assert.equal(
+    body.items.some((item) => item.scope === 'tenant' && item.channel === 'slack' && item.tenantId === 'acme'),
+    true,
+  )
 })
 
 test('SDK register stores a tenant webhook after the host admin check', async () => {

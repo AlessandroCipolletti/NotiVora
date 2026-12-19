@@ -666,6 +666,167 @@ test('an install Telegram token is used when the workspace has none', async () =
   }
 })
 
+test('a missing secret header writes nothing', async () => {
+  const { handler, databaseUrl } = await createNotivoraForTests({
+    features: [...FEATURES],
+  })
+  const link = await createLink(handler)
+  const code = startCodeFromUrl(link.url)
+  const rejected = await handler(
+    new Request('http://notivora.local/notivora/webhooks/telegram', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(startUpdate(code)),
+    }),
+  )
+  assert.equal(rejected.status, 401)
+  assert.equal(await endpointCount(databaseUrl), 0)
+})
+
+test('an empty webhook secret makes doctor not ok when telegram is selected', async () => {
+  await withEnv(
+    {
+      NOTIVORA_TELEGRAM_BOT_TOKEN: 'telegram-doctor-token',
+      NOTIVORA_TELEGRAM_WEBHOOK_SECRET: undefined,
+      NOTIVORA_TELEGRAM_BOT_USERNAME: 'notivora_bot',
+    },
+    async () => {
+      const client = createNotivora({
+        databaseUrl: sqliteMemoryUrl(`doctor-telegram-webhook-${Date.now()}`),
+        features: 'telegram',
+      })
+      await client.migrate()
+      const report = await client.doctor()
+      assert.equal(report.ok, false)
+      assert.equal(report.telegramConfigured, false)
+    },
+  )
+})
+
+test('/start@bot with a code inserts the chat', async () => {
+  const { handler, databaseUrl } = await createNotivoraForTests({
+    features: [...FEATURES],
+  })
+  const link = await createLink(handler)
+  const code = startCodeFromUrl(link.url)
+  const started = await postStart(handler, {
+    update_id: 3,
+    message: { message_id: 3, chat: { id: Number(CHAT_ID) }, text: `/start@notivora_test_bot ${code}` },
+  })
+  assert.equal(started.status, 200)
+  assert.equal(await endpointCount(databaseUrl), 1)
+})
+
+test('HTTP link create ignores a body subjectId', async () => {
+  const { handler, databaseUrl } = await createNotivoraForTests({
+    features: [...FEATURES],
+  })
+  const response = await handler(
+    new Request('http://notivora.local/notivora/links/telegram', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-subject-id': 'user-a' },
+      body: JSON.stringify({ subjectId: 'user-b' }),
+    }),
+  )
+  assert.equal(response.status, 200)
+  const link = (await response.json()) as { url: string }
+  await postStart(handler, startUpdate(startCodeFromUrl(link.url)))
+  const driver = await openDriver(databaseUrl)
+  try {
+    const row = await driver.get<{ subject_id: string }>('SELECT subject_id FROM notivora_endpoints')
+    assert.equal(row?.subject_id, 'user-a')
+  } finally {
+    await driver.close()
+  }
+})
+
+test('a second bind revokes the previous chat and send uses the new one', async () => {
+  const { handler, notifications, telegram, databaseUrl } = await createNotivoraForTests({
+    features: [...FEATURES],
+  })
+  const first = await createLink(handler)
+  await postStart(handler, startUpdate(startCodeFromUrl(first.url), '111111'))
+  const second = await createLink(handler)
+  await postStart(handler, startUpdate(startCodeFromUrl(second.url), '222222'))
+  const sent = await notifications.send({
+    idempotencyKey: 'telegram-rebind',
+    to: { subjectId: 'user-1' },
+    category: 'transactional',
+    channels: ['telegram'],
+    inline: { body: 'Hello' },
+  })
+  assert.equal(sent.status, 'sent')
+  assert.equal(telegram.requests.length, 1)
+  assert.equal(telegram.requests[0]?.chatId, '222222')
+  const driver = await openDriver(databaseUrl)
+  try {
+    const live = await driver.all<{ address: string; revoked_at: string | null }>(
+      `SELECT address, revoked_at FROM notivora_endpoints WHERE channel = 'telegram'`,
+    )
+    assert.equal(live.filter((row) => row.revoked_at === null).length, 1)
+    assert.equal(live.find((row) => row.revoked_at === null)?.address, '222222')
+  } finally {
+    await driver.close()
+  }
+})
+
+test('a fake 500 retries after backoff and posts again', async () => {
+  const clock = createClock()
+  let calls = 0
+  const fetchImpl = async () => {
+    calls += 1
+    if (calls === 1) {
+      return new Response(JSON.stringify({ ok: false, description: 'unavailable' }), { status: 500 })
+    }
+    return new Response(JSON.stringify({ ok: true, result: { message_id: 8 } }), { status: 200 })
+  }
+  const { handler, notifications } = await createNotivoraForTests({
+    features: [...FEATURES],
+    clock,
+    fetch: fetchImpl,
+  })
+  const link = await createLink(handler)
+  await postStart(handler, startUpdate(startCodeFromUrl(link.url)))
+  const sent = await notifications.send({
+    idempotencyKey: 'telegram-500',
+    to: { subjectId: 'user-1' },
+    category: 'transactional',
+    channels: ['telegram'],
+    inline: { body: 'Retry' },
+  })
+  assert.equal(sent.status, 'queued')
+  assert.equal(calls, 1)
+  clock.advance(60_000)
+  await notifications.dispatch()
+  assert.equal(calls, 2)
+})
+
+test('a large chat id is stored without losing digits', async () => {
+  const { handler, databaseUrl } = await createNotivoraForTests({
+    features: [...FEATURES],
+  })
+  const link = await createLink(handler)
+  const code = startCodeFromUrl(link.url)
+  const started = await handler(
+    new Request('http://notivora.local/notivora/webhooks/telegram', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-telegram-bot-api-secret-token': WEBHOOK_SECRET,
+      },
+      body: `{"update_id":4,"message":{"message_id":4,"chat":{"id":9007199254740993},"text":"/start ${code}"}}`,
+    }),
+  )
+  assert.equal(started.status, 200)
+  const driver = await openDriver(databaseUrl)
+  try {
+    const row = await driver.get<{ address: string }>('SELECT address FROM notivora_endpoints')
+    assert.equal(row?.address, '9007199254740993')
+  } finally {
+    await driver.close()
+  }
+})
+
 test('a workspace Telegram token wins over the install token', async () => {
   const previous = process.env.NOTIVORA_CONFIG_SECRET
   process.env.NOTIVORA_CONFIG_SECRET = 'notivora-config-secret-for-tests'

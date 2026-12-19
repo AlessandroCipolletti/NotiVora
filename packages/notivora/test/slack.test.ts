@@ -482,6 +482,85 @@ test('config.get reports slack configured and never returns the signing secret',
   }
 })
 
+test('HTTP 5xx retries after backoff and posts again', async () => {
+  let calls = 0
+  const clockStart = '2026-01-01T00:00:00.000Z'
+  let current = new Date(clockStart)
+  const clock = {
+    now() {
+      return current
+    },
+    advance(ms: number) {
+      current = new Date(current.getTime() + ms)
+    },
+  }
+  const { handler, notifications } = await createNotivoraForTests({
+    features: [...FEATURES],
+    clock,
+    fetch: async () => {
+      calls += 1
+      if (calls === 1) return new Response('unavailable', { status: 503 })
+      return new Response('ok', { status: 200 })
+    },
+  })
+  await registerOwner(handler)
+  const sent = await notifications.send({
+    idempotencyKey: 'slack-503-retry',
+    tenantId: 'acme',
+    to: { subjectId: 'user-1' },
+    category: 'transactional',
+    channels: ['slack'],
+    inline: { body: 'Retry' },
+  })
+  assert.equal(sent.status, 'queued')
+  assert.equal(calls, 1)
+  clock.advance(60_000)
+  await notifications.dispatch()
+  assert.equal(calls, 2)
+})
+
+test('HTTP 429 fails and does not retry', async () => {
+  const { handler, notifications } = await createNotivoraForTests({
+    features: [...FEATURES],
+    fetch: async () => new Response('rate_limited', { status: 429 }),
+  })
+  await registerOwner(handler)
+  const sent = await notifications.send({
+    idempotencyKey: 'slack-429',
+    tenantId: 'acme',
+    to: { subjectId: 'user-1' },
+    category: 'transactional',
+    channels: ['slack'],
+    inline: { body: 'Hello' },
+  })
+  assert.equal(sent.deliveries.some((delivery) => delivery.channel === 'slack' && delivery.status === 'failed'), true)
+})
+
+test('a workspace that disables slack does not post', async () => {
+  const { handler, notifications, slack } = await createNotivoraForTests({
+    features: [...FEATURES],
+  })
+  await registerOwner(handler)
+  await notifications.config.setFeatures({
+    tenantId: 'acme',
+    features: ['in-app'],
+    actorSubjectId: 'admin-1',
+  })
+  await assert.rejects(
+    () =>
+      notifications.send({
+        idempotencyKey: 'slack-disabled',
+        tenantId: 'acme',
+        to: { subjectId: 'user-1' },
+        category: 'transactional',
+        channels: ['slack'],
+        inline: { body: 'Hello' },
+      }),
+    (error: unknown) => error instanceof Error && 'code' in error && error.code === 'CHANNEL_NOT_ENABLED',
+  )
+  assert.equal(slack.requests.length, 0)
+})
+
 test('send-only Slack still posts when the signing secret is unset', async () => {
   await withEnv({ NOTIVORA_SLACK_SIGNING_SECRET: undefined }, async () => {
     const { handler, notifications, slack } = await createNotivoraForTests({
