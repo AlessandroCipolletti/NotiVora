@@ -266,6 +266,11 @@ export async function runDoctor(options: {
       missing.includes('slack')
         ? ['Set NOTIVORA_SLACK_SIGNING_SECRET']
         : []),
+      ...(features.includes('discord') &&
+      (features.includes('actions') || features.includes('replies')) &&
+      missing.includes('discord')
+        ? ['Set NOTIVORA_DISCORD_PUBLIC_KEY']
+        : []),
     ]
     return {
       ok:

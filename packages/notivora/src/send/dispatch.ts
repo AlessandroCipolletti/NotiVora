@@ -5,6 +5,7 @@ import type { SqlDriver } from '../storage/driver.js'
 import type { RenderedChannels } from '../templates.js'
 import type { SendChannel, SendRecipient, TransportAdapter, TransportResult } from './types.js'
 import { redactSlackWebhookUrl } from '../channels/slack.js'
+import { redactDiscordWebhookUrl } from '../channels/discord.js'
 
 const MAX_ATTEMPTS = 5
 const BACKOFF_MS = [60_000, 5 * 60_000, 30 * 60_000, 2 * 60 * 60_000] as const
@@ -104,6 +105,7 @@ function copyForChannel(
   if (channel === 'sms' && rendered?.sms) return { body: rendered.sms.text }
   if (channel === 'telegram' && rendered?.sms) return { body: rendered.sms.text }
   if (channel === 'slack' && rendered?.sms) return { body: rendered.sms.text }
+  if (channel === 'discord' && rendered?.sms) return { body: rendered.sms.text }
   if (channel === 'in_app' && rendered?.inApp) return { title: rendered.inApp.title, body: rendered.inApp.body }
   if (channel === 'whatsapp' && rendered?.whatsapp) {
     return { title: rendered.whatsapp.providerTemplate, body: rendered.whatsapp.language }
@@ -115,7 +117,9 @@ function classify(
   result: void | TransportResult,
 ): { ok: true; providerMessageId?: string } | { ok: false; retry: boolean; errorCode: string } {
   if (!result) return { ok: true }
-  const errorCode = result.errorCode ? redactSlackWebhookUrl(result.errorCode) : undefined
+  const errorCode = result.errorCode
+    ? redactDiscordWebhookUrl(redactSlackWebhookUrl(result.errorCode))
+    : undefined
   if (result.retry) return { ok: false, retry: true, errorCode: errorCode ?? 'RETRYABLE' }
   if (errorCode) return { ok: false, retry: false, errorCode }
   return { ok: true, ...(result.providerMessageId ? { providerMessageId: result.providerMessageId } : {}) }

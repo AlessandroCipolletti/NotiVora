@@ -18,6 +18,7 @@ const recipes = [
   'vonage-sms-send',
   'telegram-bind',
   'slack-send',
+  'discord-send',
 ]
 
 for (const recipe of recipes) {

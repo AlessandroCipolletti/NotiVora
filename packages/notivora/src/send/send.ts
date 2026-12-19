@@ -11,6 +11,7 @@ import { requireTwilioSmsCredentials, type TwilioSmsCredentials } from '../chann
 import { requireVonageSmsCredentials, type VonageSmsCredentials } from '../channels/vonage-sms.js'
 import { lookupTelegramChat, requireTelegramCredentials, type TelegramCredentials } from '../channels/telegram.js'
 import { lookupSlackWebhook } from '../channels/slack.js'
+import { lookupDiscordWebhook } from '../channels/discord.js'
 import { optedOutChannels, unsubscribeHeaders } from '../preferences.js'
 import { dropSuppressedChannels } from '../suppressions.js'
 import { renderTemplate, type RenderedChannels, type TemplateRegistry } from '../templates.js'
@@ -522,6 +523,21 @@ export async function sendNotification(options: {
           channels = channels.filter((channel) => channel !== 'slack')
         }
       }
+      if (channels.includes('discord')) {
+        const webhook = await lookupDiscordWebhook({
+          databaseUrl: options.databaseUrl,
+          tenantId: options.input.tenantId,
+        })
+        if (!webhook) {
+          skipped.push({
+            subjectId: recipient.subjectId,
+            channel: 'discord',
+            status: 'skipped',
+            code: 'ADDRESS_MISSING',
+          })
+          channels = channels.filter((channel) => channel !== 'discord')
+        }
+      }
       const missing =
         options.input.audience && channels.some(channelNeedsAddress)
           ? missingAddressChannels(channels, recipient)
@@ -539,13 +555,23 @@ export async function sendNotification(options: {
     }
     if (options.input.audience) {
       let slackKept = false
+      let discordKept = false
       for (const plan of plans) {
-        if (!plan.channels.includes('slack')) continue
-        if (slackKept) {
-          plan.channels = plan.channels.filter((channel) => channel !== 'slack')
-          plan.fallback = planned.mode === 'fallback' && plan.channels.length > 0
-        } else {
-          slackKept = true
+        if (plan.channels.includes('slack')) {
+          if (slackKept) {
+            plan.channels = plan.channels.filter((channel) => channel !== 'slack')
+            plan.fallback = planned.mode === 'fallback' && plan.channels.length > 0
+          } else {
+            slackKept = true
+          }
+        }
+        if (plan.channels.includes('discord')) {
+          if (discordKept) {
+            plan.channels = plan.channels.filter((channel) => channel !== 'discord')
+            plan.fallback = planned.mode === 'fallback' && plan.channels.length > 0
+          } else {
+            discordKept = true
+          }
         }
       }
     }

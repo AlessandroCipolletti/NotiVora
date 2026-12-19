@@ -8,6 +8,7 @@ import { createTwilioSmsTransport, type TwilioSmsCredentials } from './twilio-sm
 import { createVonageSmsTransport, type VonageSmsCredentials } from './vonage-sms.js'
 import { createTelegramTransport, type TelegramCredentials } from './telegram.js'
 import { createSlackTransport } from './slack.js'
+import { createDiscordTransport } from './discord.js'
 
 function isNoAdapter(result: void | TransportResult): boolean {
   return Boolean(result && result.errorCode === 'NO_ADAPTER')
@@ -69,6 +70,11 @@ export function createDeliveryTransport(options: {
     installFeatures: options.installFeatures,
     fetch: options.fetch,
   })
+  const discord = createDiscordTransport({
+    databaseUrl: options.databaseUrl,
+    installFeatures: options.installFeatures,
+    fetch: options.fetch,
+  })
   return {
     async send(message) {
       if (message.channel === 'email') return email.send(message)
@@ -79,6 +85,7 @@ export function createDeliveryTransport(options: {
       }
       if (message.channel === 'telegram') return telegram.send(message)
       if (message.channel === 'slack') return slack.send(message)
+      if (message.channel === 'discord') return discord.send(message)
       return { retry: false, errorCode: 'NO_ADAPTER' }
     },
   }

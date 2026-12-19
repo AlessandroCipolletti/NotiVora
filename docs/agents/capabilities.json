@@ -51,6 +51,10 @@
     "slack": {
       "status": "present",
       "tested": true
+    },
+    "discord": {
+      "status": "present",
+      "tested": true
     }
   },
   "presets": {

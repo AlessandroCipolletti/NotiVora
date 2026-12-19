@@ -57,7 +57,7 @@ export const CHAT_FEATURES = {
     tasks: [],
     liveState:
       'NOTIVORA_DISCORD_PUBLIC_KEY is required only when actions or replies are also selected. Stored Discord webhook URLs block disable until they are revoked.',
-    docs: 'docs/agents/features/discord.md',
+    docs: 'docs/agents/discord.md',
     inbound: true,
     providerGroup: null,
     endpointScope: 'tenant',

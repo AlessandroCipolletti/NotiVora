@@ -56,6 +56,8 @@
 - Post Slack once per tenant audience, redact a custom webhook URL, and keep the Slack inbound route unmounted.
 - Cover connection auth edge cases, Telegram reconnect and 5xx retry, and Slack retry after backoff.
 - Store Telegram chat ids from the raw webhook JSON and replace a tenant webhook in one transaction.
+- Post Discord sends to the tenant incoming webhook, redact the URL, and mark `discord` tested for outbound.
+- Post Discord once per tenant audience, retry HTTP 5xx after backoff, and keep a Discord webhook out of Slack sends.
 
 ## 0.0.0 - 2026-12-19
 

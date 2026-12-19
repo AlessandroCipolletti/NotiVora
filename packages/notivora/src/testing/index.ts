@@ -203,6 +203,36 @@ export interface SlackCapture {
   }>
 }
 
+export interface DiscordCapture {
+  requests: Array<{
+    url: string
+    content: string | null
+    keys: string[]
+  }>
+}
+
+export function createDiscordFakeFetch(options?: {
+  status?: number
+  body?: string
+  requests?: DiscordCapture['requests']
+}): { fetch: FetchLike; requests: DiscordCapture['requests'] } {
+  const requests = options?.requests ?? []
+  return {
+    requests,
+    async fetch(url, init) {
+      const parsed = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {}
+      requests.push({
+        url,
+        content: typeof parsed.content === 'string' ? parsed.content : null,
+        keys: Object.keys(parsed),
+      })
+      const status = options?.status ?? 200
+      const body = options?.body ?? 'ok'
+      return new Response(body, { status })
+    },
+  }
+}
+
 export function createSlackFakeFetch(options?: {
   status?: number
   body?: string
@@ -292,6 +322,7 @@ export interface NotivoraTestHelper {
   vonage: VonageCapture
   telegram: TelegramCapture
   slack: SlackCapture
+  discord: DiscordCapture
   client: NotivoraClient
   databaseUrl: string
 }
@@ -323,6 +354,8 @@ export async function createNotivoraForTests(options?: {
   const telegramFake = createTelegramFakeFetch({ requests: telegram.requests })
   const slack: SlackCapture = { requests: [] }
   const slackFake = createSlackFakeFetch({ requests: slack.requests })
+  const discord: DiscordCapture = { requests: [] }
+  const discordFake = createDiscordFakeFetch({ requests: discord.requests })
   const databaseUrl = options?.databaseUrl ?? sqliteMemoryUrl(`test-${randomUUID()}`)
   const features = options?.features ?? 'inbox'
   const selected = resolveFeatureSelection(features)
@@ -331,6 +364,9 @@ export async function createNotivoraForTests(options?: {
     if (url.startsWith('https://rest.nexmo.com/')) return vonageFake.fetch(url, init)
     if (url.startsWith('https://api.telegram.org/')) return telegramFake.fetch(url, init)
     if (url.startsWith('https://hooks.slack.com/')) return slackFake.fetch(url, init)
+    if (/^https:\/\/(?:(?:canary|ptb)\.)?discord(?:app)?\.com\/api\/webhooks\//.test(url)) {
+      return discordFake.fetch(url, init)
+    }
     if (selected.includes('brevo')) return brevoFake.fetch(url, init)
     return fake.fetch(url, init)
   }
@@ -443,6 +479,7 @@ export async function createNotivoraForTests(options?: {
     vonage,
     telegram,
     slack,
+    discord,
     client: notifications,
     databaseUrl,
   }
