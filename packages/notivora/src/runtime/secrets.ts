@@ -98,11 +98,10 @@ export async function setProviderSecret(options: {
   const configSecret = requireConfigSecret()
   await migrate({ databaseUrl: options.databaseUrl, features: options.installFeatures })
   await withDriver(options.databaseUrl, async (driver) => {
-    if (options.tenantId) {
-      await writeProviderSecret(driver, 'tenant', options.tenantId, options.provider, options.values, configSecret)
-      return
-    }
-    await writeProviderSecret(driver, 'install', INSTALL_TENANT, options.provider, options.values, configSecret)
+    const scope = options.tenantId ? 'tenant' : 'install'
+    const tenantId = options.tenantId ?? INSTALL_TENANT
+    const existing = (await readProviderSecret(driver, scope, tenantId, options.provider)) ?? {}
+    await writeProviderSecret(driver, scope, tenantId, options.provider, { ...existing, ...options.values }, configSecret)
   })
 }
 

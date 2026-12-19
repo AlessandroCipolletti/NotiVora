@@ -49,8 +49,8 @@ Enable migrates that feature's tables if missing. Disable does not drop tables. 
 await notivora.config.setSecret({
   provider: 'resend',
   values: {
-    NOTIVORA_RESEND_API_KEY: process.env.NOTIVORA_RESEND_API_KEY ?? '',
-    NOTIVORA_EMAIL_FROM: process.env.NOTIVORA_EMAIL_FROM ?? '',
+    NOTIVORA_RESEND_API_KEY: 'replace-with-host-secret',
+    NOTIVORA_EMAIL_FROM: 'noreply@example.com',
   },
   actorSubjectId: 'admin-1',
 })
@@ -60,13 +60,15 @@ await notivora.config.setSecret({
   tenantId: 'acme',
   provider: 'smtp',
   values: {
-    NOTIVORA_SMTP_URL: process.env.NOTIVORA_SMTP_URL ?? '',
-    NOTIVORA_EMAIL_FROM: process.env.NOTIVORA_EMAIL_FROM ?? '',
+    NOTIVORA_SMTP_URL: 'smtp://replace-with-host-secret',
+    NOTIVORA_EMAIL_FROM: 'noreply@example.com',
   },
   actorSubjectId: 'admin-1',
 })
 await notivora.config.clearSecret({ tenantId: 'acme', provider: 'smtp', actorSubjectId: 'admin-1' })
 ```
+
+A later `setSecret` merges the new keys into the stored record for that provider.
 
 `values` accepts only the registry env keys for that provider:
 

@@ -286,6 +286,9 @@ test('runtime-config doc and features list JSON agree', async () => {
     for (const key of feature.secretKeys) {
       assert.equal(doc.includes(key), true)
     }
+    if (feature.secretKeys.length > 0) {
+      assert.deepEqual([...feature.secretKeys], [...feature.env])
+    }
   }
   assert.match(doc, /workspace secret, install secret, environment/)
   assert.match(doc, /configured: true/)

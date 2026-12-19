@@ -1,9 +1,16 @@
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 import test from 'node:test'
+import { fileURLToPath } from 'node:url'
 import { createNotivoraHandler } from '../dist/http/index.js'
 import { createNotivora, resolveProviderCredentials } from '../dist/server/index.js'
 import { openDriver, sqliteMemoryUrl } from '../dist/storage/driver.js'
 import { countProviderSecrets } from '../dist/runtime/secret-store.js'
+
+const cli = path.join(path.dirname(fileURLToPath(import.meta.url)), '../bin/notivora.js')
 
 const PLANTED = 're_test_planted_secret_do_not_leak'
 const CONFIG_SECRET = 'notivora-config-secret-for-tests'
@@ -152,8 +159,14 @@ test('missing NOTIVORA_CONFIG_SECRET stores no row', async () => {
 })
 
 test('member receives 403 and a tenant admin cannot write another tenant secret', async () => {
-  await withEnv({ NOTIVORA_CONFIG_SECRET: CONFIG_SECRET }, async () => {
-    const { notivora } = await ready('resend')
+  await withEnv(
+    {
+      NOTIVORA_CONFIG_SECRET: CONFIG_SECRET,
+      NOTIVORA_RESEND_API_KEY: undefined,
+      NOTIVORA_EMAIL_FROM: undefined,
+    },
+    async () => {
+    const { databaseUrl, notivora } = await ready('resend')
     const handler = createNotivoraHandler({
       notivora,
       authenticate: async (request) => {
@@ -199,9 +212,35 @@ test('member receives 403 and a tenant admin cannot write another tenant secret'
     )
     assert.equal(other.status, 403)
 
+    const otherDelete = await handler(
+      new Request('http://notivora.local/notivora/config/tenants/globex/secrets/resend', {
+        method: 'DELETE',
+        headers: { 'x-role': 'tenant' },
+      }),
+    )
+    assert.equal(otherDelete.status, 403)
+
+    const renamed = await handler(
+      new Request('http://notivora.local/notivora/config/tenants/acme/secrets/resend', {
+        method: 'PUT',
+        headers: { 'x-role': 'tenant', 'content-type': 'application/json' },
+        body: JSON.stringify({
+          tenantId: 'globex',
+          values: { NOTIVORA_RESEND_API_KEY: PLANTED, NOTIVORA_EMAIL_FROM: 'noreply@example.com' },
+        }),
+      }),
+    )
+    assert.equal(renamed.status, 403)
+
     const result = await notivora.config.get({ tenantId: 'globex' })
     assert.equal(JSON.stringify(result).includes(PLANTED), false)
     assert.equal(result.providers.find((provider) => provider.id === 'resend')?.configured, false)
+    const driver = await openDriver(databaseUrl)
+    try {
+      assert.equal(await countProviderSecrets(driver), 0)
+    } finally {
+      await driver.close()
+    }
   })
 })
 
@@ -258,6 +297,161 @@ test('HTTP PUT and DELETE store and clear an install secret', async () => {
     assert.equal(cleared.status, 200)
     const clearedBody = (await cleared.json()) as { providers: Array<{ id: string; configured: boolean }> }
     assert.equal(clearedBody.providers.find((provider) => provider.id === 'resend')?.configured, false)
+  })
+})
+
+test('environment credentials configure a provider without NOTIVORA_CONFIG_SECRET', async () => {
+  await withEnv(
+    {
+      NOTIVORA_CONFIG_SECRET: undefined,
+      NOTIVORA_RESEND_API_KEY: 'env-only-resend-key',
+      NOTIVORA_EMAIL_FROM: 'env@example.com',
+    },
+    async () => {
+      const { notivora } = await ready('resend')
+      const result = await notivora.config.get()
+      assert.equal(result.providers.some((provider) => provider.id === 'resend' && provider.configured), true)
+      assert.equal(JSON.stringify(result).includes('env-only-resend-key'), false)
+      const report = await notivora.doctor()
+      assert.equal(report.ok, true)
+      assert.equal(JSON.stringify(report).includes('env-only-resend-key'), false)
+    },
+  )
+})
+
+test('doctor is not ok when a selected provider is missing required secrets', async () => {
+  await withEnv(
+    {
+      NOTIVORA_RESEND_API_KEY: undefined,
+      NOTIVORA_EMAIL_FROM: undefined,
+    },
+    async () => {
+      const { notivora } = await ready('resend')
+      const report = await notivora.doctor()
+      assert.equal(report.ok, false)
+      assert.equal(report.database, 'up')
+      assert.equal(report.providers.find((provider) => provider.id === 'resend')?.configured, false)
+    },
+  )
+})
+
+test('partial setSecret keeps the other stored keys', async () => {
+  await withEnv({ NOTIVORA_CONFIG_SECRET: CONFIG_SECRET }, async () => {
+    const { databaseUrl, notivora } = await ready('resend')
+    await notivora.config.setSecret({
+      provider: 'resend',
+      values: {
+        NOTIVORA_RESEND_API_KEY: PLANTED,
+        NOTIVORA_EMAIL_FROM: 'noreply@example.com',
+      },
+      actorSubjectId: 'admin-1',
+    })
+    await notivora.config.setSecret({
+      provider: 'resend',
+      values: { NOTIVORA_RESEND_API_KEY: 'rotated-resend-key' },
+      actorSubjectId: 'admin-1',
+    })
+    const resolved = await resolveProviderCredentials({
+      databaseUrl,
+      installFeatures: ['resend'],
+      provider: 'resend',
+    })
+    assert.equal(resolved.NOTIVORA_RESEND_API_KEY, 'rotated-resend-key')
+    assert.equal(resolved.NOTIVORA_EMAIL_FROM, 'noreply@example.com')
+  })
+})
+
+test('HTTP tenant secret routes write and clear only that workspace', async () => {
+  await withEnv(
+    {
+      NOTIVORA_CONFIG_SECRET: CONFIG_SECRET,
+      NOTIVORA_RESEND_API_KEY: undefined,
+      NOTIVORA_EMAIL_FROM: undefined,
+    },
+    async () => {
+      const { notivora } = await ready('resend')
+      const handler = createNotivoraHandler({
+        notivora,
+        authenticate: async () => ({ subjectId: 'a1', tenantId: 'acme', configureScope: 'tenant' }),
+      })
+      const put = await handler(
+        new Request('http://notivora.local/notivora/config/tenants/acme/secrets/resend', {
+          method: 'PUT',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            values: { NOTIVORA_RESEND_API_KEY: PLANTED, NOTIVORA_EMAIL_FROM: 'noreply@example.com' },
+          }),
+        }),
+      )
+      assert.equal(put.status, 200)
+      assert.equal(JSON.stringify(await put.json()).includes(PLANTED), false)
+      const acme = await notivora.config.get({ tenantId: 'acme' })
+      const other = await notivora.config.get({ tenantId: 'globex' })
+      assert.equal(acme.providers.find((provider) => provider.id === 'resend')?.configured, true)
+      assert.equal(other.providers.find((provider) => provider.id === 'resend')?.configured, false)
+
+      const cleared = await handler(
+        new Request('http://notivora.local/notivora/config/tenants/acme/secrets/resend', { method: 'DELETE' }),
+      )
+      assert.equal(cleared.status, 200)
+      const after = await notivora.config.get({ tenantId: 'acme' })
+      assert.equal(after.providers.find((provider) => provider.id === 'resend')?.configured, false)
+    },
+  )
+})
+
+test('HTTP setSecret without NOTIVORA_CONFIG_SECRET returns CONFIG_SECRET_MISSING', async () => {
+  await withEnv({ NOTIVORA_CONFIG_SECRET: undefined }, async () => {
+    const { databaseUrl, notivora } = await ready('resend')
+    const handler = createNotivoraHandler({
+      notivora,
+      authenticate: async () => ({ subjectId: 'root', configureScope: 'install' }),
+    })
+    const response = await handler(
+      new Request('http://notivora.local/notivora/config/secrets/resend', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          values: { NOTIVORA_RESEND_API_KEY: PLANTED, NOTIVORA_EMAIL_FROM: 'noreply@example.com' },
+        }),
+      }),
+    )
+    assert.equal(response.status, 400)
+    assert.equal(((await response.json()) as { code: string }).code, 'CONFIG_SECRET_MISSING')
+    const driver = await openDriver(databaseUrl)
+    try {
+      assert.equal(await countProviderSecrets(driver), 0)
+    } finally {
+      await driver.close()
+    }
+  })
+})
+
+test('CLI doctor JSON does not contain a planted stored key', async () => {
+  await withEnv({ NOTIVORA_CONFIG_SECRET: CONFIG_SECRET }, async () => {
+    const databaseUrl = `sqlite:${path.join(mkdtempSync(path.join(tmpdir(), 'notivora-doctor-secret-')), 'notivora.sqlite')}`
+    const notivora = createNotivora({ databaseUrl, features: 'resend' })
+    await notivora.migrate()
+    await notivora.config.setSecret({
+      provider: 'resend',
+      values: {
+        NOTIVORA_RESEND_API_KEY: PLANTED,
+        NOTIVORA_EMAIL_FROM: 'noreply@example.com',
+      },
+      actorSubjectId: 'admin-1',
+    })
+    const result = spawnSync(process.execPath, [cli, 'doctor', '--json'], {
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        NOTIVORA_DATABASE_URL: databaseUrl,
+        NOTIVORA_FEATURES: 'resend',
+        NOTIVORA_CONFIG_SECRET: CONFIG_SECRET,
+      },
+    })
+    assert.equal(result.status, 0)
+    assert.equal(result.stdout.includes(PLANTED), false)
+    assert.equal(result.stdout.includes(databaseUrl), false)
   })
 })
 
