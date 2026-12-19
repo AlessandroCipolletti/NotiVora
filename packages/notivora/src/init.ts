@@ -78,12 +78,24 @@ export const sendMail = createAuthvoraSendMail({
 })
 `
     : ''
+  const routingBlock = selected.includes('routing')
+    ? `,
+  routing: {
+    security: { mode: 'all', channels: ['email', 'in_app'] },
+    transactional: { mode: 'fallback', channels: ['email', 'in_app'] },
+    product: { mode: 'all', channels: ['in_app', 'email', 'web_push'] },
+  }`
+    : ''
+  const audiencesBlock = selected.includes('audiences')
+    ? `,
+  resolveTenantRecipients: async () => [], // Host returns { subjectId, role, email?, phone? }[].`
+    : ''
   const module = `${recipeNote}${serverImport}
 import { createNotivoraHandler } from 'notivora/http'
 
 export const notivora = createNotivora({
   databaseUrl: process.env.NOTIVORA_DATABASE_URL ?? '',
-  features: ${featuresLiteral(options.preset, options.features)},
+  features: ${featuresLiteral(options.preset, options.features)}${routingBlock}${audiencesBlock},
 })
 ${sendMailExport}
 export const notivoraHandler = createNotivoraHandler({

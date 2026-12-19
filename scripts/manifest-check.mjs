@@ -13,6 +13,8 @@ const REQUIRED_LLMS_LINKS = [
   'docs/agents/coexistence.md',
   'docs/agents/presets/inbox.md',
   'docs/agents/presets/transactional-email.md',
+  'docs/agents/presets/product.md',
+  'docs/agents/presets/workspace.md',
   'docs/agents/coexistence-authvora.md',
   'docs/agents/coexistence-payvora.md',
   'docs/agents/coexistence-filevora.md',
@@ -43,7 +45,7 @@ const REQUIRED_LLMS_PHRASES = [
   'GenVora is generation',
   'NotiVora is delivery',
   'Packages do not import each other.',
-  'Presets inbox and transactional-email are tested',
+  'Presets inbox, transactional-email, product, and workspace are tested',
   'features list --json',
   'inspect --json',
   'init --preset <name> --dry-run',
@@ -94,7 +96,8 @@ const REQUIRED_PRESET_PAGE_PHRASES = [
   '## Configure',
 ]
 
-const UNTESTED_PRESETS = ['product', 'workspace', 'interactive', 'all']
+const UNTESTED_PRESETS = ['interactive', 'all']
+const TESTED_PRESETS = ['inbox', 'transactional-email', 'product', 'workspace']
 
 const REQUIRED_TRANSACTIONAL_PAGE_PHRASES = [
   'transactional-email',
@@ -360,11 +363,24 @@ if (!existsSync(path.join(root, 'docs/agents/presets/product.md'))) {
   fail('docs/agents/presets/product.md is missing.')
 }
 const productPage = readFileSync(path.join(root, 'docs/agents/presets/product.md'), 'utf8')
-if (!productPage.includes('web-push') || !productPage.includes('not tested')) {
-  fail('product preset page must stay untested.')
+if (!productPage.includes('Status: `tested`') || !productPage.includes('web-push')) {
+  fail('product preset page must be tested and name web-push.')
 }
-if (productPage.includes('Status: `tested`')) {
-  fail('product preset page must stay untested.')
+if (!existsSync(path.join(root, 'docs/agents/presets/workspace.md'))) {
+  fail('docs/agents/presets/workspace.md is missing.')
+}
+const workspacePage = readFileSync(path.join(root, 'docs/agents/presets/workspace.md'), 'utf8')
+if (!workspacePage.includes('Status: `tested`') || !workspacePage.includes('exceptActor: true')) {
+  fail('workspace preset page must be tested and show exceptActor: true.')
+}
+if (!productPage.includes("channels: ['in_app', 'email', 'web_push']")) {
+  fail('product preset page must include a send with in-app, email, and web push.')
+}
+if (!productPage.includes('PUT /notivora/push-subscriptions') || !productPage.includes('NO_ROUTE')) {
+  fail('product preset page must mention the push subscription route and NO_ROUTE.')
+}
+if (!workspacePage.includes('resolveTenantRecipients')) {
+  fail('workspace preset page must pass resolveTenantRecipients.')
 }
 const preferencesPage = readFileSync(path.join(root, 'docs/agents/preferences.md'), 'utf8')
 for (const phrase of [
@@ -387,20 +403,37 @@ for (const [featureId, feature] of Object.entries(capabilitiesPkg.features ?? {}
   }
 }
 
-if (capabilitiesPkg.presets?.inbox?.tested !== true) {
-  fail('preset inbox must be recorded as tested.')
-}
-if (capabilitiesPkg.presets?.['transactional-email']?.tested !== true) {
-  fail('preset transactional-email must be recorded as tested.')
-}
-for (const [preset, value] of Object.entries(capabilitiesPkg.presets ?? {})) {
-  if (preset !== 'inbox' && preset !== 'transactional-email' && value?.tested === true) {
-    fail(`preset ${preset} must stay untested.`)
+for (const preset of TESTED_PRESETS) {
+  if (capabilitiesPkg.presets?.[preset]?.tested !== true) {
+    fail(`preset ${preset} must be recorded as tested.`)
   }
 }
 for (const preset of UNTESTED_PRESETS) {
   if (capabilitiesPkg.presets?.[preset]?.tested === true) {
     fail(`preset ${preset} must stay untested.`)
+  }
+}
+{
+  const { FEATURE_PRESETS } = await import('../packages/notivora/dist/features/registry.js')
+  for (const [preset, value] of Object.entries(capabilitiesPkg.presets ?? {})) {
+    if (value?.tested !== true) continue
+    const members = FEATURE_PRESETS[preset]
+    if (!members) fail(`preset ${preset} is marked tested but is missing from the registry.`)
+    for (const member of members) {
+      if (capabilitiesPkg.features?.[member]?.tested !== true) {
+        fail(`preset ${preset} is marked tested while member ${member} is untested.`)
+      }
+    }
+  }
+}
+{
+  const { readFileSync: readPage } = await import('node:fs')
+  const { renderPresetPage, presetPagePath } = await import('./preset-pages.mjs')
+  for (const preset of ['product', 'workspace']) {
+    const page = readPage(presetPagePath(preset), 'utf8')
+    if (page !== renderPresetPage(preset)) {
+      fail(`${preset} preset page must match the registry generator.`)
+    }
   }
 }
 
@@ -485,6 +518,12 @@ if (
 if (!integrationRoot.tested_presets?.includes('transactional-email')) {
   fail('integration tested_presets must include transactional-email.')
 }
+if (!integrationRoot.tested_presets?.includes('product')) {
+  fail('integration tested_presets must include product.')
+}
+if (!integrationRoot.tested_presets?.includes('workspace')) {
+  fail('integration tested_presets must include workspace.')
+}
 if (!integrationRoot.presets?.inbox) fail('integration file must include preset inbox.')
 if (!Array.isArray(integrationRoot.presets.inbox.routes) || integrationRoot.presets.inbox.routes.length === 0) {
   fail('integration preset inbox must list its routes.')
@@ -546,6 +585,12 @@ if (!integrationRoot.recipes.includes('action-link')) {
 if (!integrationRoot.recipes.includes('web-push-send')) {
   fail('integration recipes must include web-push-send.')
 }
+if (!integrationRoot.recipes.includes('product-send')) {
+  fail('integration recipes must include product-send.')
+}
+if (!integrationRoot.recipes.includes('workspace-preset')) {
+  fail('integration recipes must include workspace-preset.')
+}
 
 const llmsPath = path.join(root, 'llms.txt')
 if (!existsSync(llmsPath)) fail('llms.txt is missing.')
@@ -567,6 +612,9 @@ if (!skill.includes('An in-app inbox') || !skill.includes('`inbox`') || !skill.i
 }
 if (!skill.includes('transactional-email') || !skill.includes('tested')) {
   fail('the skill must name transactional-email as tested.')
+}
+if (!skill.includes('`product`') || !skill.includes('`workspace`')) {
+  fail('the skill must name product and workspace.')
 }
 if (!skill.includes('Other channels are not tested')) {
   fail('the skill must say that other channels are not tested.')

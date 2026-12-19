@@ -1,8 +1,8 @@
 # Preset product
 
-Status: `untested`.
+Status: `tested`.
 
-This preset adds Resend mail, templates, preferences, web push, and routing to the inbox. Channel `web-push` is tested. This preset is not tested. Do not send production mail with this preset until this page says `tested`.
+This preset adds Resend mail, templates, preferences, web push, and routing to the inbox. Templates stay code objects from `defineTemplates`.
 
 ## Feature ids
 
@@ -14,16 +14,22 @@ This preset adds Resend mail, templates, preferences, web push, and routing to t
 - `routing`
 - core (always on)
 
-`notivora features list --json` is the catalog. Preset `product` selects those ids.
+`notivora features list --json` is the catalog. Preset `product` selects those ids. It reports 10 tables and 14 routes.
 
 ## Tables migrate creates
 
-Migrate creates the inbox core tables plus:
+Migrate creates these tables:
 
-- `notivora_preferences`
+- `notivora_schema_migrations`
+- `notivora_features`
+- `notivora_feature_config`
+- `notivora_provider_secrets`
+- `notivora_notifications`
+- `notivora_deliveries`
 - `notivora_suppressions`
 - `notivora_provider_events`
 - `notivora_endpoints`
+- `notivora_preferences`
 
 `routing` adds no table.
 
@@ -40,19 +46,19 @@ Do not create these host tables:
 ## Routes
 
 - `GET /notivora/health`
+- `GET /notivora/endpoints`
+- `POST /notivora/endpoints`
+- `DELETE /notivora/endpoints/:id`
 - `GET /notivora/inbox`
 - `POST /notivora/inbox/:deliveryId/read`
 - `POST /notivora/inbox/read-all`
+- `POST /notivora/webhooks/resend`
+- `PUT /notivora/push-subscriptions`
+- `DELETE /notivora/push-subscriptions/:id`
 - `GET /notivora/preferences`
 - `PUT /notivora/preferences`
 - `GET /notivora/unsubscribe/:token`
 - `POST /notivora/unsubscribe/:token`
-- `POST /notivora/webhooks/resend`
-- `GET /notivora/endpoints`
-- `POST /notivora/endpoints`
-- `DELETE /notivora/endpoints/:id`
-- `PUT /notivora/push-subscriptions`
-- `DELETE /notivora/push-subscriptions/:id`
 
 ## Env
 
@@ -61,23 +67,39 @@ Do not create these host tables:
 - `NOTIVORA_RESEND_API_KEY`
 - `NOTIVORA_EMAIL_FROM`
 - `NOTIVORA_RESEND_WEBHOOK_SECRET`
-- `NOTIVORA_UNSUBSCRIBE_SECRET`
-- `NOTIVORA_UNSUBSCRIBE_BASE_URL`
+- `NOTIVORA_REPLY_DOMAIN`
 - `NOTIVORA_VAPID_PUBLIC_KEY`
 - `NOTIVORA_VAPID_PRIVATE_KEY`
 - `NOTIVORA_VAPID_SUBJECT`
+- `NOTIVORA_UNSUBSCRIBE_SECRET`
+- `NOTIVORA_UNSUBSCRIBE_BASE_URL`
 
 ## Send
 
-Pass a `routing` policy on `createNotivora`. See [routing](../routing.md). See [web push](../web-push.md).
+Pass a `routing` policy on `createNotivora`. See [routing](../routing.md). See [web push](../web-push.md). Store a browser subscription with `PUT /notivora/push-subscriptions` before a `web_push` send. A missing subscription skips that channel with `ADDRESS_MISSING`. Omitted `channels` follow the policy. Without a policy, send throws `NO_ROUTE`.
+
+```ts
+await notifications.send({
+  idempotencyKey: 'invoice-paid:inv_1',
+  to: { subjectId: 'user-1', email: 'a@example.com' },
+  category: 'product',
+  channels: ['in_app', 'email', 'web_push'],
+  inline: { title: 'Invoice paid', body: 'Invoice inv_1 is paid.' },
+})
+```
 
 ## Tests
 
 ```ts
 import { createNotivoraForTests } from 'notivora/testing'
 
-const { notifications } = await createNotivoraForTests({
+const { notifications, handler } = await createNotivoraForTests({
   features: 'product',
+  routing: {
+    security: { mode: 'all', channels: ['email', 'in_app'] },
+    transactional: { mode: 'fallback', channels: ['email', 'in_app'] },
+    product: { mode: 'all', channels: ['in_app', 'email', 'web_push'] },
+  },
 })
 ```
 
@@ -93,4 +115,4 @@ Host tests use this helper. Do not mock a live Resend socket. The helper uses a 
 
 ## Configure
 
-`product` is enabled by `NOTIVORA_FEATURES=product`. An admin may later change a workspace through the runtime config API. This preset stays untested.
+`product` is enabled by `NOTIVORA_FEATURES=product`. An admin may later change a workspace through the runtime config API.

@@ -35,21 +35,23 @@ export interface FeatureListReport {
   }
 }
 
-function uniqueCount(values: readonly string[]): number {
-  return new Set(values).size
-}
-
-function tablesFor(features: readonly FeatureId[]): string[] {
+export function tablesFor(features: readonly FeatureId[]): string[] {
   const tables = [...CORE_FEATURE.tables]
   for (const id of features) tables.push(...FEATURES[id].tables)
-  return tables
+  return [...new Set(tables)]
 }
 
-function routesFor(features: readonly FeatureId[]): string[] {
+export function routesFor(features: readonly FeatureId[]): string[] {
   const routes: string[] = CORE_FEATURE.routes.filter((route) => route === 'GET /notivora/health')
   if (hasConnectionFeature(features)) routes.push(...CONNECTION_ROUTES)
   for (const id of features) routes.push(...FEATURES[id].routes)
-  return routes
+  return [...new Set(routes)]
+}
+
+export function envFor(features: readonly FeatureId[]): string[] {
+  const env = [...CORE_FEATURE.env]
+  for (const id of features) env.push(...FEATURES[id].env)
+  return [...new Set(env)]
 }
 
 export function featureListReport(selection?: string | readonly string[] | null): FeatureListReport {
@@ -90,8 +92,8 @@ export function featureListReport(selection?: string | readonly string[] | null)
       return {
         id,
         features,
-        tables: uniqueCount(tablesFor(features)),
-        routes: uniqueCount(routesFor(features)),
+        tables: tablesFor(features).length,
+        routes: routesFor(features).length,
       }
     }),
     core: {

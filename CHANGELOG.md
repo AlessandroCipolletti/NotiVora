@@ -62,6 +62,8 @@
 - Consume action tokens from the notification workspace, keep a second action open, and keep replay from minting a new token.
 - Store browser push subscriptions, send with in-tree VAPID, and mark `web-push` tested. Preset `product` stays untested.
 - Revoke a gone push subscription, keep VAPID secrets out of config JSON, and keep push redaction off other channels.
+- Mark presets `product` and `workspace` tested after every member feature is tested. Generate the preset pages from the registry.
+- Write a routing policy on product and workspace init, document the member hook, and cover those presets with recipes.
 
 ## 0.0.0 - 2026-12-19
 

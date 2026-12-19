@@ -21,6 +21,8 @@ const recipes = [
   'discord-send',
   'action-link',
   'web-push-send',
+  'product-send',
+  'workspace-preset',
 ]
 
 for (const recipe of recipes) {

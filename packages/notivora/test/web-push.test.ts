@@ -337,11 +337,11 @@ test('CLI doctor JSON reports vapidConfigured and never prints the private key',
   assert.equal(report.vapidConfigured, true)
 })
 
-test('product preset stays untested', async () => {
+test('product preset page is tested', async () => {
   const { readFileSync } = await import('node:fs')
   const page = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '../../../docs/agents/presets/product.md'), 'utf8')
-  assert.equal(page.includes('Status: `untested`'), true)
-  assert.equal(page.includes('Status: `tested`'), false)
+  assert.equal(page.includes('Status: `tested`'), true)
+  assert.equal(page.includes('Status: `untested`'), false)
 })
 
 test('PUT JSON omits the endpoint and keys, and invalid input is 400', async () => {
