@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
@@ -766,4 +767,76 @@ test('createNotivoraWithOptions posts through the injected fetch', async () => {
   assert.equal(sent.status, 'sent')
   assert.equal(fake.requests.length, 1)
   assert.equal(fake.requests[0]?.from, FROM)
+})
+
+test('an empty Twilio SID makes doctor not ok when twilio-sms is selected', async () => {
+  await withEnv(
+    {
+      NOTIVORA_TWILIO_ACCOUNT_SID: undefined,
+      NOTIVORA_TWILIO_AUTH_TOKEN: PLANTED,
+      NOTIVORA_TWILIO_SMS_FROM: FROM,
+    },
+    async () => {
+      const client = createNotivora({
+        databaseUrl: sqliteMemoryUrl(`doctor-twilio-sid-${Date.now()}`),
+        features: [...FEATURES],
+      })
+      await client.migrate()
+      const report = await client.doctor()
+      assert.equal(report.ok, false)
+      assert.equal(report.twilioConfigured, false)
+      assert.equal(JSON.stringify(report).includes(PLANTED), false)
+    },
+  )
+})
+
+test('an install Twilio secret is used when the workspace has none', async () => {
+  const installToken = 'twilio_install_only_token'
+  await withEnv(
+    {
+      NOTIVORA_CONFIG_SECRET: 'notivora-config-secret-for-tests',
+      NOTIVORA_TWILIO_ACCOUNT_SID: undefined,
+      NOTIVORA_TWILIO_AUTH_TOKEN: undefined,
+      NOTIVORA_TWILIO_SMS_FROM: undefined,
+    },
+    async () => {
+      const fake = createTwilioFakeFetch()
+      const client = createNotivora({
+        databaseUrl: sqliteMemoryUrl(`twilio-install-${Date.now()}`),
+        features: [...FEATURES],
+        fetch: fake.fetch,
+      })
+      await client.migrate()
+      await client.config.setSecret({
+        provider: 'twilio-sms',
+        values: {
+          NOTIVORA_TWILIO_ACCOUNT_SID: 'ACinstall',
+          NOTIVORA_TWILIO_AUTH_TOKEN: installToken,
+          NOTIVORA_TWILIO_SMS_FROM: FROM,
+        },
+        actorSubjectId: 'admin-1',
+      })
+      const sent = await client.send({
+        idempotencyKey: 'twilio-install',
+        tenantId: 'ten_a',
+        to: { subjectId: 'user-1', phone: '+15555550199' },
+        category: 'transactional',
+        channels: ['sms'],
+        inline: { body: 'Hello' },
+      })
+      assert.equal(sent.status, 'sent')
+      assert.equal(
+        fake.requests[0]?.authorization,
+        `Basic ${Buffer.from(`ACinstall:${installToken}`).toString('base64')}`,
+      )
+    },
+  )
+})
+
+test('the notivora package does not depend on twilio', () => {
+  const pkg = JSON.parse(
+    readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '../package.json'), 'utf8'),
+  ) as { dependencies?: Record<string, string>; optionalDependencies?: Record<string, string> }
+  assert.equal(pkg.dependencies?.twilio, undefined)
+  assert.equal(pkg.optionalDependencies?.twilio, undefined)
 })
