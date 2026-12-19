@@ -39,6 +39,7 @@ export type {
   TransportResult,
 } from '../send/types.js'
 export type { PreferenceRow, PreferenceState } from '../preferences.js'
+export type { EndpointView, EndpointRole, RegisterChannel } from '../endpoints.js'
 export type { RoutingConfig, RoutingMode, RoutingRule } from '../routing.js'
 export {
   bindAuthvoraMemberRemoved,

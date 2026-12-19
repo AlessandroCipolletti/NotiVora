@@ -49,6 +49,7 @@ GitHub Actions: **`.github/workflows/ci.yml`** runs `pnpm run ci` on push/PR to 
 - `bindAuthvoraMemberRemoved`, `payvoraOwnerNotice`, and `actorNotice` are pure helpers exported from `notivora/types`. The package does not import AuthVora, Payvora, Filevora, or GenVora. Suggested template ids are documented, not built in.
 - Feature `twilio-sms` posts to Twilio with `fetch`. Tests use a fake `fetch`. A missing phone skips SMS with `ADDRESS_MISSING`. The Twilio webhook is not mounted.
 - Feature `vonage-sms` posts to the Vonage SMS JSON API with `fetch`. Tests use a fake `fetch`. It cannot be selected with `twilio-sms`. The Vonage webhook is not mounted. Vonage WhatsApp is unsupported.
+- Connection routes list, register, and revoke endpoints when `telegram`, `slack`, `discord`, or `web-push` is selected. Slack and Discord addresses stay out of list JSON. Preset `inbox` does not mount those routes. Slack and Discord send are not in this step.
 - `dispatch` claims due queued rows with SQL, retries on a fixed backoff, and `notivora dispatch` runs one batch.
 - `docs/agents/capabilities.json` must match `packages/notivora/capabilities.json` (`pnpm manifest:check`).
 - `scripts/release-lib.ts` holds `VERSION_FILES`, `NPM_PACKAGE_NAME`, and tarball rules.

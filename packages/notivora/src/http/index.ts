@@ -101,9 +101,14 @@ export function createNotivoraHandler(options: NotivoraHandlerOptions): (request
 
       const inboxReadMatch = path.match(new RegExp(`^${prefixPattern}/inbox/([^/]+)/read$`))
       const unsubscribeMatch = path.match(new RegExp(`^${prefixPattern}/unsubscribe/([^/]+)$`))
+      const endpointMatch = path.match(new RegExp(`^${prefixPattern}/endpoints/([^/]+)$`))
       const isInboxList = request.method === 'GET' && path === `${prefix}/inbox`
       const isInboxReadAll = request.method === 'POST' && path === `${prefix}/inbox/read-all`
       const isInboxRead = request.method === 'POST' && Boolean(inboxReadMatch)
+      const isEndpointsList = request.method === 'GET' && path === `${prefix}/endpoints`
+      const isEndpointsRegister = request.method === 'POST' && path === `${prefix}/endpoints`
+      const isEndpointsRevoke = request.method === 'DELETE' && Boolean(endpointMatch)
+      const isEndpoints = isEndpointsList || isEndpointsRegister || isEndpointsRevoke
       const isPreferencesGet = request.method === 'GET' && path === `${prefix}/preferences`
       const isPreferencesPut = request.method === 'PUT' && path === `${prefix}/preferences`
       const isUnsubscribe =
@@ -134,9 +139,14 @@ export function createNotivoraHandler(options: NotivoraHandlerOptions): (request
         }
       }
 
+      if (isEndpoints && !(await notifications.endpointsEnabled())) {
+        return json(404, { code: 'NOT_FOUND' })
+      }
+
       if (
         !isInbox &&
         !isPreferences &&
+        !isEndpoints &&
         !isInstallGet &&
         !isInstallPut &&
         !isTenantGet &&
@@ -164,6 +174,61 @@ export function createNotivoraHandler(options: NotivoraHandlerOptions): (request
       }
       if (isPreferences && !(await notifications.preferencesEnabled(auth.tenantId))) {
         return json(404, { code: 'NOT_FOUND' })
+      }
+      if (isEndpoints && !(await notifications.endpointsEnabled(auth.tenantId))) {
+        return json(404, { code: 'NOT_FOUND' })
+      }
+
+      if (isEndpointsList) {
+        try {
+          return json(
+            200,
+            await notifications.endpoints.list({
+              subjectId: auth.subjectId,
+              tenantId: auth.tenantId,
+              role: auth.role,
+            }),
+          )
+        } catch (error) {
+          if (isNotivoraError(error) && error.code === 'FEATURE_NOT_ENABLED') {
+            return json(404, { code: 'NOT_FOUND' })
+          }
+          throw error
+        }
+      }
+      if (isEndpointsRegister) {
+        if (auth.role !== 'owner') return json(403, { code: 'FORBIDDEN' })
+        if (!auth.tenantId) {
+          return json(400, { code: 'INVALID_INPUT', message: 'tenantId is required.' })
+        }
+        const body = await readBody(request)
+        return json(
+          200,
+          await notifications.endpoints.register({
+            tenantId: auth.tenantId,
+            channel: typeof body.channel === 'string' ? body.channel : '',
+            url: typeof body.url === 'string' ? body.url : '',
+          }),
+        )
+      }
+      if (isEndpointsRevoke) {
+        const endpointId = decodeURIComponent(endpointMatch?.[1] ?? '')
+        try {
+          return json(
+            200,
+            await notifications.endpoints.revoke({
+              id: endpointId,
+              subjectId: auth.subjectId,
+              tenantId: auth.tenantId,
+              role: auth.role,
+            }),
+          )
+        } catch (error) {
+          if (isNotivoraError(error) && error.code === 'FEATURE_NOT_ENABLED') {
+            return json(404, { code: 'NOT_FOUND' })
+          }
+          throw error
+        }
       }
 
       if (isPreferencesGet) {

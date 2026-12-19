@@ -48,6 +48,8 @@
 - Post Vonage destinations without a leading `+`, keep GSM text on the default type, and keep the API key out of stored error codes.
 - Keep the Resend webhook mounted when a workspace enables `resend`, and cancel queued security mail on bounce or complaint.
 - Cover Twilio install secrets, a missing SID, and the absence of a `twilio` dependency.
+- List, register, and revoke connection endpoints. Slack and Discord webhook URLs stay out of list JSON.
+- Replace a tenant webhook on re-register, mount connection routes from the workspace feature set, and keep doctor JSON free of webhook URLs.
 
 ## 0.0.0 - 2026-12-19
 

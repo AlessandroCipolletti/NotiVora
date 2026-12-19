@@ -1,4 +1,6 @@
+import { CONNECTION_ROUTES } from './ids.js'
 import { CORE_FEATURE, FEATURES, FEATURE_IDS, FEATURE_PRESETS, resolveFeatureSelection, type FeatureId } from './registry.js'
+import { hasConnectionFeature } from '../endpoints.js'
 import { secretKeysFor } from '../runtime/providers.js'
 
 export interface FeatureListEntry {
@@ -44,7 +46,8 @@ function tablesFor(features: readonly FeatureId[]): string[] {
 }
 
 function routesFor(features: readonly FeatureId[]): string[] {
-  const routes = [...CORE_FEATURE.routes]
+  const routes: string[] = CORE_FEATURE.routes.filter((route) => route === 'GET /notivora/health')
+  if (hasConnectionFeature(features)) routes.push(...CONNECTION_ROUTES)
   for (const id of features) routes.push(...FEATURES[id].routes)
   return routes
 }

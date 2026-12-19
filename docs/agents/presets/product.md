@@ -48,6 +48,9 @@ Do not create these host tables:
 - `GET /notivora/unsubscribe/:token`
 - `POST /notivora/unsubscribe/:token`
 - `POST /notivora/webhooks/resend`
+- `GET /notivora/endpoints`
+- `POST /notivora/endpoints`
+- `DELETE /notivora/endpoints/:id`
 - `PUT /notivora/push-subscriptions`
 - `DELETE /notivora/push-subscriptions/:id`
 

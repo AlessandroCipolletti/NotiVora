@@ -17,6 +17,7 @@ import { dispatchDue, type DispatchResult } from '../send/dispatch.js'
 import { sendNotification } from '../send/send.js'
 import type { SendInput, SendResult, TransportAdapter } from '../send/types.js'
 import { createInbox, type InboxApi } from '../inbox.js'
+import { createEndpoints, isEndpointsEnabled, type EndpointsApi } from '../endpoints.js'
 import {
   applyUnsubscribe,
   createPreferences,
@@ -89,6 +90,8 @@ export interface NotivoraClient {
   revokeUndelivered(input: { tenantId: string; subjectId: string }): Promise<{ cancelled: number }>
   inbox: InboxApi
   inboxEnabled(tenantId?: string): Promise<boolean>
+  endpoints: EndpointsApi
+  endpointsEnabled(tenantId?: string): Promise<boolean>
   preferences: PreferencesApi
   preferencesEnabled(tenantId?: string): Promise<boolean>
   unsubscribe(token: string): Promise<PreferenceRow>
@@ -209,6 +212,11 @@ export function createNotivoraWithOptions<
   const runtimeConfig = config.runtimeConfig ?? true
   const runtime = createRuntimeConfig({ databaseUrl: config.databaseUrl, installFeatures: features })
   const inbox = createInbox({ databaseUrl: config.databaseUrl, clock: config.clock })
+  const endpoints = createEndpoints({
+    databaseUrl: config.databaseUrl,
+    installFeatures: features,
+    clock: config.clock,
+  })
   const preferences = createPreferences({ databaseUrl: config.databaseUrl, clock: config.clock })
   const unsubscribeSecret = config.unsubscribeSecret ?? process.env.NOTIVORA_UNSUBSCRIBE_SECRET
   const unsubscribeBaseUrl = config.unsubscribeBaseUrl ?? process.env.NOTIVORA_UNSUBSCRIBE_BASE_URL
@@ -218,6 +226,20 @@ export function createNotivoraWithOptions<
     features,
     config: runtime,
     inbox,
+    endpoints: {
+      async list(input) {
+        if (autoMigrate) await migrate({ databaseUrl: config.databaseUrl, features })
+        return endpoints.list(input)
+      },
+      async revoke(input) {
+        if (autoMigrate) await migrate({ databaseUrl: config.databaseUrl, features })
+        return endpoints.revoke(input)
+      },
+      async register(input) {
+        if (autoMigrate) await migrate({ databaseUrl: config.databaseUrl, features })
+        return endpoints.register(input)
+      },
+    },
     preferences,
     async inboxEnabled(tenantId?: string) {
       const resolved = await resolveEffectiveFeatures({
@@ -226,6 +248,13 @@ export function createNotivoraWithOptions<
         tenantId,
       })
       return resolved.features.includes('in-app')
+    },
+    async endpointsEnabled(tenantId?: string) {
+      return isEndpointsEnabled({
+        databaseUrl: config.databaseUrl,
+        installFeatures: features,
+        tenantId,
+      })
     },
     async preferencesEnabled(tenantId?: string) {
       const resolved = await resolveEffectiveFeatures({

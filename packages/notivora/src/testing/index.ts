@@ -344,7 +344,12 @@ export async function createNotivoraForTests(options?: {
       const subjectId = headerValue(request, 'x-subject-id')
       if (!subjectId) return null
       const tenantId = headerValue(request, 'x-tenant-id')
-      return tenantId ? { subjectId, tenantId } : { subjectId }
+      const roleHeader = headerValue(request, 'x-role')
+      const role = roleHeader === 'owner' || roleHeader === 'member' ? roleHeader : undefined
+      if (tenantId && role) return { subjectId, tenantId, role }
+      if (tenantId) return { subjectId, tenantId }
+      if (role) return { subjectId, role }
+      return { subjectId }
     },
   })
   return {
