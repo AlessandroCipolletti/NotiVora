@@ -1,6 +1,6 @@
 # NotiVora
 
-Headless notification SDK. No NotiVora account and no hosted control plane.
+Headless notification SDK, no account, no control plane.
 
 AuthVora is identity, Payvora is money, Filevora is files, GenVora is generation, NotiVora is delivery. Packages do not import each other.
 

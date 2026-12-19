@@ -28,6 +28,7 @@ GitHub Actions: **`.github/workflows/ci.yml`** runs `pnpm run ci` on push/PR to 
 ## Layout
 
 - `packages/notivora` is the publishable package (`notivora`). Public imports are `notivora/server`, `notivora/http`, `notivora/types`, `notivora/testing`, `notivora/manifest`, and `notivora/mcp`.
+- Env prefix is `NOTIVORA_`. Table prefix is `notivora_`. This scaffold creates no tables.
 - `docs/agents/capabilities.json` must match `packages/notivora/capabilities.json` (`pnpm manifest:check`).
 - `scripts/release-lib.ts` holds `VERSION_FILES`, `NPM_PACKAGE_NAME`, and tarball rules.
 - `scripts/check-branding.js` fails if a leftover boilerplate package name appears in tracked files.

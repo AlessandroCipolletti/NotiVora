@@ -36,12 +36,18 @@ test('CLI help exits 0 for --help and for no args', () => {
   for (const args of [[], ['--help']]) {
     const result = spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8' })
     assert.equal(result.status, 0)
-    assert.match(result.stdout, /inspect/)
-    assert.match(result.stdout, /dispatch/)
+    for (const command of ['inspect', 'init', 'doctor', 'manifest', 'features', 'migrate', 'dispatch']) {
+      assert.match(result.stdout, new RegExp(command))
+    }
   }
 })
 
 test('CLI unknown command exits 1', () => {
   const result = spawnSync(process.execPath, [cli, 'send'], { encoding: 'utf8' })
+  assert.equal(result.status, 1)
+})
+
+test('CLI unknown command with --help still exits 1', () => {
+  const result = spawnSync(process.execPath, [cli, 'send', '--help'], { encoding: 'utf8' })
   assert.equal(result.status, 1)
 })

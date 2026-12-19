@@ -20,8 +20,9 @@ Options:
 `
 
 const args = process.argv.slice(2)
+const wantsHelp = args.length === 0 || args[0] === '--help' || args[0] === '-h'
 
-if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
+if (wantsHelp) {
   process.stdout.write(helpText)
   process.exit(0)
 }

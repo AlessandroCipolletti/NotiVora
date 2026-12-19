@@ -14,12 +14,19 @@ const REQUIRED_LLMS_LINKS = [
 ]
 
 const REQUIRED_LLMS_PHRASES = [
+  'Headless notification SDK, no account, no control plane.',
   'AuthVora is identity',
   'Payvora is money',
   'Filevora is files',
   'GenVora is generation',
   'NotiVora is delivery',
+  'Packages do not import each other.',
   'Nothing is tested yet',
+  'features list --json',
+  'inspect --json',
+  'init --preset <name> --dry-run',
+  'migrate',
+  'doctor --json',
 ]
 
 function canon(value) {
@@ -77,7 +84,7 @@ if (!Array.isArray(integrationRoot.tested_features) || integrationRoot.tested_fe
 const llmsPath = path.join(root, 'llms.txt')
 if (!existsSync(llmsPath)) fail('llms.txt is missing.')
 const llms = readFileSync(llmsPath, 'utf8')
-const llmsLines = llms.split(/\r?\n/)
+const llmsLines = llms.replace(/\n$/, '').split(/\r?\n/)
 if (llmsLines.length > 80) fail(`llms.txt has ${llmsLines.length} lines; the limit is 80.`)
 for (const link of REQUIRED_LLMS_LINKS) {
   if (!llms.includes(link)) fail(`llms.txt must link ${link}.`)
