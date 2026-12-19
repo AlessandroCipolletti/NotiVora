@@ -128,16 +128,18 @@ test('one open window stores latest_open_window and a later MessageSid is ambigu
   assert.equal(replies.calls.length, 1)
   const driver = await openDriver(databaseUrl)
   try {
-    const inbound = await driver.all<{ correlation: string; window_id: string | null }>(
-      'SELECT correlation, window_id FROM notivora_inbound_messages ORDER BY created_at, id',
+    const firstInbound = await driver.get<{ correlation: string; window_id: string | null }>(
+      "SELECT correlation, window_id FROM notivora_inbound_messages WHERE provider_event_id = 'SM_one'",
+    )
+    const secondInbound = await driver.get<{ correlation: string; window_id: string | null }>(
+      "SELECT correlation, window_id FROM notivora_inbound_messages WHERE provider_event_id = 'SM_two'",
     )
     const window = await driver.get<{ status: string; channel: string; address: string | null }>(
       'SELECT status, channel, address FROM notivora_reply_windows',
     )
-    assert.equal(inbound.length, 2)
-    assert.equal(inbound[0]?.correlation, 'latest_open_window')
-    assert.equal(inbound[1]?.correlation, 'ambiguous')
-    assert.equal(inbound[1]?.window_id, null)
+    assert.equal(firstInbound?.correlation, 'latest_open_window')
+    assert.equal(secondInbound?.correlation, 'ambiguous')
+    assert.equal(secondInbound?.window_id, null)
     assert.equal(window?.status, 'answered')
     assert.equal(window?.channel, 'sms')
     assert.equal(window?.address, PHONE)
@@ -539,6 +541,42 @@ test('a workspace auth token does not validate the install webhook path', async 
   } finally {
     if (previous === undefined) delete process.env.NOTIVORA_CONFIG_SECRET
     else process.env.NOTIVORA_CONFIG_SECRET = previous
+  }
+})
+
+test('policy until_expiry keeps the SMS window open and calls onReply twice', async () => {
+  const { notifications, handler, replies, databaseUrl } = await createNotivoraForTests({
+    features: [...FEATURES_ON],
+    clock: createClock(),
+  })
+  const sent = await notifications.send({
+    idempotencyKey: 'reply-twilio-until',
+    to: { subjectId: 'user-1', phone: PHONE },
+    category: 'transactional',
+    channels: ['sms'],
+    inline: { body: 'Any update?' },
+    expectsReply: { policy: 'until_expiry' },
+  })
+  for (const [sid, body] of [
+    ['SM_until_1', 'First.'],
+    ['SM_until_2', 'Second.'],
+  ] as const) {
+    const response = await handler(
+      webhookRequest({
+        fields: { MessageSid: sid, From: PHONE, To: '+15555550100', Body: body },
+      }),
+    )
+    assert.equal(response.status, 200)
+  }
+  assert.equal(replies.calls.length, 2)
+  assert.equal(replies.calls[0]?.notificationId, sent.notificationId)
+  assert.equal(replies.calls[1]?.correlation, 'latest_open_window')
+  const driver = await openDriver(databaseUrl)
+  try {
+    const window = await driver.get<{ status: string }>('SELECT status FROM notivora_reply_windows')
+    assert.equal(window?.status, 'open')
+  } finally {
+    await driver.close()
   }
 })
 

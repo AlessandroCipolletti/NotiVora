@@ -73,6 +73,7 @@
 - Load a received Resend email when the webhook omits the body, match thread ids without a substring scan, and keep a workspace reply domain off another workspace.
 - Accept signed Twilio SMS replies, store ambiguous SMS, ignore WhatsApp `From` values, and keep Vonage inbound unmounted.
 - Match Twilio `From` phones by digits, include extra form fields in the signature, and keep a workspace Twilio token off the install webhook.
+- Keep SES outbound configured without a reply domain, fall back when the SES peer is missing, and retry a SES 5xx.
 
 ## 0.0.0 - 2026-12-19
 

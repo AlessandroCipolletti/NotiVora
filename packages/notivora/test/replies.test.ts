@@ -607,6 +607,31 @@ test('the reply body cannot choose subjectId', async () => {
   assert.equal(replies.calls[0]?.subjectId, 'user-1')
 })
 
+test('a custom prefix serves the inbox reply route', async () => {
+  const { notifications, handler, replies } = await createNotivoraForTests({
+    features: [...FEATURES],
+    prefix: '/hooks',
+  })
+  const sent = await notifications.send({
+    idempotencyKey: 'reply-prefix',
+    to: { subjectId: 'user-1' },
+    category: 'transactional',
+    channels: ['in_app'],
+    inline: { title: 'Question', body: 'Prefixed?' },
+    expectsReply: true,
+  })
+  const deliveryId = await inboxDeliveryId(notifications, 'user-1')
+  const response = await handler(
+    new Request(`http://notivora.local/hooks/inbox/${deliveryId}/reply`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-subject-id': 'user-1' },
+      body: JSON.stringify({ text: 'Yes.' }),
+    }),
+  )
+  assert.equal(response.status, 200)
+  assert.equal(replies.calls[0]?.notificationId, sent.notificationId)
+})
+
 test('replies plus resend does not warn INBOUND_CHANNEL_MISSING', async () => {
   const missing = createNotivora({
     databaseUrl: sqliteMemoryUrl(`replies-resend-${Date.now()}`),

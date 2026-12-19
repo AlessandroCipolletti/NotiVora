@@ -6,7 +6,7 @@ Inbound is not in this step. `POST /notivora/webhooks/ses` is not mounted and re
 
 `from` is `NOTIVORA_EMAIL_FROM`. Region, access key, and secret are `NOTIVORA_SES_REGION`, `NOTIVORA_SES_ACCESS_KEY_ID`, and `NOTIVORA_SES_SECRET_ACCESS_KEY`. Read each value from the workspace secret, then the install secret, then the environment. Never log the secret access key. Doctor reports `sesConfigured` and `sesPeerInstalled` and never includes the secret.
 
-If `ses` is selected and the peer or the keys are missing, doctor `ok` is false. `send` to email throws `PEER_MISSING` when the peer is absent, and `PROVIDER_NOT_CONFIGURED` when the keys are missing. Construction does not throw. Preset `inbox` does not require the peer or the SES keys.
+If `ses` is selected and the peer or the keys are missing, doctor `ok` is false. `send` to email throws `PEER_MISSING` when the peer is absent, and `PROVIDER_NOT_CONFIGURED` when the keys are missing. An in-app send does not need the peer. When `routing` is on and the mode is `fallback`, a missing peer continues to the next channel. Construction does not throw. Preset `inbox` does not require the peer or the SES keys. `NOTIVORA_REPLY_DOMAIN` is listed for a later inbound step and is not required for outbound SES.
 
 Send uses the SDK send-email command with inline subject, text, and html. A template that only has `providerTemplateId` is rejected. A 4xx-equivalent error marks the delivery `failed`. Throttling and 5xx-equivalent errors retry with the dispatch backoff. A 4xx body that echoes the secret access key is stored as `PROVIDER_REJECTED`.
 

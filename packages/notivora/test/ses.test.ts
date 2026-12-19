@@ -729,6 +729,126 @@ test('CLI doctor JSON reports sesConfigured and never prints the secret', async 
   )
 })
 
+test('an in-app send succeeds when ses is selected and the peer is missing', async () => {
+  await withEnv(
+    {
+      NOTIVORA_SES_REGION: 'eu-west-1',
+      NOTIVORA_SES_ACCESS_KEY_ID: 'ses_test_access_key',
+      NOTIVORA_SES_SECRET_ACCESS_KEY: PLANTED,
+      NOTIVORA_EMAIL_FROM: 'noreply@notivora.test',
+    },
+    async () => {
+      const notifications = createNotivora({
+        databaseUrl: sqliteMemoryUrl(`ses-in-app-${Date.now()}`),
+        features: [...FEATURES],
+      })
+      await notifications.migrate()
+      const sent = await notifications.send({
+        idempotencyKey: 'ses-in-app-only',
+        to: { subjectId: 'user-1' },
+        category: 'transactional',
+        channels: ['in_app'],
+        inline: { title: 'Hello', body: 'World' },
+      })
+      assert.equal(sent.status, 'sent')
+      assert.equal(sent.deliveries[0]?.channel, 'in_app')
+    },
+  )
+})
+
+test('fallback continues to in-app when the SES peer is missing', async () => {
+  await withEnv(
+    {
+      NOTIVORA_SES_REGION: 'eu-west-1',
+      NOTIVORA_SES_ACCESS_KEY_ID: 'ses_test_access_key',
+      NOTIVORA_SES_SECRET_ACCESS_KEY: PLANTED,
+      NOTIVORA_EMAIL_FROM: 'noreply@notivora.test',
+    },
+    async () => {
+      const notifications = createNotivora({
+        databaseUrl: sqliteMemoryUrl(`ses-fallback-peer-${Date.now()}`),
+        features: ['in-app', 'ses', 'routing'],
+        routing: {
+          transactional: { mode: 'fallback', channels: ['email', 'in_app'] },
+        },
+      })
+      await notifications.migrate()
+      const sent = await notifications.send({
+        idempotencyKey: 'ses-fallback-peer',
+        to: { subjectId: 'user-1', email: 'a@example.com' },
+        category: 'transactional',
+        inline: { title: 'Hello', body: 'World' },
+      })
+      assert.equal(sent.deliveries.length, 1)
+      assert.equal(sent.deliveries[0]?.channel, 'in_app')
+      assert.equal(sent.deliveries[0]?.status, 'sent')
+    },
+  )
+})
+
+test('a 5xx-equivalent error retries', async () => {
+  const failed = createSesFakeClient({
+    error: Object.assign(new Error('unavailable'), {
+      name: 'InternalFailure',
+      $metadata: { httpStatusCode: 500 },
+    }),
+  })
+  const client = createNotivoraWithOptions({
+    databaseUrl: sqliteMemoryUrl(`ses-5xx-${Date.now()}`),
+    features: [...FEATURES],
+    sesClient: failed.client,
+    sesFallback: {
+      region: 'eu-west-1',
+      accessKeyId: 'ses_options_key',
+      secretAccessKey: PLANTED,
+      from: 'noreply@notivora.test',
+    },
+    sesIncludeEnv: false,
+  })
+  await client.migrate()
+  const queued = await client.send({
+    idempotencyKey: 'ses-5xx',
+    to: { subjectId: 'user-1', email: 'a@example.com' },
+    category: 'transactional',
+    channels: ['email'],
+    inline: { title: 'Hello', body: 'World' },
+  })
+  assert.equal(queued.deliveries.some((delivery) => delivery.channel === 'email' && delivery.status === 'queued'), true)
+})
+
+test('ses plus replies does not require a reply domain for outbound config', async () => {
+  const previous = process.env.NOTIVORA_CONFIG_SECRET
+  process.env.NOTIVORA_CONFIG_SECRET = 'notivora-config-secret-for-tests'
+  try {
+    const fake = createSesFakeClient()
+    const client = createNotivoraWithOptions({
+      databaseUrl: sqliteMemoryUrl(`ses-replies-config-${Date.now()}`),
+      features: ['in-app', 'ses', 'replies'],
+      sesClient: fake.client,
+      sesIncludeEnv: false,
+    })
+    await client.migrate()
+    await client.config.setSecret({
+      provider: 'ses',
+      values: {
+        NOTIVORA_SES_REGION: 'eu-west-1',
+        NOTIVORA_SES_ACCESS_KEY_ID: 'ses_config_key',
+        NOTIVORA_SES_SECRET_ACCESS_KEY: PLANTED,
+        NOTIVORA_EMAIL_FROM: 'noreply@notivora.test',
+      },
+      actorSubjectId: 'admin-1',
+    })
+    const listed = await client.config.get()
+    const report = await client.doctor()
+    assert.equal(listed.providers.find((provider) => provider.id === 'ses')?.configured, true)
+    assert.equal(report.sesConfigured, true)
+    assert.equal(JSON.stringify(listed).includes(PLANTED), false)
+  } finally {
+    if (previous === undefined) delete process.env.NOTIVORA_CONFIG_SECRET
+    else process.env.NOTIVORA_CONFIG_SECRET = previous
+  }
+})
+
 test('config.get reports ses configured and never returns the secret', async () => {
   const previous = process.env.NOTIVORA_CONFIG_SECRET
   process.env.NOTIVORA_CONFIG_SECRET = 'notivora-config-secret-for-tests'

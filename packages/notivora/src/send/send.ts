@@ -286,6 +286,7 @@ function emailUnready(error: unknown): boolean {
   return (
     isNotivoraError(error) &&
     (error.code === 'PROVIDER_NOT_CONFIGURED' ||
+      error.code === 'PEER_MISSING' ||
       error.code === 'TEMPLATE_DATA_INVALID' ||
       error.code === 'INVALID_INPUT')
   )
