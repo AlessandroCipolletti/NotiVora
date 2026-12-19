@@ -177,8 +177,14 @@ function renderEmail(channel: TemplateEmail, data: Record<string, string>): Temp
 }
 
 function channelsFor(definition: TemplateDefinition, locale: string | undefined): TemplateChannels {
-  if (locale && definition.locales?.[locale]?.channels) return definition.locales[locale]!.channels
-  return definition.channels
+  const fallback = {
+    ...definition.channels,
+    ...(definition.locales?.[definition.defaultLocale]?.channels ?? {}),
+  }
+  if (locale && definition.locales?.[locale]?.channels) {
+    return { ...fallback, ...definition.locales[locale]!.channels }
+  }
+  return fallback
 }
 
 export function renderTemplate(options: {
@@ -193,7 +199,7 @@ export function renderTemplate(options: {
   }
   const locale =
     options.locale && definition.locales?.[options.locale]?.channels ? options.locale : definition.defaultLocale
-  const source = channelsFor(definition, options.locale)
+  const source = channelsFor(definition, locale === definition.defaultLocale ? undefined : locale)
   const channels: RenderedChannels = {}
   if (source.email) channels.email = renderEmail(source.email, options.data)
   if (source.inApp) {

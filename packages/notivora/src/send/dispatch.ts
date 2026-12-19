@@ -1,6 +1,7 @@
 import { isoNow, systemClock, type Clock } from '../clock.js'
 import { withDriver } from '../runtime/config-store.js'
 import type { SqlDriver } from '../storage/driver.js'
+import type { RenderedChannels } from '../templates.js'
 import type { SendChannel, SendRecipient, TransportAdapter, TransportResult } from './types.js'
 
 const MAX_ATTEMPTS = 5
@@ -38,16 +39,38 @@ function recipientFrom(row: DueDeliveryRow, stored?: SendRecipient): SendRecipie
   return to
 }
 
-function readPayload(dataJson: string): { inline: { title?: string; body?: string }; to?: SendRecipient } {
+function readPayload(dataJson: string): {
+  inline: { title?: string; body?: string }
+  rendered?: RenderedChannels
+  to?: SendRecipient
+} {
   try {
     const parsed = JSON.parse(dataJson) as {
       inline?: { title?: string; body?: string }
+      rendered?: RenderedChannels
       to?: SendRecipient
     }
-    return { inline: parsed.inline ?? {}, to: parsed.to }
+    return { inline: parsed.inline ?? {}, rendered: parsed.rendered, to: parsed.to }
   } catch {
     return { inline: {} }
   }
+}
+
+function copyForChannel(
+  channel: string,
+  payload: { inline: { title?: string; body?: string }; rendered?: RenderedChannels },
+): { title?: string; body?: string } {
+  const rendered = payload.rendered
+  if (channel === 'email' && rendered?.email) {
+    if ('providerTemplateId' in rendered.email) return { title: rendered.email.providerTemplateId }
+    return { title: rendered.email.subject, body: rendered.email.html ?? rendered.email.text }
+  }
+  if (channel === 'sms' && rendered?.sms) return { body: rendered.sms.text }
+  if (channel === 'in_app' && rendered?.inApp) return { title: rendered.inApp.title, body: rendered.inApp.body }
+  if (channel === 'whatsapp' && rendered?.whatsapp) {
+    return { title: rendered.whatsapp.providerTemplate, body: rendered.whatsapp.language }
+  }
+  return payload.inline
 }
 
 function classify(result: void | TransportResult): { ok: true } | { ok: false; retry: boolean; errorCode: string } {
@@ -152,6 +175,7 @@ export async function dispatchDue(options: {
         [row.notification_id],
       )
       const payload = readPayload(notification?.data_json ?? '{}')
+      const copy = copyForChannel(current.channel, payload)
 
       let outcome: { ok: true } | { ok: false; retry: boolean; errorCode: string }
       try {
@@ -159,8 +183,8 @@ export async function dispatchDue(options: {
           await options.transport?.send({
             channel: current.channel as SendChannel,
             to: recipientFrom(current, payload.to),
-            title: payload.inline.title,
-            body: payload.inline.body,
+            title: copy.title,
+            body: copy.body,
           }),
         )
       } catch {

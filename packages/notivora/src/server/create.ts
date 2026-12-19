@@ -15,7 +15,7 @@ import { dispatchDue, type DispatchResult } from '../send/dispatch.js'
 import { sendNotification } from '../send/send.js'
 import type { SendInput, SendResult, TransportAdapter } from '../send/types.js'
 import { createInbox, type InboxApi } from '../inbox.js'
-import type { TemplateRegistry } from '../templates.js'
+import { defineTemplates, type TemplateRegistry } from '../templates.js'
 import { DEFAULT_AUTO_MIGRATE } from './defaults.js'
 
 export interface CreateNotivoraConfig<
@@ -120,6 +120,7 @@ export function createNotivoraWithOptions<
   const Runtime extends boolean = true,
 >(config: CreateNotivoraInternalConfig<F> & { runtimeConfig?: Runtime }): NotivoraClientFor<F, Runtime> {
   const features = selectedFeatures(config)
+  if (config.templates) defineTemplates(config.templates)
   const autoMigrate = config.autoMigrate ?? DEFAULT_AUTO_MIGRATE
   const runtimeConfig = config.runtimeConfig ?? true
   const runtime = createRuntimeConfig({ databaseUrl: config.databaseUrl, installFeatures: features })

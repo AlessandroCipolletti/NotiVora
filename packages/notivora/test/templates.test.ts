@@ -204,6 +204,98 @@ test('send with template throws FEATURE_NOT_ENABLED when templates is off', asyn
   )
 })
 
+test('rendered in-app copy is listed in the inbox', async () => {
+  const { notifications, handler } = await createNotivoraForTests({
+    features: ['in-app', 'templates'],
+    templates,
+  })
+  await notifications.send({
+    idempotencyKey: 'inbox-rendered',
+    to: { subjectId: 'user-1' },
+    category: 'product',
+    channels: ['in_app'],
+    template: 'invoice-paid',
+    data: { invoiceId: 'inv_1', name: 'Ada' },
+  })
+  const listed = await handler(
+    new Request('http://notivora.local/notivora/inbox', {
+      headers: { 'x-subject-id': 'user-1' },
+    }),
+  )
+  const body = (await listed.json()) as { items: Array<{ title: string | null; body: string | null }> }
+  assert.equal(body.items[0]?.title, 'Invoice inv_1')
+  assert.equal(body.items[0]?.body, 'Paid inv_1')
+})
+
+test('HTML escaping covers quotes and apostrophes, and extra data keys are allowed', async () => {
+  const { notifications, databaseUrl } = await createNotivoraForTests({
+    features: ['in-app', 'templates'],
+    templates,
+  })
+  await notifications.send({
+    idempotencyKey: 'escape-quotes',
+    to: { subjectId: 'user-1' },
+    category: 'product',
+    channels: ['in_app'],
+    template: 'invoice-paid',
+    data: { invoiceId: 'inv_1', name: `O'Reilly "A"`, extra: 'ignored' },
+  })
+  const payload = await storedPayload(databaseUrl)
+  assert.equal(payload.rendered?.email?.html, '<p>O&#39;Reilly &quot;A&quot;</p>')
+  assert.equal(payload.rendered?.email?.text, `Paid inv_1 O'Reilly "A"`)
+})
+
+test('a locale override keeps default channels that the locale does not replace', async () => {
+  const partial = defineTemplates({
+    notice: {
+      defaultLocale: 'en',
+      locales: {
+        it: { channels: { inApp: { title: 'Ciao {{name}}', body: 'IT {{name}}' } } },
+      },
+      data: {} as { name: string },
+      channels: {
+        inApp: { title: 'Hello {{name}}', body: 'EN {{name}}' },
+        email: { subject: 'Hello {{name}}', text: 'EN {{name}}', html: '<b>{{name}}</b>' },
+      },
+    },
+  })
+  const { notifications, databaseUrl } = await createNotivoraForTests({
+    features: ['in-app', 'templates'],
+    templates: partial,
+  })
+  await notifications.send({
+    idempotencyKey: 'partial-locale',
+    to: { subjectId: 'user-1', locale: 'it' },
+    category: 'product',
+    channels: ['in_app'],
+    template: 'notice',
+    data: { name: 'Ada' },
+  })
+  const payload = await storedPayload(databaseUrl)
+  assert.equal(payload.inline.title, 'Ciao Ada')
+  assert.equal(payload.rendered?.email?.subject, 'Hello Ada')
+})
+
+test('an empty template id throws and inserts nothing', async () => {
+  const { notifications, databaseUrl } = await createNotivoraForTests({
+    features: ['in-app', 'templates'],
+    templates,
+  })
+  await assert.rejects(
+    () =>
+      notifications.send({
+        idempotencyKey: 'empty-template',
+        to: { subjectId: 'user-1' },
+        category: 'product',
+        channels: ['in_app'],
+        template: '   ',
+        data: { invoiceId: 'inv_1', name: 'Ada' },
+      }),
+    (error: unknown) => error instanceof Error && 'code' in error && error.code === 'INVALID_INPUT',
+  )
+  assert.equal(await notificationCount(databaseUrl), 0)
+})
+
 test('inline send still works when templates are registered', async () => {
   const { notifications, handler } = await createNotivoraForTests({
     features: ['in-app', 'templates'],

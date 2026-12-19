@@ -68,8 +68,8 @@ function requireSendInput(input: SendInput): void {
   if (!(SEND_CATEGORIES as readonly string[]).includes(input.category)) {
     throw new NotivoraError('INVALID_INPUT', 'category must be security, transactional, or product.')
   }
-  if (input.template !== undefined && typeof input.template !== 'string') {
-    throw new NotivoraError('INVALID_INPUT', 'template must be a string.')
+  if (input.template !== undefined && (typeof input.template !== 'string' || input.template.trim() === '')) {
+    throw new NotivoraError('INVALID_INPUT', 'template must be a non-empty string.')
   }
   if (input.template !== undefined && input.inline) {
     throw new NotivoraError('INVALID_INPUT', 'Pass template or inline, not both.')
