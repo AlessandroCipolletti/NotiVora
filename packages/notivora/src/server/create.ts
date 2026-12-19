@@ -29,6 +29,7 @@ import { defineTemplates, type TemplateRegistry } from '../templates.js'
 import { createDeliveryTransport } from '../channels/transport.js'
 import { type FetchLike, type ResendCredentials } from '../channels/resend.js'
 import { handleResendWebhook, isResendWebhookEnabled, type ResendWebhookResult } from '../channels/resend-webhook.js'
+import { handleTwilioWebhook, isTwilioWebhookEnabled, type TwilioWebhookResult } from '../channels/twilio-webhook.js'
 import type { SmtpCredentials, SmtpSocketFactory } from '../channels/smtp.js'
 import type { BrevoCredentials } from '../channels/brevo.js'
 import type { SesCredentials, SesSendClient } from '../channels/ses.js'
@@ -123,6 +124,8 @@ export interface NotivoraClient {
   unsubscribe(token: string): Promise<PreferenceRow>
   resendWebhookEnabled(): Promise<boolean>
   handleResendWebhook(input: { rawBody: string; headers: Headers }): Promise<ResendWebhookResult>
+  twilioWebhookEnabled(): Promise<boolean>
+  handleTwilioWebhook(input: { url: string; rawBody: string; headers: Headers }): Promise<TwilioWebhookResult>
   links: LinksApi
   telegramWebhookEnabled(): Promise<boolean>
   handleTelegramWebhook(input: { rawBody: string; headers: Headers }): Promise<TelegramWebhookResult>
@@ -372,6 +375,26 @@ export function createNotivoraWithOptions<
         fallback: config.resendFallback,
         includeEnv: config.resendIncludeEnv,
         fetch: config.fetch,
+        onReply: config.onReply,
+      })
+    },
+    async twilioWebhookEnabled() {
+      return isTwilioWebhookEnabled({
+        databaseUrl: config.databaseUrl,
+        installFeatures: features,
+      })
+    },
+    async handleTwilioWebhook(input) {
+      if (autoMigrate) await migrate({ databaseUrl: config.databaseUrl, features })
+      return handleTwilioWebhook({
+        databaseUrl: config.databaseUrl,
+        installFeatures: features,
+        url: input.url,
+        rawBody: input.rawBody,
+        headers: input.headers,
+        clock: config.clock,
+        fallback: config.twilioFallback,
+        includeEnv: config.twilioIncludeEnv,
         onReply: config.onReply,
       })
     },

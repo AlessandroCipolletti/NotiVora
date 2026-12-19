@@ -102,6 +102,19 @@ export function createNotivoraHandler(options: NotivoraHandlerOptions): (request
         return json(result.status, result.body)
       }
 
+      if (request.method === 'POST' && path === `${prefix}/webhooks/twilio`) {
+        if (!(await notifications.twilioWebhookEnabled())) {
+          return json(404, { code: 'NOT_FOUND' })
+        }
+        const rawBody = await request.text()
+        const result = await notifications.handleTwilioWebhook({
+          url: request.url,
+          rawBody,
+          headers: request.headers,
+        })
+        return json(result.status, result.body)
+      }
+
       if (request.method === 'POST' && path === `${prefix}/webhooks/telegram`) {
         if (!(await notifications.telegramWebhookEnabled())) {
           return json(404, { code: 'NOT_FOUND' })

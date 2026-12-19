@@ -15,6 +15,21 @@ export function usablePhone(phone: string | undefined): string | undefined {
   return value ? value : undefined
 }
 
+export function normalizePhone(phone: string | undefined): string | undefined {
+  const value = usablePhone(phone)
+  if (!value) return undefined
+  const plus = value.startsWith('+')
+  const digits = value.replace(/\D/g, '')
+  if (!digits) return undefined
+  return plus ? `+${digits}` : digits
+}
+
+export function phonesMatch(left: string | undefined, right: string | undefined): boolean {
+  const a = usablePhone(left)?.replace(/\D/g, '') ?? ''
+  const b = usablePhone(right)?.replace(/\D/g, '') ?? ''
+  return a.length > 0 && a === b
+}
+
 export function addressFor(channel: SendChannel, to: { subjectId: string; email?: string; phone?: string }): string | null {
   if (channel === 'email') return to.email ?? null
   if (channel === 'sms' || channel === 'whatsapp') return usablePhone(to.phone) ?? null

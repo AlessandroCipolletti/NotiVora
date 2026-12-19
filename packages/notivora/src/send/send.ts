@@ -729,6 +729,7 @@ export async function sendNotification(options: {
     const notificationId = randomUUID()
     let replyTokenHash: string | null = null
     const emailPlan = plans.find((plan) => plan.channels.includes('email'))
+    const smsPlan = plans.find((plan) => plan.channels.includes('sms'))
     if (expectsReply && first && emailPlan && options.features.includes('resend')) {
       const domain = await resolveResendReplyDomain({
         databaseUrl: options.databaseUrl,
@@ -867,8 +868,16 @@ export async function sendNotification(options: {
             subjectId: recipients[0].subjectId,
             expectsReply,
             createdAt,
-            channel: replyTokenHash ? 'email' : 'in_app',
-            address: recipients[0].email ? recipients[0].email.trim().toLowerCase() : null,
+            channel: replyTokenHash ? 'email' : smsPlan ? 'sms' : 'in_app',
+            address: replyTokenHash
+              ? recipients[0].email
+                ? recipients[0].email.trim().toLowerCase()
+                : null
+              : smsPlan
+                ? (usablePhone(recipients[0].phone) ?? null)
+                : recipients[0].email
+                  ? recipients[0].email.trim().toLowerCase()
+                  : null,
             replyTokenHash,
           })
         }

@@ -1,6 +1,6 @@
 # Replies
 
-Feature `replies` opens a reply window when `send` includes `expectsReply`. The in-app inbox accepts text. A Resend `email.received` event can attach to that window. The host receives `onReply` once per stored inbound row. SES inbound, Twilio inbound, Telegram replies, WhatsApp, and Slack or Discord thread replies wait for later steps.
+Feature `replies` opens a reply window when `send` includes `expectsReply`. The in-app inbox accepts text. A Resend `email.received` event or a signed Twilio SMS can attach to that window. The host receives `onReply` once per stored inbound row. SES inbound, Telegram replies, WhatsApp, and Slack or Discord thread replies wait for later steps.
 
 Selecting `replies` migrates `notivora_reply_windows` and `notivora_inbound_messages`. Audio bytes are not stored. `media` is the pointer `{ contentType, providerMediaId, byteLength }` only.
 
@@ -50,6 +50,17 @@ Correlation order:
 4. Otherwise `ambiguous`, `window_id` is null, and the row is still stored
 
 Text is truncated to 8192. The body is not logged. Policy `first` closes the chosen window only. Ambiguous mail does not close every window and does not call `onAction`.
+
+## Twilio inbound
+
+`POST /notivora/webhooks/twilio` correlates inbound SMS only when both `twilio-sms` and `replies` are selected. If `replies` is off, the webhook returns 200 after the signature check and writes only the provider event.
+
+Find open windows whose notification has an SMS delivery to this `From` phone. Match the digits, so spaces, dashes, and a missing leading `+` still match.
+
+- One window: correlation `latest_open_window`, attach it, and close it when policy is `first`
+- Zero or more than one: correlation `ambiguous`, `window_id` is null, and windows stay open
+
+A later SMS with a new `MessageSid` after the window is closed stores `ambiguous` and does not call `onReply`. Ambiguous SMS with more than one open window still calls `onReply` and does not call `onAction`. `Body` is truncated to 8192 and is not logged. A `From` that starts with `whatsapp:` returns 200 and writes nothing.
 
 ## Doctor
 

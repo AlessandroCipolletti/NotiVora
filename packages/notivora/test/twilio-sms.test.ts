@@ -198,8 +198,21 @@ test('features telegram does not require Twilio env and doctor stays ok', async 
   )
 })
 
-test('the Twilio webhook is not mounted and returns 404', async () => {
+test('the Twilio webhook is mounted and rejects a missing signature', async () => {
   const { handler } = await createNotivoraForTests({ features: [...FEATURES] })
+  const response = await handler(
+    new Request('http://notivora.local/notivora/webhooks/twilio', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: 'Body=hi',
+    }),
+  )
+  assert.equal(response.status, 401)
+  assert.deepEqual(await response.json(), { code: 'INBOUND_SIGNATURE_INVALID' })
+})
+
+test('the Twilio webhook returns 404 when twilio-sms is not selected', async () => {
+  const { handler } = await createNotivoraForTests({ features: 'inbox' })
   const response = await handler(
     new Request('http://notivora.local/notivora/webhooks/twilio', {
       method: 'POST',

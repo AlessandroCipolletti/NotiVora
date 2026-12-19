@@ -1,6 +1,6 @@
 # Twilio SMS
 
-Feature `twilio-sms` sends SMS with `fetch` to `POST https://api.twilio.com/2010-04-01/Accounts/<sid>/Messages.json`. Do not add the `twilio` npm package. Inbound waits for a later step. The webhook route is not mounted. `POST /notivora/webhooks/twilio` returns 404.
+Feature `twilio-sms` sends SMS with `fetch` to `POST https://api.twilio.com/2010-04-01/Accounts/<sid>/Messages.json`. Do not add the `twilio` npm package. `POST /notivora/webhooks/twilio` is mounted when `twilio-sms` is selected. It does not use `authenticate`.
 
 The account SID is `NOTIVORA_TWILIO_ACCOUNT_SID`. The auth token is `NOTIVORA_TWILIO_AUTH_TOKEN`. `From` is `NOTIVORA_TWILIO_SMS_FROM`. Read each value from the workspace secret, then the install secret, then the environment. The send input cannot override `From`. Never log the token. Doctor reports `twilioConfigured` and never includes the token.
 
@@ -11,6 +11,16 @@ The address is `to.phone`, or the phone returned by `resolveRecipient`. A blank 
 HTTP 2xx marks the delivery `sent` and stores Twilio's `sid` as `provider_message_id`. HTTP 4xx marks `failed`. HTTP 5xx or a thrown fetch retries with the dispatch backoff. The POST body is form fields `To`, `From`, and `Body`.
 
 Selecting `twilio-sms` migrates `notivora_suppressions` and `notivora_provider_events`. Phone suppressions are used later.
+
+## Webhooks
+
+Verify `X-Twilio-Signature` over the full URL plus the form parameters with `NOTIVORA_TWILIO_AUTH_TOKEN`. The URL is the public URL Twilio posted to, including the query string. Read that token from the install secret, then the environment. A workspace token does not validate this install path. A missing or bad signature returns 401 `{ code: 'INBOUND_SIGNATURE_INVALID' }` and writes no row. Never log the token or `Body`.
+
+Read `MessageSid`, `From`, `To`, and `Body`. Dedup on `notivora_provider_events` with provider `twilio` and `event_id` = `MessageSid`. A duplicate returns 200 and does not call `onReply` again.
+
+When `replies` is also selected, one open SMS window for that `From` phone attaches as `latest_open_window`. Phone match uses the digits, so spaces, dashes, and a missing leading `+` still match. Zero or more than one open window stores `ambiguous`. See [Replies](replies.md). If `replies` is off, the webhook returns 200 after the signature check and writes only the provider event. Replies are dropped until the feature is on.
+
+A `From` that starts with `whatsapp:` returns 200 and writes nothing in this step. WhatsApp replies wait for a later step.
 
 `twilio-sms` cannot be selected with `vonage-sms`. `createNotivora({ features: 'twilio-sms,vonage-sms' })` throws `PROVIDER_GROUP_CONFLICT`.
 

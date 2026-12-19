@@ -24,6 +24,7 @@ const recipes = [
   'web-push-send',
   'reply-in-app',
   'reply-resend-fake',
+  'reply-twilio-fake',
   'product-send',
   'workspace-preset',
 ]

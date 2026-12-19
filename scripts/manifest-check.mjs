@@ -241,7 +241,9 @@ for (const phrase of [
   'twilioConfigured',
   'ADDRESS_MISSING',
   'Messages.json',
-  'returns 404',
+  'X-Twilio-Signature',
+  'INBOUND_SIGNATURE_INVALID',
+  'whatsapp:',
   'blank phone',
   'cannot override `From`',
 ]) {
@@ -616,6 +618,9 @@ if (!integrationRoot.recipes.includes('reply-in-app')) {
 }
 if (!integrationRoot.recipes.includes('reply-resend-fake')) {
   fail('integration recipes must include reply-resend-fake.')
+}
+if (!integrationRoot.recipes.includes('reply-twilio-fake')) {
+  fail('integration recipes must include reply-twilio-fake.')
 }
 if (!integrationRoot.recipes.includes('workspace-fanout')) {
   fail('integration recipes must include workspace-fanout.')

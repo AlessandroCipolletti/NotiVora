@@ -71,6 +71,8 @@
 - Keep inbox replies on sent rows for the callback subject and tenant, mark a past window `expired`, and store an audio pointer without bytes.
 - Correlate Resend inbound mail to an open reply window, store ambiguous mail, and keep SMTP send-only.
 - Load a received Resend email when the webhook omits the body, match thread ids without a substring scan, and keep a workspace reply domain off another workspace.
+- Accept signed Twilio SMS replies, store ambiguous SMS, ignore WhatsApp `From` values, and keep Vonage inbound unmounted.
+- Match Twilio `From` phones by digits, include extra form fields in the signature, and keep a workspace Twilio token off the install webhook.
 
 ## 0.0.0 - 2026-12-19
 
