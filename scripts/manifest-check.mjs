@@ -123,12 +123,25 @@ if (templatesFeature?.status !== 'present' || templatesFeature?.tested !== true)
 if (!existsSync(path.join(root, 'docs/agents/templates.md'))) {
   fail('docs/agents/templates.md is missing.')
 }
+const templatesPage = readFileSync(path.join(root, 'docs/agents/templates.md'), 'utf8')
+for (const phrase of ['defineTemplates', 'TEMPLATE_UNKNOWN', 'TEMPLATE_DATA_INVALID', 'send({ template, data })']) {
+  if (!templatesPage.includes(phrase)) fail(`templates page must contain: ${phrase}`)
+}
 const preferencesFeature = capabilitiesPkg.features?.preferences
 if (preferencesFeature?.status !== 'present' || preferencesFeature?.tested !== true) {
   fail('feature preferences must be present and tested.')
 }
 if (!existsSync(path.join(root, 'docs/agents/preferences.md'))) {
   fail('docs/agents/preferences.md is missing.')
+}
+const preferencesPage = readFileSync(path.join(root, 'docs/agents/preferences.md'), 'utf8')
+for (const phrase of [
+  'PREFERENCE_LOCKED',
+  'UNSUBSCRIBE_INVALID',
+  'NOTIVORA_UNSUBSCRIBE_SECRET',
+  'POST /notivora/unsubscribe/:token',
+]) {
+  if (!preferencesPage.includes(phrase)) fail(`preferences page must contain: ${phrase}`)
 }
 
 for (const [featureId, feature] of Object.entries(capabilitiesPkg.features ?? {})) {

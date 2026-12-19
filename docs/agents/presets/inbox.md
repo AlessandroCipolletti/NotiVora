@@ -60,7 +60,7 @@ await notifications.send({
 })
 ```
 
-An `in_app` delivery is `sent` immediately. `read_at` stays null until the subject marks it read.
+An `in_app` delivery is `sent` immediately unless `sendAt` is in the future. The inbox lists only `sent` rows. `read_at` stays null until the subject marks it read.
 
 ## Tests
 

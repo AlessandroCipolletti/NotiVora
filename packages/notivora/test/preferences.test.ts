@@ -385,6 +385,108 @@ test('GET preferences requires auth and preference routes stay off when the feat
     }),
   )
   assert.equal(missing.status, 404)
+  const unsubscribeOff = await inbox.handler(
+    new Request('http://notivora.local/notivora/unsubscribe/not-a-token', { method: 'POST' }),
+  )
+  assert.equal(unsubscribeOff.status, 404)
+})
+
+test('GET unsubscribe writes opted_out and a spoofed preferences query does not change the subject', async () => {
+  const { handler, databaseUrl } = await createNotivoraForTests({ features: [...FEATURES] })
+  const token = createUnsubscribeToken({
+    secret: 'test-unsubscribe-secret',
+    subjectId: 'user-1',
+    category: 'transactional',
+    channel: 'email',
+  })
+  const opened = await handler(new Request(`http://notivora.local/notivora/unsubscribe/${token}`))
+  assert.equal(opened.status, 200)
+  assert.deepEqual(await preferenceRows(databaseUrl), [
+    { subject_id: 'user-1', tenant_id: '', category: 'transactional', channel: 'email', state: 'opted_out' },
+  ])
+
+  await handler(
+    new Request('http://notivora.local/notivora/preferences', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json', 'x-subject-id': 'user-2' },
+      body: JSON.stringify({ category: 'product', channel: 'in_app', state: 'opted_out' }),
+    }),
+  )
+  const listed = await handler(
+    new Request('http://notivora.local/notivora/preferences?subjectId=user-2', {
+      headers: { 'x-subject-id': 'user-1' },
+    }),
+  )
+  const body = (await listed.json()) as { items: Array<{ subjectId: string; category: string }> }
+  assert.equal(body.items.every((item) => item.subjectId === 'user-1'), true)
+  assert.equal(body.items.some((item) => item.category === 'transactional'), true)
+})
+
+test('opting out of transactional email skips that channel', async () => {
+  const { notifications, handler } = await createNotivoraForTests({ features: [...FEATURES] })
+  await handler(
+    new Request('http://notivora.local/notivora/preferences', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json', 'x-subject-id': 'user-1' },
+      body: JSON.stringify({ category: 'transactional', channel: 'email', state: 'opted_out' }),
+    }),
+  )
+  const sent = await notifications.send({
+    idempotencyKey: 'transactional-email-opt-out',
+    to: { subjectId: 'user-1', email: 'a@example.com' },
+    category: 'transactional',
+    channels: ['email', 'in_app'],
+    inline: { title: 'Receipt', body: 'Paid' },
+  })
+  assert.equal(sent.deliveries.length, 1)
+  assert.equal(sent.deliveries[0]?.channel, 'in_app')
+})
+
+test('PUT preferences requires auth and tenantScoped without a tenant is rejected', async () => {
+  const { handler } = await createNotivoraForTests({ features: [...FEATURES] })
+  const unauthenticated = await handler(
+    new Request('http://notivora.local/notivora/preferences', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ category: 'product', channel: 'email', state: 'opted_out' }),
+    }),
+  )
+  assert.equal(unauthenticated.status, 401)
+
+  const missingTenant = await handler(
+    new Request('http://notivora.local/notivora/preferences', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json', 'x-subject-id': 'user-1' },
+      body: JSON.stringify({
+        category: 'product',
+        channel: 'email',
+        state: 'opted_out',
+        tenantScoped: true,
+      }),
+    }),
+  )
+  assert.equal(missingTenant.status, 400)
+  assert.equal(((await missingTenant.json()) as { code: string }).code, 'INVALID_INPUT')
+})
+
+test('a workspace that enables preferences can still accept an unsubscribe token', async () => {
+  const { notifications, handler, databaseUrl } = await createNotivoraForTests({ features: 'inbox' })
+  await notifications.config.setFeatures({
+    tenantId: 'ten_1',
+    features: ['in-app', 'resend', 'preferences'],
+    actorSubjectId: 'admin-1',
+  })
+  const token = createUnsubscribeToken({
+    secret: 'test-unsubscribe-secret',
+    subjectId: 'user-1',
+    category: 'product',
+    channel: 'email',
+  })
+  const opened = await handler(new Request(`http://notivora.local/notivora/unsubscribe/${token}`, { method: 'POST' }))
+  assert.equal(opened.status, 200)
+  assert.deepEqual(await preferenceRows(databaseUrl), [
+    { subject_id: 'user-1', tenant_id: '', category: 'product', channel: 'email', state: 'opted_out' },
+  ])
 })
 
 test('a custom prefix is used in List-Unsubscribe and the unsubscribe route', async () => {

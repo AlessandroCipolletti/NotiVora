@@ -34,6 +34,6 @@ await notifications.send({
 `{{name}}` is replaced with `data.name`. Extra data keys are allowed. HTML values escape `&`, `<`, `>`, `"`, and `'`. Subject and text stay raw. `to.locale` is used when that locale exists on the template, otherwise `defaultLocale`. A locale override keeps default channels that the locale does not replace.
 
 - `TEMPLATE_UNKNOWN`: the template id is not registered.
-- `TEMPLATE_DATA_INVALID`: a placeholder has no data key, or a channel mixes inline copy and `providerTemplateId`.
+- `TEMPLATE_DATA_INVALID`: a placeholder has no data key, a channel mixes inline copy and `providerTemplateId`, or the template still contains an unknown placeholder. Values in `data` may contain `{{`.
 
 Selecting `templates` adds no table and no route. If `templates` is not selected, `send({ template })` throws `FEATURE_NOT_ENABLED`.

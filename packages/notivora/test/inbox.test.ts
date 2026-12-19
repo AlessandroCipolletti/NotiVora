@@ -347,6 +347,49 @@ test('send to in_app throws CHANNEL_NOT_ENABLED when in-app is off', async () =>
   )
 })
 
+test('a future in-app send stays out of the inbox until it is sent', async () => {
+  let current = new Date('2026-01-01T00:00:00.000Z')
+  const clock: Clock = {
+    now() {
+      return current
+    },
+  }
+  const { notifications, handler } = await createNotivoraForTests({ clock })
+  const sent = await notifications.send({
+    idempotencyKey: 'later-inbox',
+    to: { subjectId: 'user-a' },
+    category: 'product',
+    channels: ['in_app'],
+    inline: { title: 'Later' },
+    sendAt: '2026-01-01T01:00:00.000Z',
+  })
+  assert.equal(sent.status, 'queued')
+  const hidden = await handler(
+    new Request('http://notivora.local/notivora/inbox', {
+      headers: { 'x-subject-id': 'user-a' },
+    }),
+  )
+  assert.equal(((await hidden.json()) as { items: unknown[] }).items.length, 0)
+  const queuedRead = await handler(
+    new Request(`http://notivora.local/notivora/inbox/${sent.deliveries[0]?.id}/read`, {
+      method: 'POST',
+      headers: { 'x-subject-id': 'user-a' },
+    }),
+  )
+  assert.equal(queuedRead.status, 404)
+
+  current = new Date('2026-01-01T01:00:00.000Z')
+  await notifications.dispatch()
+  const visible = await handler(
+    new Request('http://notivora.local/notivora/inbox', {
+      headers: { 'x-subject-id': 'user-a' },
+    }),
+  )
+  const body = (await visible.json()) as { items: Array<{ title: string | null }> }
+  assert.equal(body.items.length, 1)
+  assert.equal(body.items[0]?.title, 'Later')
+})
+
 test('health still skips authenticate when inbox is mounted', async () => {
   const notifications = await ready()
   const handler = handlerFor(notifications, null)

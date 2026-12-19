@@ -296,6 +296,48 @@ test('an empty template id throws and inserts nothing', async () => {
   assert.equal(await notificationCount(databaseUrl), 0)
 })
 
+test('an unknown placeholder throws and data may contain braces', async () => {
+  const unknown = defineTemplates({
+    notice: {
+      defaultLocale: 'en',
+      data: {} as { name: string },
+      channels: { inApp: { title: 'Hello {{bad-name}}', body: 'Body' } },
+    },
+  })
+  const broken = await createNotivoraForTests({
+    features: ['in-app', 'templates'],
+    templates: unknown,
+  })
+  await assert.rejects(
+    () =>
+      broken.notifications.send({
+        idempotencyKey: 'unknown-placeholder',
+        to: { subjectId: 'user-1' },
+        category: 'product',
+        channels: ['in_app'],
+        template: 'notice',
+        data: { name: 'Ada' },
+      }),
+    (error: unknown) => error instanceof Error && 'code' in error && error.code === 'TEMPLATE_DATA_INVALID',
+  )
+  assert.equal(await notificationCount(broken.databaseUrl), 0)
+
+  const { notifications, databaseUrl } = await createNotivoraForTests({
+    features: ['in-app', 'templates'],
+    templates,
+  })
+  await notifications.send({
+    idempotencyKey: 'braces-in-data',
+    to: { subjectId: 'user-1' },
+    category: 'product',
+    channels: ['in_app'],
+    template: 'invoice-paid',
+    data: { invoiceId: 'inv_1', name: 'Ada {{x}}' },
+  })
+  const payload = await storedPayload(databaseUrl)
+  assert.equal(payload.rendered?.email?.text, 'Paid inv_1 Ada {{x}}')
+})
+
 test('inline send still works when templates are registered', async () => {
   const { notifications, handler } = await createNotivoraForTests({
     features: ['in-app', 'templates'],
