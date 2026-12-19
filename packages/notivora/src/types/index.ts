@@ -40,3 +40,15 @@ export type {
 } from '../send/types.js'
 export type { PreferenceRow, PreferenceState } from '../preferences.js'
 export type { RoutingConfig, RoutingMode, RoutingRule } from '../routing.js'
+export {
+  bindAuthvoraMemberRemoved,
+  payvoraOwnerNotice,
+  actorNotice,
+} from '../sibling-notices.js'
+export type {
+  AuthvoraMemberRemovedClient,
+  PayvoraOwnerNotice,
+  ActorNotice,
+  ActorNoticeSingle,
+  ActorNoticeShared,
+} from '../sibling-notices.js'

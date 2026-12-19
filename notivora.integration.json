@@ -33,5 +33,5 @@
     "device_tokens",
     "push_subscriptions"
   ],
-  "recipes": ["core-send", "inbox-send", "resend-send", "resend-bounce", "authvora-send-mail", "smtp-send", "brevo-template-send", "workspace-fanout"]
+  "recipes": ["core-send", "inbox-send", "resend-send", "resend-bounce", "authvora-send-mail", "smtp-send", "brevo-template-send", "workspace-fanout", "payvora-owner-notice", "actor-notice"]
 }

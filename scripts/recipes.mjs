@@ -12,6 +12,8 @@ const recipes = [
   'smtp-send',
   'brevo-template-send',
   'workspace-fanout',
+  'payvora-owner-notice',
+  'actor-notice',
 ]
 
 for (const recipe of recipes) {

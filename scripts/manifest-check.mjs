@@ -14,6 +14,9 @@ const REQUIRED_LLMS_LINKS = [
   'docs/agents/presets/inbox.md',
   'docs/agents/presets/transactional-email.md',
   'docs/agents/coexistence-authvora.md',
+  'docs/agents/coexistence-payvora.md',
+  'docs/agents/coexistence-filevora.md',
+  'docs/agents/coexistence-genvora.md',
 ]
 
 const REQUIRED_ADRS = [
@@ -345,6 +348,12 @@ if (!integrationRoot.recipes.includes('brevo-template-send')) {
 if (!integrationRoot.recipes.includes('workspace-fanout')) {
   fail('integration recipes must include workspace-fanout.')
 }
+if (!integrationRoot.recipes.includes('payvora-owner-notice')) {
+  fail('integration recipes must include payvora-owner-notice.')
+}
+if (!integrationRoot.recipes.includes('actor-notice')) {
+  fail('integration recipes must include actor-notice.')
+}
 
 const llmsPath = path.join(root, 'llms.txt')
 if (!existsSync(llmsPath)) fail('llms.txt is missing.')
@@ -383,8 +392,52 @@ for (const phrase of [
   'tenant_invite',
   'AuthVora still issues the token',
   'NotiVora only delivers',
+  'bindAuthvoraMemberRemoved',
+  'users.get',
+  'GET /v1/tenants/:id/members',
+  'audiences',
 ]) {
   if (!coexistenceAuthvora.includes(phrase)) fail(`coexistence-authvora page must contain: ${phrase}`)
+}
+const coexistence = readFileSync(path.join(root, 'docs/agents/coexistence.md'), 'utf8')
+for (const phrase of [
+  'coexistence-authvora.md',
+  'coexistence-payvora.md',
+  'coexistence-filevora.md',
+  'coexistence-genvora.md',
+]) {
+  if (!coexistence.includes(phrase)) fail(`coexistence page must link ${phrase}`)
+}
+for (const [file, phrases] of [
+  [
+    'docs/agents/coexistence-payvora.md',
+    [
+      'payvoraOwnerNotice',
+      'invoice-paid',
+      'payment-failed',
+      'trial-ending',
+      'does not import',
+      'same database URL',
+      'They pass `to`',
+      'founder',
+      'audiences',
+      'actorSubjectId',
+    ],
+  ],
+  [
+    'docs/agents/coexistence-filevora.md',
+    ['actorNotice', 'file-ready', 'does not import', 'same database URL', 'audiences'],
+  ],
+  [
+    'docs/agents/coexistence-genvora.md',
+    ['actorNotice', 'generation-ready', 'does not import', 'same database URL', 'audiences'],
+  ],
+]) {
+  if (!existsSync(path.join(root, file))) fail(`${file} is missing.`)
+  const page = readFileSync(path.join(root, file), 'utf8')
+  for (const phrase of phrases) {
+    if (!page.includes(phrase)) fail(`${file} must contain: ${phrase}`)
+  }
 }
 
 const presetPagePath = path.join(root, 'docs/agents/presets/inbox.md')

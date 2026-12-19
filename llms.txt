@@ -32,6 +32,9 @@ Presets inbox and transactional-email are tested. Other channels are not tested.
 - [Limitations](docs/limitations.md)
 - [Coexistence](docs/agents/coexistence.md)
 - [AuthVora coexistence](docs/agents/coexistence-authvora.md)
+- [Payvora coexistence](docs/agents/coexistence-payvora.md)
+- [Filevora coexistence](docs/agents/coexistence-filevora.md)
+- [GenVora coexistence](docs/agents/coexistence-genvora.md)
 - [Runtime config](docs/agents/runtime-config.md)
 
 ## ADRs

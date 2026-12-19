@@ -39,7 +39,7 @@ export function inspectPackage(cwd: string): InspectReport {
   if (names.has('authvora')) {
     preset = 'transactional-email'
     why = 'package.json depends on authvora. Suggest transactional-email and createAuthvoraSendMail.'
-    bridges.push('createAuthvoraSendMail')
+    bridges.push('createAuthvoraSendMail', 'bindAuthvoraMemberRemoved')
   } else if (names.has('payvora')) {
     preset = 'workspace'
     why = 'package.json depends on payvora. Suggest workspace and payvoraOwnerNotice.'

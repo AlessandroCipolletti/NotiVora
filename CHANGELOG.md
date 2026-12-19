@@ -38,6 +38,9 @@
 - Reject Resend webhook timestamps more than 5 minutes away, keep a workspace webhook secret from validating the install path, and drop a suppressed email while still sending in-app.
 - Fan one event out to a tenant audience, skip the actor by default, cap recipients at 100, and mark `audiences` tested. Preset `workspace` stays untested.
 - Record `ADDRESS_MISSING` per audience recipient, keep per-person unsubscribe headers, and consume the idempotency key when actor exclusion leaves nobody.
+- Add sibling notice helpers for AuthVora member removal, Payvora owner fan-out, and Filevora or GenVora actor notices.
+- Cover shared actor fan-out, keep sent mail after member removal, and document founder-to-owner mapping on the host.
+- Show AuthVora host hooks on the coexistence page, require `audiences` for owner and shared notices, and suggest `bindAuthvoraMemberRemoved` when inspect sees AuthVora.
 
 ## 0.0.0 - 2026-12-19
 

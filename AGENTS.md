@@ -20,7 +20,7 @@ node packages/notivora/bin/notivora.js --help
 | `pnpm run ci` | Typecheck, ESLint, branding check, `manifest:check`. **No tests.** Husky pre-commit runs this. |
 | `pnpm run verify` | `ci` + package tests + `test:release` + `recipes`. Run before opening a PR. |
 | `pnpm test` | Package tests under `packages/notivora/test/`. |
-| `pnpm run recipes` | Runs `core-send`, `inbox-send`, `resend-send`, `resend-bounce`, `authvora-send-mail`, `smtp-send`, `brevo-template-send`, `workspace-fanout`, and the express-minimal example check. |
+| `pnpm run recipes` | Runs `core-send`, `inbox-send`, `resend-send`, `resend-bounce`, `authvora-send-mail`, `smtp-send`, `brevo-template-send`, `workspace-fanout`, `payvora-owner-notice`, `actor-notice`, and the express-minimal example check. |
 | `pnpm release` / `pnpm release:dry` | Maintainer publish flow (see [docs/releasing.md](docs/releasing.md)). |
 
 GitHub Actions: **`.github/workflows/ci.yml`** runs `pnpm run ci` on push/PR to `main` or `master`. **`.github/workflows/monthly.yml`** runs `pnpm run verify` on a schedule.
@@ -46,6 +46,7 @@ GitHub Actions: **`.github/workflows/ci.yml`** runs `pnpm run ci` on push/PR to 
 - Feature `routing` picks channels when `send` omits them. Fallback stops after the first accepted send. Routing adds no table. Preset `product` stays untested.
 - Feature `audiences` fans one event out to many people. `subjectIds` skips the member hook. `roles` calls `resolveTenantRecipients`. The default cap is 100. `revokeUndelivered` cancels queued work and hides unread in-app. Audiences adds no table. Preset `workspace` stays untested.
 - `createAuthvoraSendMail` maps AuthVora mail onto `send`. The package does not import `authvora`. Preset `transactional-email` is tested.
+- `bindAuthvoraMemberRemoved`, `payvoraOwnerNotice`, and `actorNotice` are pure helpers exported from `notivora/types`. The package does not import AuthVora, Payvora, Filevora, or GenVora. Suggested template ids are documented, not built in.
 - `dispatch` claims due queued rows with SQL, retries on a fixed backoff, and `notivora dispatch` runs one batch.
 - `docs/agents/capabilities.json` must match `packages/notivora/capabilities.json` (`pnpm manifest:check`).
 - `scripts/release-lib.ts` holds `VERSION_FILES`, `NPM_PACKAGE_NAME`, and tarball rules.

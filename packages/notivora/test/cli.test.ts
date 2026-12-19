@@ -43,6 +43,7 @@ test('inspect on authvora package.json suggests transactional-email and writes n
   assert.equal(report.preset, 'transactional-email')
   assert.equal(typeof report.why, 'string')
   assert.equal(report.bridges.includes('createAuthvoraSendMail'), true)
+  assert.equal(report.bridges.includes('bindAuthvoraMemberRemoved'), true)
   assert.equal(report.next.includes('notivora init --preset transactional-email --dry-run'), true)
   assert.equal(report.next.includes('notivora migrate'), true)
   assert.equal(report.warning, null)

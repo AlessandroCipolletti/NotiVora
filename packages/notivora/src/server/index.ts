@@ -47,3 +47,15 @@ export type { AudiencesConfig, ResolveRecipient, ResolveTenantRecipients } from 
 export type { RoutingConfig, RoutingMode, RoutingRule } from '../routing.js'
 export type { DispatchResult } from '../send/dispatch.js'
 export type { PreferenceRow, PreferencesApi, PreferenceState } from '../preferences.js'
+export {
+  bindAuthvoraMemberRemoved,
+  payvoraOwnerNotice,
+  actorNotice,
+} from '../sibling-notices.js'
+export type {
+  AuthvoraMemberRemovedClient,
+  PayvoraOwnerNotice,
+  ActorNotice,
+  ActorNoticeSingle,
+  ActorNoticeShared,
+} from '../sibling-notices.js'
