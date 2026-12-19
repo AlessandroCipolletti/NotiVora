@@ -1,0 +1,123 @@
+import { CORE_FEATURE, FEATURES, resolveFeatureSelection, type FeatureId } from '../features/registry.js'
+import { openDriver, type SqlDriver } from './driver.js'
+import { TABLE_SQL } from './schema.js'
+
+export interface MigrateOptions {
+  databaseUrl: string
+  features: string | readonly string[]
+}
+
+export interface MigrateStatus {
+  migrated: boolean
+  features: string[]
+  pending: string[]
+}
+
+const BASELINE = 1
+
+function nowIso(): string {
+  return new Date().toISOString()
+}
+
+function tablesFor(features: readonly FeatureId[]): string[] {
+  const tables = new Set<string>(CORE_FEATURE.tables)
+  for (const id of features) {
+    for (const table of FEATURES[id].tables) tables.add(table)
+  }
+  return [...tables]
+}
+
+async function listMigratedFeatures(driver: SqlDriver): Promise<string[]> {
+  const exists = await tableExists(driver, 'notivora_features')
+  if (!exists) return []
+  const rows = await driver.all<{ feature_id: string }>('SELECT feature_id FROM notivora_features')
+  return rows.map((row) => row.feature_id)
+}
+
+export async function tableExists(driver: SqlDriver, name: string): Promise<boolean> {
+  if (driver.dialect === 'sqlite') {
+    const row = await driver.get<{ name: string }>(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
+      [name],
+    )
+    return Boolean(row)
+  }
+  const row = await driver.get<{ name: string }>(
+    'SELECT table_name AS name FROM information_schema.tables WHERE table_name = ?',
+    [name],
+  )
+  return Boolean(row)
+}
+
+export async function listNotivoraTables(driver: SqlDriver): Promise<string[]> {
+  if (driver.dialect === 'sqlite') {
+    const rows = await driver.all<{ name: string }>(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'notivora_%' ORDER BY name",
+    )
+    return rows.map((row) => row.name)
+  }
+  const rows = await driver.all<{ name: string }>(
+    "SELECT table_name AS name FROM information_schema.tables WHERE table_name LIKE 'notivora_%' ORDER BY table_name",
+  )
+  return rows.map((row) => row.name)
+}
+
+async function applyTables(driver: SqlDriver, tables: readonly string[]): Promise<void> {
+  for (const table of tables) {
+    const sql = TABLE_SQL[table]
+    if (!sql) throw new Error(`No baseline SQL for ${table}.`)
+    await driver.exec(sql)
+  }
+}
+
+async function recordFeature(driver: SqlDriver, featureId: string): Promise<void> {
+  const existing = await driver.get<{ feature_id: string }>(
+    'SELECT feature_id FROM notivora_features WHERE feature_id = ?',
+    [featureId],
+  )
+  if (existing) return
+  const appliedAt = nowIso()
+  await driver.run('INSERT INTO notivora_features (feature_id, baseline, migrated_at) VALUES (?, ?, ?)', [
+    featureId,
+    BASELINE,
+    appliedAt,
+  ])
+  await driver.run('INSERT INTO notivora_schema_migrations (id, applied_at) VALUES (?, ?)', [
+    `${featureId}:${BASELINE}`,
+    appliedAt,
+  ])
+}
+
+export async function migrate(options: MigrateOptions): Promise<MigrateStatus> {
+  const selected = resolveFeatureSelection(options.features)
+  const driver = await openDriver(options.databaseUrl)
+  try {
+    await applyTables(driver, tablesFor(selected))
+    await recordFeature(driver, 'core')
+    for (const id of selected) await recordFeature(driver, id)
+    return await migrateStatusOn(driver, selected)
+  } finally {
+    await driver.close()
+  }
+}
+
+async function migrateStatusOn(driver: SqlDriver, selected: readonly FeatureId[]): Promise<MigrateStatus> {
+  const migratedIds = await listMigratedFeatures(driver)
+  const expected = ['core', ...selected]
+  const pending = expected.filter((id) => !migratedIds.includes(id))
+  return {
+    migrated: pending.length === 0,
+    features: expected.filter((id) => migratedIds.includes(id)),
+    pending,
+  }
+}
+
+export async function migrateStatus(options: MigrateOptions): Promise<MigrateStatus> {
+  const selected = resolveFeatureSelection(options.features)
+  const driver = await openDriver(options.databaseUrl)
+  try {
+    return await migrateStatusOn(driver, selected)
+  } finally {
+    await driver.close()
+  }
+}

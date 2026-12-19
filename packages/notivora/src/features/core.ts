@@ -10,6 +10,8 @@ export const CORE_FEATURE: CoreDefinition = {
   tables: [
     'notivora_schema_migrations',
     'notivora_features',
+    'notivora_feature_config',
+    'notivora_provider_secrets',
     'notivora_notifications',
     'notivora_deliveries',
   ],

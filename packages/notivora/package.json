@@ -62,5 +62,10 @@
   "devDependencies": {
     "@types/node": "^24.10.1",
     "typescript": "^5.9.3"
+  },
+  "optionalDependencies": {
+    "better-sqlite3": "^13.2.0",
+    "mysql2": "^3.15.3",
+    "pg": "^8.16.3"
   }
 }
