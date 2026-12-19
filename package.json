@@ -8,7 +8,7 @@
   },
   "scripts": {
     "build": "pnpm --filter ./packages/notivora build",
-    "typecheck": "pnpm --filter ./packages/notivora build && tsc -p tsconfig.json --noEmit",
+    "typecheck": "pnpm --filter ./packages/notivora build && tsc -p tsconfig.json --noEmit && tsc -p examples/tsconfig.json --noEmit",
     "lint": "eslint .",
     "test": "pnpm --filter ./packages/notivora test",
     "check:branding": "node scripts/check-branding.js",
@@ -25,6 +25,7 @@
     "@eslint/js": "^9.39.1",
     "@types/node": "^24.10.1",
     "eslint": "^9.39.1",
+    "notivora": "workspace:*",
     "husky": "^9.1.7",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.46.2"

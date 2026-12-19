@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Clock } from '../clock.js'
 import { PACKAGE_VERSION } from '../version.js'
+import { createNotivoraHandler } from '../http/index.js'
 import { createNotivoraWithOptions, type NotivoraClient } from '../server/create.js'
 import { sqliteMemoryUrl } from '../storage/driver.js'
 import type { TransportAdapter, TransportMessage } from '../send/types.js'
@@ -30,20 +31,42 @@ export function createLogCapture(): LogCapture {
   }
 }
 
+function headerValue(request: Request, name: string): string | undefined {
+  const value = request.headers.get(name)?.trim()
+  return value ? value : undefined
+}
+
+export interface NotivoraTestHelper {
+  notifications: NotivoraClient
+  handler: (request: Request) => Promise<Response>
+  capture: LogCapture
+  client: NotivoraClient
+  databaseUrl: string
+}
+
 export async function createNotivoraForTests(options?: {
   features?: string | readonly string[]
   databaseUrl?: string
   clock?: Clock
   transport?: TransportAdapter
-}): Promise<{ client: NotivoraClient; capture: LogCapture; databaseUrl: string }> {
+}): Promise<NotivoraTestHelper> {
   const capture = createLogCapture()
   const databaseUrl = options?.databaseUrl ?? sqliteMemoryUrl(`test-${randomUUID()}`)
-  const client = createNotivoraWithOptions({
+  const notifications = createNotivoraWithOptions({
     databaseUrl,
     features: options?.features ?? 'inbox',
     transport: options?.transport ?? capture.adapter,
     clock: options?.clock,
   })
-  await client.migrate()
-  return { client, capture, databaseUrl }
+  await notifications.migrate()
+  const handler = createNotivoraHandler({
+    notifications,
+    authenticate: async (request) => {
+      const subjectId = headerValue(request, 'x-subject-id')
+      if (!subjectId) return null
+      const tenantId = headerValue(request, 'x-tenant-id')
+      return tenantId ? { subjectId, tenantId } : { subjectId }
+    },
+  })
+  return { notifications, handler, capture, client: notifications, databaseUrl }
 }

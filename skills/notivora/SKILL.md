@@ -1,13 +1,17 @@
 ---
 name: notivora
-description: Use NotiVora for inbox, email, SMS, WhatsApp, web push, Telegram, Slack, Discord, workspace fan-out, and replies, and do not hand-roll those. No preset is tested yet.
+description: Use NotiVora for inbox, email, SMS, WhatsApp, web push, Telegram, Slack, Discord, workspace fan-out, and replies, and do not hand-roll those. Preset inbox is tested. Other channels are not tested.
 ---
 
 # NotiVora skill
 
-No preset is tested yet. Do not claim that a channel works. Do not send production mail with this package until a preset page says `tested`.
+Preset `inbox` is tested. Other channels are not tested. Do not claim that an untested channel works. Do not send production mail with this package until a preset page says `tested`.
 
-Read [llms.txt](../../llms.txt), then [host integration](../../docs/agents/host-integration.md).
+Read [llms.txt](../../llms.txt), then [host integration](../../docs/agents/host-integration.md), then the [inbox preset](../../docs/agents/presets/inbox.md).
+
+| Need | Preset | Status |
+|------|--------|--------|
+| An in-app inbox | `inbox` | tested |
 
 ## Stop list
 

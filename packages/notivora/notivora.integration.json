@@ -12,6 +12,26 @@
     "notivora/manifest",
     "notivora/mcp"
   ],
-  "tested_features": [],
-  "recipes": ["core-send"]
+  "tested_features": ["in-app"],
+  "tested_presets": ["inbox"],
+  "presets": {
+    "inbox": {
+      "features": ["in-app"],
+      "routes": [
+        "GET /notivora/health",
+        "GET /notivora/inbox",
+        "POST /notivora/inbox/:deliveryId/read",
+        "POST /notivora/inbox/read-all"
+      ],
+      "env": ["NOTIVORA_DATABASE_URL", "NOTIVORA_FEATURES"]
+    }
+  },
+  "replaces": [
+    "notifications",
+    "deliveries",
+    "inbox_items",
+    "device_tokens",
+    "push_subscriptions"
+  ],
+  "recipes": ["core-send", "inbox-send"]
 }

@@ -3,9 +3,34 @@
   "version": "0.0.0",
   "sdkType": "notivora",
   "hostedControlPlane": "unsupported",
-  "features": {},
+  "features": {
+    "in-app": {
+      "status": "present",
+      "tested": true
+    }
+  },
+  "presets": {
+    "inbox": {
+      "tested": true
+    },
+    "transactional-email": {
+      "tested": false
+    },
+    "product": {
+      "tested": false
+    },
+    "workspace": {
+      "tested": false
+    },
+    "interactive": {
+      "tested": false
+    },
+    "all": {
+      "tested": false
+    }
+  },
   "notes": [
-    "Nothing is tested yet. Do not send production mail with this package until a preset page says tested.",
+    "Preset inbox is tested. Other channels are not tested. Do not send production mail with this package until a preset page says tested.",
     "GitHub Actions workflow ci.yml runs pnpm run ci on every push and pull request to main or master; it does not run tests. Husky pre-commit runs the same pnpm run ci locally. Use pnpm run verify before opening a pull request. monthly.yml runs pnpm run verify on a schedule."
   ]
 }

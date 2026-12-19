@@ -3,7 +3,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const recipes = ['core-send']
+const recipes = ['core-send', 'inbox-send']
 
 for (const recipe of recipes) {
   const result = spawnSync(process.execPath, [path.join(root, 'scripts/recipes', `${recipe}.mjs`)], {
@@ -12,3 +12,14 @@ for (const recipe of recipes) {
   })
   if (result.status !== 0) process.exit(result.status ?? 1)
 }
+
+const example = spawnSync(
+  process.execPath,
+  ['--experimental-strip-types', '--disable-warning=ExperimentalWarning', 'examples/express-minimal/server.ts', '--check'],
+  {
+    cwd: root,
+    stdio: 'inherit',
+    env: { ...process.env, NOTIVORA_DATABASE_URL: 'sqlite:memory:express-minimal' },
+  },
+)
+if (example.status !== 0) process.exit(example.status ?? 1)

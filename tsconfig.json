@@ -12,5 +12,5 @@
     "noUnusedParameters": true,
     "forceConsistentCasingInFileNames": true
   },
-  "include": ["packages/notivora/src/**/*.ts", "packages/notivora/test/**/*.ts", "scripts/**/*.ts"]
+  "include": ["packages/notivora/src/**/*.ts", "packages/notivora/test/**/*.ts", "scripts/**/*.ts", "examples/**/*.ts"]
 }

@@ -11,6 +11,7 @@ const REQUIRED_LLMS_LINKS = [
   'docs/agents/host-integration.md',
   'docs/limitations.md',
   'docs/agents/coexistence.md',
+  'docs/agents/presets/inbox.md',
 ]
 
 const REQUIRED_ADRS = [
@@ -37,13 +38,42 @@ const REQUIRED_LLMS_PHRASES = [
   'GenVora is generation',
   'NotiVora is delivery',
   'Packages do not import each other.',
-  'Nothing is tested yet',
+  'Preset inbox is tested',
   'features list --json',
   'inspect --json',
   'init --preset <name> --dry-run',
   'migrate',
   'doctor --json',
 ]
+
+const TESTED_ALLOWLIST = {
+  'in-app': 'packages/notivora/test/in-app.test.ts',
+}
+
+const REQUIRED_REPLACES = [
+  'notifications',
+  'deliveries',
+  'inbox_items',
+  'device_tokens',
+  'push_subscriptions',
+]
+
+const REQUIRED_PRESET_PAGE_PHRASES = [
+  'in-app',
+  'notivora_preferences',
+  'inbox_items',
+  'GET /notivora/health',
+  'GET /notivora/inbox',
+  'POST /notivora/inbox/:deliveryId/read',
+  'POST /notivora/inbox/read-all',
+  'NOTIVORA_DATABASE_URL',
+  'NOTIVORA_FEATURES=inbox',
+  'createNotivoraForTests({ features: \'inbox\' })',
+  'Do not add an email provider for this preset.',
+  '## Configure',
+]
+
+const UNTESTED_PRESETS = ['transactional-email', 'product', 'workspace', 'interactive', 'all']
 
 function canon(value) {
   if (Array.isArray(value)) return `[${value.map((item) => canon(item)).join(',')}]`
@@ -78,9 +108,31 @@ if (capabilitiesPkg.hostedControlPlane !== 'unsupported') {
   fail('hostedControlPlane must stay unsupported. NotiVora has no hosted control plane.')
 }
 
+const inApp = capabilitiesPkg.features?.['in-app']
+if (inApp?.status !== 'present' || inApp?.tested !== true) {
+  fail('feature in-app must be present and tested.')
+}
+
 for (const [featureId, feature] of Object.entries(capabilitiesPkg.features ?? {})) {
   if (feature?.tested === true) {
-    fail(`${featureId} must not be marked tested in this scaffold.`)
+    if (featureId !== 'in-app') fail(`${featureId} must not be marked tested.`)
+    const allowlisted = TESTED_ALLOWLIST[featureId]
+    if (!allowlisted) fail(`${featureId} is marked tested without an allowlisted test file.`)
+    if (!existsSync(path.join(root, allowlisted))) {
+      fail(`${featureId} is marked tested but ${allowlisted} is missing.`)
+    }
+  }
+}
+
+if (capabilitiesPkg.presets?.inbox?.tested !== true) {
+  fail('preset inbox must be recorded as tested.')
+}
+for (const [preset, value] of Object.entries(capabilitiesPkg.presets ?? {})) {
+  if (preset !== 'inbox' && value?.tested === true) fail(`preset ${preset} must stay untested.`)
+}
+for (const preset of UNTESTED_PRESETS) {
+  if (capabilitiesPkg.presets?.[preset]?.tested === true) {
+    fail(`preset ${preset} must stay untested.`)
   }
 }
 
@@ -93,8 +145,27 @@ if (integrationRoot.package_name !== 'notivora') fail('integration package_name 
 if (canon(integrationRoot.imports) !== canon(ENTRY_POINTS.map((name) => `notivora/${name}`))) {
   fail(`integration imports must be ${ENTRY_POINTS.map((name) => `notivora/${name}`).join(', ')}.`)
 }
-if (!Array.isArray(integrationRoot.tested_features) || integrationRoot.tested_features.length !== 0) {
-  fail('integration tested_features must be an empty list until a preset is tested.')
+if (!Array.isArray(integrationRoot.tested_features) || !integrationRoot.tested_features.includes('in-app')) {
+  fail('integration tested_features must include in-app.')
+}
+if (integrationRoot.tested_features.some((id) => id !== 'in-app')) {
+  fail('integration tested_features must not include a feature other than in-app.')
+}
+if (!integrationRoot.presets?.inbox) fail('integration file must include preset inbox.')
+if (!Array.isArray(integrationRoot.presets.inbox.routes) || integrationRoot.presets.inbox.routes.length === 0) {
+  fail('integration preset inbox must list its routes.')
+}
+if (!Array.isArray(integrationRoot.presets.inbox.env) || integrationRoot.presets.inbox.env.length === 0) {
+  fail('integration preset inbox must list its env.')
+}
+if (!Array.isArray(integrationRoot.replaces)) {
+  fail('integration file must include replaces entries for a host inbox table.')
+}
+for (const name of REQUIRED_REPLACES) {
+  if (!integrationRoot.replaces.includes(name)) fail(`integration replaces must include ${name}.`)
+}
+if (!Array.isArray(integrationRoot.recipes) || !integrationRoot.recipes.includes('inbox-send')) {
+  fail('integration recipes must include inbox-send.')
 }
 
 const llmsPath = path.join(root, 'llms.txt')
@@ -107,6 +178,26 @@ for (const link of REQUIRED_LLMS_LINKS) {
 }
 for (const phrase of REQUIRED_LLMS_PHRASES) {
   if (!llms.includes(phrase)) fail(`llms.txt must contain: ${phrase}`)
+}
+
+const skillPath = path.join(root, 'skills/notivora/SKILL.md')
+if (!existsSync(skillPath)) fail('skills/notivora/SKILL.md is missing.')
+const skill = readFileSync(skillPath, 'utf8')
+if (!skill.includes('An in-app inbox') || !skill.includes('`inbox`') || !skill.includes('tested')) {
+  fail('the skill must name inbox as tested.')
+}
+if (!skill.includes('Other channels are not tested')) {
+  fail('the skill must say that other channels are not tested.')
+}
+if (/resend[^\n]*tested|tested[^\n]*resend/i.test(skill)) {
+  fail('the skill must not name Resend as tested.')
+}
+
+const presetPagePath = path.join(root, 'docs/agents/presets/inbox.md')
+if (!existsSync(presetPagePath)) fail('docs/agents/presets/inbox.md is missing.')
+const presetPage = readFileSync(presetPagePath, 'utf8')
+for (const phrase of REQUIRED_PRESET_PAGE_PHRASES) {
+  if (!presetPage.includes(phrase)) fail(`inbox preset page must contain: ${phrase}`)
 }
 
 const pkgJson = readJson('packages/notivora/package.json')

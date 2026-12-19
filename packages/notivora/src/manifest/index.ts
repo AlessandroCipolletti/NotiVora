@@ -11,6 +11,7 @@ export type CapabilityManifest = {
   sdkType: string
   hostedControlPlane: string
   features: Record<string, { status: string; tested: boolean }>
+  presets?: Record<string, { tested: boolean }>
   notes?: string[]
 }
 
