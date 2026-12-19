@@ -17,6 +17,7 @@ const recipes = [
   'twilio-sms-send',
   'vonage-sms-send',
   'telegram-bind',
+  'slack-send',
 ]
 
 for (const recipe of recipes) {

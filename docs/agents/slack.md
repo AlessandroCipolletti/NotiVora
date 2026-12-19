@@ -1,0 +1,34 @@
+# Slack
+
+Feature `slack` posts to the incoming webhook an owner registered for that tenant. There is no per-user Slack OAuth and no channel picker API. Buttons and thread replies are not in this step. The Slack inbound webhook is not mounted yet. This package still has no settings UI.
+
+An owner registers the URL with `POST /notivora/endpoints` or `notifications.endpoints.register`. Members get 403 `FORBIDDEN`. See [connections](connections.md). List JSON omits the URL. Do not log the URL.
+
+Channel `slack` looks up the unrevoked tenant endpoint for that `tenantId`. No row skips that channel with `ADDRESS_MISSING` and continues other channels. A send without `tenantId` also skips Slack. An audience send posts Slack once for that tenant, not once per person. The POST body is JSON `{ text }`. HTTP 2xx marks the delivery `sent`. HTTP 4xx marks `failed`. HTTP 5xx or a thrown fetch retries with the dispatch backoff. A replay of the same idempotency key does not POST again. A revoked endpoint skips Slack. A different tenant does not use another tenant's URL. Re-registering replaces the stored URL, and the next send uses the new one.
+
+Send-only Slack does not read `NOTIVORA_SLACK_SIGNING_SECRET`. Doctor `ok` stays true when that secret is absent and `actions` and `replies` are off. When `slack` is selected together with `actions` or `replies`, doctor `ok` is false until the signing secret is set. Read the signing secret from the workspace secret, then the install secret, then the environment. Never log the value and never return it from config or doctor.
+
+Errors and doctor JSON redact the webhook as `https://hooks.slack.com/...`. They must not contain `hooks.slack.com/services/T/B/secret`.
+
+```ts
+await notifications.endpoints.register({
+  tenantId: 'acme',
+  channel: 'slack',
+  url: 'https://hooks.slack.com/services/T000/B000/example',
+})
+
+await notifications.send({
+  idempotencyKey: 'invoice-paid:inv_1',
+  tenantId: 'acme',
+  to: { subjectId: 'user-1' },
+  category: 'transactional',
+  channels: ['slack'],
+  inline: { body: 'Invoice inv_1 is paid.' },
+})
+```
+
+Tests pass a fake `fetch` to `createNotivora`. They never open a socket. Preset `inbox` does not mount the connection routes.
+
+## Configure
+
+`slack` is enabled by `NOTIVORA_FEATURES` that includes `slack`. An admin may later store `NOTIVORA_SLACK_SIGNING_SECRET` through the runtime secret API when actions or replies are also selected. Reads return only `configured`.

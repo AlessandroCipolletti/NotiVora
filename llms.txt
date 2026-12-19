@@ -31,6 +31,7 @@ Presets inbox and transactional-email are tested. Other channels are not tested.
 - [Twilio SMS](docs/agents/twilio-sms.md)
 - [Vonage SMS](docs/agents/vonage-sms.md)
 - [Telegram](docs/agents/telegram.md)
+- [Slack](docs/agents/slack.md)
 - [Connections](docs/agents/connections.md)
 - [Product preset](docs/agents/presets/product.md)
 - [Limitations](docs/limitations.md)

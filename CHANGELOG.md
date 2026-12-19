@@ -52,6 +52,8 @@
 - Replace a tenant webhook on re-register, mount connection routes from the workspace feature set, and keep doctor JSON free of webhook URLs.
 - Connect Telegram by opening the bot, send to the stored chat id, and mark `telegram` tested.
 - Keep Telegram bind writes in one transaction, retry HTTP 429, and fail doctor when the bot username is missing.
+- Post Slack sends to the tenant incoming webhook, redact the URL, and mark `slack` tested for outbound.
+- Post Slack once per tenant audience, redact a custom webhook URL, and keep the Slack inbound route unmounted.
 
 ## 0.0.0 - 2026-12-19
 

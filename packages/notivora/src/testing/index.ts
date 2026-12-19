@@ -195,6 +195,36 @@ export interface TelegramCapture {
   }>
 }
 
+export interface SlackCapture {
+  requests: Array<{
+    url: string
+    text: string | null
+    keys: string[]
+  }>
+}
+
+export function createSlackFakeFetch(options?: {
+  status?: number
+  body?: string
+  requests?: SlackCapture['requests']
+}): { fetch: FetchLike; requests: SlackCapture['requests'] } {
+  const requests = options?.requests ?? []
+  return {
+    requests,
+    async fetch(url, init) {
+      const parsed = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {}
+      requests.push({
+        url,
+        text: typeof parsed.text === 'string' ? parsed.text : null,
+        keys: Object.keys(parsed),
+      })
+      const status = options?.status ?? 200
+      const body = options?.body ?? 'ok'
+      return new Response(body, { status })
+    },
+  }
+}
+
 export function createTelegramFakeFetch(options?: {
   status?: number
   body?: unknown
@@ -261,6 +291,7 @@ export interface NotivoraTestHelper {
   twilio: TwilioCapture
   vonage: VonageCapture
   telegram: TelegramCapture
+  slack: SlackCapture
   client: NotivoraClient
   databaseUrl: string
 }
@@ -290,6 +321,8 @@ export async function createNotivoraForTests(options?: {
   const vonageFake = createVonageFakeFetch({ requests: vonage.requests })
   const telegram: TelegramCapture = { requests: [] }
   const telegramFake = createTelegramFakeFetch({ requests: telegram.requests })
+  const slack: SlackCapture = { requests: [] }
+  const slackFake = createSlackFakeFetch({ requests: slack.requests })
   const databaseUrl = options?.databaseUrl ?? sqliteMemoryUrl(`test-${randomUUID()}`)
   const features = options?.features ?? 'inbox'
   const selected = resolveFeatureSelection(features)
@@ -297,6 +330,7 @@ export async function createNotivoraForTests(options?: {
     if (url.startsWith('https://api.twilio.com/')) return twilioFake.fetch(url, init)
     if (url.startsWith('https://rest.nexmo.com/')) return vonageFake.fetch(url, init)
     if (url.startsWith('https://api.telegram.org/')) return telegramFake.fetch(url, init)
+    if (url.startsWith('https://hooks.slack.com/')) return slackFake.fetch(url, init)
     if (selected.includes('brevo')) return brevoFake.fetch(url, init)
     return fake.fetch(url, init)
   }
@@ -408,6 +442,7 @@ export async function createNotivoraForTests(options?: {
     twilio,
     vonage,
     telegram,
+    slack,
     client: notifications,
     databaseUrl,
   }

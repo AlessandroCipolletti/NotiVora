@@ -47,6 +47,10 @@
     "telegram": {
       "status": "present",
       "tested": true
+    },
+    "slack": {
+      "status": "present",
+      "tested": true
     }
   },
   "presets": {

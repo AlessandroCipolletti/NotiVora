@@ -63,9 +63,10 @@ const TESTED_ALLOWLIST = {
   'twilio-sms': 'packages/notivora/test/twilio-sms.test.ts',
   'vonage-sms': 'packages/notivora/test/vonage-sms.test.ts',
   telegram: 'packages/notivora/test/telegram.test.ts',
+  slack: 'packages/notivora/test/slack.test.ts',
 }
 
-const TESTED_FEATURES = ['in-app', 'templates', 'preferences', 'resend', 'smtp', 'brevo', 'routing', 'audiences', 'twilio-sms', 'vonage-sms', 'telegram']
+const TESTED_FEATURES = ['in-app', 'templates', 'preferences', 'resend', 'smtp', 'brevo', 'routing', 'audiences', 'twilio-sms', 'vonage-sms', 'telegram', 'slack']
 
 const REQUIRED_REPLACES = [
   'notifications',
@@ -261,6 +262,23 @@ for (const phrase of [
 ]) {
   if (!telegramPage.includes(phrase)) fail(`telegram page must contain: ${phrase}`)
 }
+const slackFeature = capabilitiesPkg.features?.slack
+if (slackFeature?.status !== 'present' || slackFeature?.tested !== true) {
+  fail('feature slack must be present and tested.')
+}
+if (!existsSync(path.join(root, 'docs/agents/slack.md'))) {
+  fail('docs/agents/slack.md is missing.')
+}
+const slackPage = readFileSync(path.join(root, 'docs/agents/slack.md'), 'utf8')
+for (const phrase of [
+  'ADDRESS_MISSING',
+  'NOTIVORA_SLACK_SIGNING_SECRET',
+  'https://hooks.slack.com/...',
+  'Buttons and thread replies are not in this step',
+  '{ text }',
+]) {
+  if (!slackPage.includes(phrase)) fail(`slack page must contain: ${phrase}`)
+}
 const audiencesPage = readFileSync(path.join(root, 'docs/agents/audiences.md'), 'utf8')
 for (const phrase of [
   'resolveTenantRecipients',
@@ -367,6 +385,9 @@ if (!integrationRoot.tested_features.includes('vonage-sms')) {
 if (!integrationRoot.tested_features.includes('telegram')) {
   fail('integration tested_features must include telegram.')
 }
+if (!integrationRoot.tested_features.includes('slack')) {
+  fail('integration tested_features must include slack.')
+}
 if (
   integrationRoot.tested_features.some(
     (id) =>
@@ -380,11 +401,12 @@ if (
       id !== 'audiences' &&
       id !== 'twilio-sms' &&
       id !== 'vonage-sms' &&
-      id !== 'telegram',
+      id !== 'telegram' &&
+      id !== 'slack',
   )
 ) {
   fail(
-    'integration tested_features must not include a feature other than in-app, templates, preferences, resend, smtp, brevo, routing, audiences, twilio-sms, vonage-sms, or telegram.',
+    'integration tested_features must not include a feature other than in-app, templates, preferences, resend, smtp, brevo, routing, audiences, twilio-sms, vonage-sms, telegram, or slack.',
   )
 }
 if (!integrationRoot.tested_presets?.includes('transactional-email')) {
@@ -438,6 +460,9 @@ if (!integrationRoot.recipes.includes('vonage-sms-send')) {
 }
 if (!integrationRoot.recipes.includes('telegram-bind')) {
   fail('integration recipes must include telegram-bind.')
+}
+if (!integrationRoot.recipes.includes('slack-send')) {
+  fail('integration recipes must include slack-send.')
 }
 
 const llmsPath = path.join(root, 'llms.txt')

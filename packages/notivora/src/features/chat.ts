@@ -41,7 +41,7 @@ export const CHAT_FEATURES = {
     tasks: [],
     liveState:
       'NOTIVORA_SLACK_SIGNING_SECRET is required only when actions or replies are also selected. Stored Slack webhook URLs block disable until they are revoked.',
-    docs: 'docs/agents/features/slack.md',
+    docs: 'docs/agents/slack.md',
     inbound: true,
     providerGroup: null,
     endpointScope: 'tenant',

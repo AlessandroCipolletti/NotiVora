@@ -82,7 +82,7 @@ A later `setSecret` merges the new keys into the stored record for that provider
 - `twilio-whatsapp`: `NOTIVORA_TWILIO_ACCOUNT_SID`, `NOTIVORA_TWILIO_AUTH_TOKEN`, `NOTIVORA_TWILIO_WHATSAPP_FROM`
 - `web-push`: `NOTIVORA_VAPID_PUBLIC_KEY`, `NOTIVORA_VAPID_PRIVATE_KEY`, `NOTIVORA_VAPID_SUBJECT`
 - `telegram`: `NOTIVORA_TELEGRAM_BOT_TOKEN`, `NOTIVORA_TELEGRAM_WEBHOOK_SECRET`, `NOTIVORA_TELEGRAM_BOT_USERNAME`
-- `slack`: `NOTIVORA_SLACK_SIGNING_SECRET`
+- `slack`: `NOTIVORA_SLACK_SIGNING_SECRET` (required only when `actions` or `replies` is also selected)
 - `discord`: `NOTIVORA_DISCORD_PUBLIC_KEY`
 - `actions`: `NOTIVORA_ACTION_SECRET`
 

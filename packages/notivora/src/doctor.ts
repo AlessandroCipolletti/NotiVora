@@ -261,6 +261,11 @@ export async function runDoctor(options: {
       ...(telegramMissing && !telegramToken ? ['Set NOTIVORA_TELEGRAM_BOT_TOKEN'] : []),
       ...(telegramMissing && telegramToken && !telegramWebhook ? ['Set NOTIVORA_TELEGRAM_WEBHOOK_SECRET'] : []),
       ...(telegramUsernameMissing ? ['Set NOTIVORA_TELEGRAM_BOT_USERNAME'] : []),
+      ...(features.includes('slack') &&
+      (features.includes('actions') || features.includes('replies')) &&
+      missing.includes('slack')
+        ? ['Set NOTIVORA_SLACK_SIGNING_SECRET']
+        : []),
     ]
     return {
       ok:

@@ -10,6 +10,7 @@ import { parseBrevoTemplateId, requireBrevoCredentials, type BrevoCredentials } 
 import { requireTwilioSmsCredentials, type TwilioSmsCredentials } from '../channels/twilio-sms.js'
 import { requireVonageSmsCredentials, type VonageSmsCredentials } from '../channels/vonage-sms.js'
 import { lookupTelegramChat, requireTelegramCredentials, type TelegramCredentials } from '../channels/telegram.js'
+import { lookupSlackWebhook } from '../channels/slack.js'
 import { optedOutChannels, unsubscribeHeaders } from '../preferences.js'
 import { dropSuppressedChannels } from '../suppressions.js'
 import { renderTemplate, type RenderedChannels, type TemplateRegistry } from '../templates.js'
@@ -506,6 +507,21 @@ export async function sendNotification(options: {
           channels = channels.filter((channel) => channel !== 'telegram')
         }
       }
+      if (channels.includes('slack')) {
+        const webhook = await lookupSlackWebhook({
+          databaseUrl: options.databaseUrl,
+          tenantId: options.input.tenantId,
+        })
+        if (!webhook) {
+          skipped.push({
+            subjectId: recipient.subjectId,
+            channel: 'slack',
+            status: 'skipped',
+            code: 'ADDRESS_MISSING',
+          })
+          channels = channels.filter((channel) => channel !== 'slack')
+        }
+      }
       const missing =
         options.input.audience && channels.some(channelNeedsAddress)
           ? missingAddressChannels(channels, recipient)
@@ -520,6 +536,18 @@ export async function sendNotification(options: {
         skipped,
         fallback: planned.mode === 'fallback' && channels.length > 0,
       })
+    }
+    if (options.input.audience) {
+      let slackKept = false
+      for (const plan of plans) {
+        if (!plan.channels.includes('slack')) continue
+        if (slackKept) {
+          plan.channels = plan.channels.filter((channel) => channel !== 'slack')
+          plan.fallback = planned.mode === 'fallback' && plan.channels.length > 0
+        } else {
+          slackKept = true
+        }
+      }
     }
     const anySms = plans.some((plan) => plan.channels.includes('sms'))
     if (anySms && options.features.includes('twilio-sms')) {
