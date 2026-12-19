@@ -1,4 +1,5 @@
 import { NotivoraError } from '../errors.js'
+import { EMAIL_GROUP_IDS } from '../features/ids.js'
 import { METHOD_OWNERS, type ClientMethod } from '../features/owners.js'
 import {
   FEATURE_PRESETS,
@@ -6,6 +7,7 @@ import {
   type FeatureId,
   type FeaturePresetName,
 } from '../features/registry.js'
+import { FeatureSelectionError } from '../features/selection.js'
 import { runDoctor, type DoctorReport } from '../doctor.js'
 import { createRuntimeConfig, type RuntimeConfigApi } from '../runtime/config.js'
 import { resolveEffectiveFeatures } from '../runtime/secrets.js'
@@ -22,6 +24,7 @@ import {
   type PreferencesApi,
 } from '../preferences.js'
 import { defineTemplates, type TemplateRegistry } from '../templates.js'
+import { createResendTransport, type FetchLike, type ResendCredentials } from '../channels/resend.js'
 import { DEFAULT_AUTO_MIGRATE } from './defaults.js'
 
 export interface CreateNotivoraConfig<
@@ -33,6 +36,7 @@ export interface CreateNotivoraConfig<
   unsubscribeSecret?: string
   unsubscribeBaseUrl?: string
   httpPrefix?: string
+  fetch?: FetchLike
   autoMigrate?: boolean
   runtimeConfig?: boolean
 }
@@ -42,6 +46,8 @@ export interface CreateNotivoraInternalConfig<
 > extends CreateNotivoraConfig<F> {
   transport?: TransportAdapter
   clock?: Clock
+  resendFallback?: Partial<ResendCredentials>
+  resendIncludeEnv?: boolean
 }
 
 export interface NotivoraClient {
@@ -120,6 +126,27 @@ function selectedFeatures(config: CreateNotivoraConfig): FeatureId[] {
   return resolveFeatureSelection(features)
 }
 
+function assertEmailGroup(features: readonly FeatureId[]): void {
+  const email = features.filter((id) => (EMAIL_GROUP_IDS as readonly string[]).includes(id))
+  if (email.length > 1) {
+    throw new FeatureSelectionError(
+      'PROVIDER_GROUP_CONFLICT',
+      `Select at most one email provider. Conflicting ids: ${email.join(', ')}. Set NOTIVORA_FEATURES to one of those ids, not both.`,
+    )
+  }
+}
+
+function defaultTransport(config: CreateNotivoraInternalConfig, features: FeatureId[]): TransportAdapter | undefined {
+  if (config.transport) return config.transport
+  return createResendTransport({
+    databaseUrl: config.databaseUrl,
+    installFeatures: features,
+    fetch: config.fetch,
+    fallback: config.resendFallback,
+    includeEnv: config.resendIncludeEnv,
+  })
+}
+
 export function createNotivora<
   const F extends string | readonly string[] | undefined = undefined,
   const Runtime extends boolean = true,
@@ -132,7 +159,9 @@ export function createNotivoraWithOptions<
   const Runtime extends boolean = true,
 >(config: CreateNotivoraInternalConfig<F> & { runtimeConfig?: Runtime }): NotivoraClientFor<F, Runtime> {
   const features = selectedFeatures(config)
+  assertEmailGroup(features)
   if (config.templates) defineTemplates(config.templates)
+  const transport = defaultTransport(config, features)
   const autoMigrate = config.autoMigrate ?? DEFAULT_AUTO_MIGRATE
   const runtimeConfig = config.runtimeConfig ?? true
   const runtime = createRuntimeConfig({ databaseUrl: config.databaseUrl, installFeatures: features })
@@ -186,6 +215,8 @@ export function createNotivoraWithOptions<
         features,
         unsubscribeSecret,
         unsubscribeBaseUrl,
+        resendFallback: config.resendFallback,
+        resendIncludeEnv: config.resendIncludeEnv,
       })
     },
     async send(input) {
@@ -195,23 +226,27 @@ export function createNotivoraWithOptions<
         installFeatures: features,
         tenantId: input.tenantId,
       })
+      assertEmailGroup(resolved.features)
       return sendNotification({
         databaseUrl: config.databaseUrl,
         input,
         features: resolved.features,
         templates: config.templates,
-        transport: config.transport,
+        transport,
         clock: config.clock,
         unsubscribeSecret,
         unsubscribeBaseUrl,
         httpPrefix,
+        installFeatures: features,
+        resendFallback: config.resendFallback,
+        resendIncludeEnv: config.resendIncludeEnv,
       })
     },
     async dispatch() {
       if (autoMigrate) await migrate({ databaseUrl: config.databaseUrl, features })
       return dispatchDue({
         databaseUrl: config.databaseUrl,
-        transport: config.transport,
+        transport,
         clock: config.clock,
       })
     },

@@ -121,19 +121,32 @@ test('no channels and no in-app throws NO_ROUTE', async () => {
   )
 })
 
-test('production client without a transport leaves a provider delivery queued', async () => {
+test('production email send throws PROVIDER_NOT_CONFIGURED when the Resend key is empty', async () => {
+  const previousKey = process.env.NOTIVORA_RESEND_API_KEY
+  const previousFrom = process.env.NOTIVORA_EMAIL_FROM
+  delete process.env.NOTIVORA_RESEND_API_KEY
+  delete process.env.NOTIVORA_EMAIL_FROM
   const databaseUrl = sqliteMemoryUrl(`queued-${Date.now()}`)
   const client = createNotivora({ databaseUrl, features: ['in-app', 'resend'] })
   await client.migrate()
-  const result = await client.send({
-    idempotencyKey: 'queued-only',
-    to: { subjectId: 'user-1', email: 'a@example.com' },
-    category: 'transactional',
-    channels: ['email'],
-    inline: { title: 'Queued' },
-  })
-  assert.equal(result.status, 'queued')
-  assert.equal(result.deliveries[0]?.status, 'queued')
+  try {
+    await assert.rejects(
+      () =>
+        client.send({
+          idempotencyKey: 'queued-only',
+          to: { subjectId: 'user-1', email: 'a@example.com' },
+          category: 'transactional',
+          channels: ['email'],
+          inline: { title: 'Queued' },
+        }),
+      (error: unknown) => error instanceof Error && 'code' in error && error.code === 'PROVIDER_NOT_CONFIGURED',
+    )
+  } finally {
+    if (previousKey === undefined) delete process.env.NOTIVORA_RESEND_API_KEY
+    else process.env.NOTIVORA_RESEND_API_KEY = previousKey
+    if (previousFrom === undefined) delete process.env.NOTIVORA_EMAIL_FROM
+    else process.env.NOTIVORA_EMAIL_FROM = previousFrom
+  }
 })
 
 test('in-app send is sent immediately and read_at stays null', async () => {

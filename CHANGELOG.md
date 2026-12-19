@@ -23,6 +23,8 @@
 - Add preference opt-out, signed unsubscribe tokens, and List-Unsubscribe headers on transactional and product email.
 - Honor a custom HTTP prefix in unsubscribe URLs, keep security mail on after a product opt-out, and fail doctor when unsubscribe env is missing.
 - Keep scheduled in-app rows out of the inbox until they are sent, accept GET unsubscribe links, and allow `{{` in template data.
+- Send email through Resend with `fetch`, store the provider message id, and mark `resend` tested.
+- Keep the Resend test helper independent of a host API key, post the full email body, and reject a provider template id.
 
 ## 0.0.0 - 2026-12-19
 

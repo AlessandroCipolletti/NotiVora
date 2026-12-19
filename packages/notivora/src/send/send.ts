@@ -4,6 +4,7 @@ import { NotivoraError } from '../errors.js'
 import type { FeatureId } from '../features/ids.js'
 import { withDriver } from '../runtime/config-store.js'
 import type { SqlDriver } from '../storage/driver.js'
+import { requireResendCredentials, type ResendCredentials } from '../channels/resend.js'
 import { optedOutChannels, unsubscribeHeaders } from '../preferences.js'
 import { renderTemplate, type RenderedChannels, type TemplateRegistry } from '../templates.js'
 import { addressFor, featureEnablesChannel, isSendChannel } from './channels.js'
@@ -143,6 +144,9 @@ export async function sendNotification(options: {
   unsubscribeSecret?: string
   unsubscribeBaseUrl?: string
   httpPrefix?: string
+  installFeatures?: readonly FeatureId[]
+  resendFallback?: Partial<ResendCredentials>
+  resendIncludeEnv?: boolean
 }): Promise<SendResult> {
   const clock = options.clock ?? systemClock
   const idempotencyKey = requireIdempotencyKey(options.input)
@@ -183,6 +187,18 @@ export async function sendNotification(options: {
       category: options.input.category,
       channels: planned,
     })
+    if (channels.includes('email') && options.features.includes('resend')) {
+      if (rendered?.email && 'providerTemplateId' in rendered.email) {
+        throw new NotivoraError('INVALID_INPUT', 'Resend sends inline subject, text, and html.')
+      }
+      await requireResendCredentials({
+        databaseUrl: options.databaseUrl,
+        installFeatures: [...(options.installFeatures ?? options.features)],
+        tenantId: options.input.tenantId,
+        fallback: options.resendFallback,
+        includeEnv: options.resendIncludeEnv,
+      })
+    }
     const headers =
       options.features.includes('preferences') && channels.includes('email')
         ? unsubscribeHeaders({

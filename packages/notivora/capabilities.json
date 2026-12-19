@@ -15,6 +15,10 @@
     "preferences": {
       "status": "present",
       "tested": true
+    },
+    "resend": {
+      "status": "present",
+      "tested": true
     }
   },
   "presets": {

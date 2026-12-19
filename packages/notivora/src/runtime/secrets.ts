@@ -15,6 +15,7 @@ export interface ResolveSecretOptions {
   installFeatures: FeatureId[]
   tenantId?: string
   provider: ProviderId
+  includeEnv?: boolean
 }
 
 export async function resolveEffectiveFeatures(options: {
@@ -58,8 +59,10 @@ export async function resolveProviderCredentials(options: ResolveSecretOptions):
         if (!(key in merged)) merged[key] = value
       }
     }
-    for (const key of secretKeysFor(options.provider)) {
-      if (!(key in merged) && process.env[key]) merged[key] = process.env[key] as string
+    if (options.includeEnv !== false) {
+      for (const key of secretKeysFor(options.provider)) {
+        if (!(key in merged) && process.env[key]) merged[key] = process.env[key] as string
+      }
     }
     return merged
   })

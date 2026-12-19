@@ -20,6 +20,7 @@ interface DueDeliveryRow {
 
 interface NotificationPayloadRow {
   data_json: string
+  tenant_id: string | null
 }
 
 export interface DispatchResult {
@@ -61,11 +62,17 @@ function readPayload(dataJson: string): {
 function copyForChannel(
   channel: string,
   payload: { inline: { title?: string; body?: string }; rendered?: RenderedChannels },
-): { title?: string; body?: string } {
+): { title?: string; body?: string; html?: string; providerTemplateId?: string } {
   const rendered = payload.rendered
   if (channel === 'email' && rendered?.email) {
-    if ('providerTemplateId' in rendered.email) return { title: rendered.email.providerTemplateId }
-    return { title: rendered.email.subject, body: rendered.email.html ?? rendered.email.text }
+    if ('providerTemplateId' in rendered.email) {
+      return { title: rendered.email.providerTemplateId, providerTemplateId: rendered.email.providerTemplateId }
+    }
+    return {
+      title: rendered.email.subject,
+      body: rendered.email.text,
+      ...(rendered.email.html ? { html: rendered.email.html } : {}),
+    }
   }
   if (channel === 'sms' && rendered?.sms) return { body: rendered.sms.text }
   if (channel === 'in_app' && rendered?.inApp) return { title: rendered.inApp.title, body: rendered.inApp.body }
@@ -75,18 +82,21 @@ function copyForChannel(
   return payload.inline
 }
 
-function classify(result: void | TransportResult): { ok: true } | { ok: false; retry: boolean; errorCode: string } {
+function classify(
+  result: void | TransportResult,
+): { ok: true; providerMessageId?: string } | { ok: false; retry: boolean; errorCode: string } {
   if (!result) return { ok: true }
   if (result.retry) return { ok: false, retry: true, errorCode: result.errorCode ?? 'RETRYABLE' }
-  return { ok: false, retry: false, errorCode: result.errorCode ?? 'NON_RETRYABLE' }
+  if (result.errorCode) return { ok: false, retry: false, errorCode: result.errorCode }
+  return { ok: true, ...(result.providerMessageId ? { providerMessageId: result.providerMessageId } : {}) }
 }
 
-async function markSuccess(driver: SqlDriver, id: string, sentAt: string): Promise<void> {
+async function markSuccess(driver: SqlDriver, id: string, sentAt: string, providerMessageId?: string): Promise<void> {
   await driver.run(
     `UPDATE notivora_deliveries
-     SET status = 'sent', sent_at = ?, last_error_code = NULL, attempts = attempts + 1
+     SET status = 'sent', sent_at = ?, last_error_code = NULL, attempts = attempts + 1, provider_message_id = COALESCE(?, provider_message_id)
      WHERE id = ? AND status = 'sending'`,
-    [sentAt, id],
+    [sentAt, providerMessageId ?? null, id],
   )
 }
 
@@ -173,13 +183,13 @@ export async function dispatchDue(options: {
       }
 
       const notification = await driver.get<NotificationPayloadRow>(
-        'SELECT data_json FROM notivora_notifications WHERE id = ?',
+        'SELECT data_json, tenant_id FROM notivora_notifications WHERE id = ?',
         [row.notification_id],
       )
       const payload = readPayload(notification?.data_json ?? '{}')
       const copy = copyForChannel(current.channel, payload)
 
-      let outcome: { ok: true } | { ok: false; retry: boolean; errorCode: string }
+      let outcome: { ok: true; providerMessageId?: string } | { ok: false; retry: boolean; errorCode: string }
       try {
         outcome = classify(
           await options.transport?.send({
@@ -187,7 +197,10 @@ export async function dispatchDue(options: {
             to: recipientFrom(current, payload.to),
             title: copy.title,
             body: copy.body,
+            ...(copy.html ? { html: copy.html } : {}),
+            ...(copy.providerTemplateId ? { providerTemplateId: copy.providerTemplateId } : {}),
             ...(current.channel === 'email' && payload.headers ? { headers: payload.headers } : {}),
+            ...(notification?.tenant_id ? { tenantId: notification.tenant_id } : {}),
           }),
         )
       } catch {
@@ -196,8 +209,16 @@ export async function dispatchDue(options: {
 
       const finishedAt = isoNow(clock)
       if (outcome.ok) {
-        await markSuccess(driver, row.id, finishedAt)
+        await markSuccess(driver, row.id, finishedAt, outcome.providerMessageId)
         result.sent += 1
+        continue
+      }
+      if (outcome.errorCode === 'NO_ADAPTER') {
+        await driver.run(
+          `UPDATE notivora_deliveries SET status = 'queued' WHERE id = ? AND status = 'sending'`,
+          [row.id],
+        )
+        result.claimed -= 1
         continue
       }
       if (!outcome.retry) {

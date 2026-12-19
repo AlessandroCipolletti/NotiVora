@@ -1,6 +1,7 @@
 import { isNotivoraError } from './errors.js'
 import { resolveFeatureSelection } from './features/registry.js'
-import { listProviderStatus, resolveInstallFeatures, type ProviderStatus } from './runtime/secrets.js'
+import type { ResendCredentials } from './channels/resend.js'
+import { listProviderStatus, resolveInstallFeatures, resolveProviderCredentials, type ProviderStatus } from './runtime/secrets.js'
 import { openDriver } from './storage/driver.js'
 
 export interface DoctorReport {
@@ -9,6 +10,7 @@ export interface DoctorReport {
   databaseConfigured: boolean
   features: string[]
   providers: ProviderStatus[]
+  resendConfigured: boolean
   next: string[]
 }
 
@@ -17,6 +19,8 @@ export async function runDoctor(options: {
   features?: string | readonly string[]
   unsubscribeSecret?: string
   unsubscribeBaseUrl?: string
+  resendFallback?: Partial<ResendCredentials>
+  resendIncludeEnv?: boolean
 }): Promise<DoctorReport> {
   const databaseUrl = options.databaseUrl ?? process.env.NOTIVORA_DATABASE_URL
   const featuresInput = options.features ?? process.env.NOTIVORA_FEATURES
@@ -29,6 +33,7 @@ export async function runDoctor(options: {
       databaseConfigured: false,
       features: fallbackFeatures,
       providers: [],
+      resendConfigured: false,
       next: ['Set NOTIVORA_DATABASE_URL', ...next],
     }
   }
@@ -46,32 +51,52 @@ export async function runDoctor(options: {
       databaseConfigured: true,
       features: fallbackFeatures,
       providers: [],
+      resendConfigured: false,
       next,
     }
   }
 
   const features = await resolveInstallFeatures({ databaseUrl, installFeatures: fallbackFeatures })
   try {
-    const providers = await listProviderStatus({
+    const listed = await listProviderStatus({
       databaseUrl,
       installFeatures: fallbackFeatures,
       features,
     })
+    const fallbackReady = Boolean(options.resendFallback?.apiKey?.trim() && options.resendFallback?.from?.trim())
+    const providers = listed.map((provider) =>
+      provider.id === 'resend' && fallbackReady ? { ...provider, configured: true } : provider,
+    )
     const missing = providers.filter((provider) => !provider.configured).map((provider) => provider.id)
     const unsubscribeSecret = options.unsubscribeSecret ?? process.env.NOTIVORA_UNSUBSCRIBE_SECRET
     const unsubscribeBaseUrl = options.unsubscribeBaseUrl ?? process.env.NOTIVORA_UNSUBSCRIBE_BASE_URL
     const unsubscribeMissing =
       features.includes('preferences') && (!unsubscribeSecret?.trim() || !unsubscribeBaseUrl?.trim())
+    const resendSecrets = features.includes('resend')
+      ? await resolveProviderCredentials({
+          databaseUrl,
+          installFeatures: fallbackFeatures,
+          provider: 'resend',
+          includeEnv: options.resendIncludeEnv,
+        })
+      : {}
+    const resendConfigured = Boolean(
+      resendSecrets.NOTIVORA_RESEND_API_KEY?.trim() ||
+        (features.includes('resend') && options.resendFallback?.apiKey?.trim()),
+    )
+    const resendMissing = features.includes('resend') && !resendConfigured
     const hints = [
       ...(missing.length > 0 ? [`Set secrets for ${missing.join(', ')}`] : []),
       ...(unsubscribeMissing ? ['Set NOTIVORA_UNSUBSCRIBE_SECRET and NOTIVORA_UNSUBSCRIBE_BASE_URL'] : []),
+      ...(resendMissing ? ['Set NOTIVORA_RESEND_API_KEY'] : []),
     ]
     return {
-      ok: missing.length === 0 && !unsubscribeMissing,
+      ok: missing.length === 0 && !unsubscribeMissing && !resendMissing,
       database: 'up',
       databaseConfigured: true,
       features,
       providers,
+      resendConfigured,
       next: hints.length === 0 ? next : [...hints, ...next],
     }
   } catch (error) {
@@ -82,6 +107,7 @@ export async function runDoctor(options: {
       databaseConfigured: true,
       features,
       providers: [],
+      resendConfigured: false,
       next: code === 'CONFIG_SECRET_MISSING' ? ['Set NOTIVORA_CONFIG_SECRET', ...next] : next,
     }
   }

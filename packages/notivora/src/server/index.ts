@@ -3,6 +3,8 @@ import { PACKAGE_VERSION } from '../version.js'
 export { PACKAGE_VERSION }
 export { createNotivora } from './create.js'
 export type { CreateNotivoraConfig, NotivoraClient, NotivoraClientFor, SendInputFor } from './create.js'
+export type { DoctorReport } from '../doctor.js'
+export type { FetchLike } from '../channels/resend.js'
 export { defineTemplates } from '../templates.js'
 export type {
   TemplateChannels,

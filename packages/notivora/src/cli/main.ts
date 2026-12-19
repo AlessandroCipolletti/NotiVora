@@ -6,7 +6,7 @@ import { inspectPackage } from '../inspect.js'
 import { applyInit, planInit, type InitRecipe } from '../init.js'
 import { runDoctor } from '../doctor.js'
 import { migrate, migrateStatus } from '../storage/migrate.js'
-import { dispatchDue } from '../send/dispatch.js'
+import { createNotivora } from '../server/create.js'
 import { isNotivoraError, NotivoraError } from '../errors.js'
 
 const HELP = `Usage: notivora <command> [--json]
@@ -163,7 +163,11 @@ export async function main(argv: string[]): Promise<number> {
       if (!databaseUrl) {
         throw new NotivoraError('DATABASE_URL_MISSING', 'NOTIVORA_DATABASE_URL is missing.')
       }
-      const result = await dispatchDue({ databaseUrl })
+      const features = process.env.NOTIVORA_FEATURES
+      const client = features
+        ? createNotivora({ databaseUrl, features })
+        : createNotivora({ databaseUrl, features: 'inbox' })
+      const result = await client.dispatch()
       print(json ? result : `dispatched ${result.claimed}`, json)
       return 0
     }

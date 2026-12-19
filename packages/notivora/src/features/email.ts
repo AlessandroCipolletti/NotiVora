@@ -28,7 +28,7 @@ export const EMAIL_FEATURES = {
     env: ['NOTIVORA_RESEND_API_KEY', 'NOTIVORA_EMAIL_FROM', 'NOTIVORA_REPLY_DOMAIN'],
     tasks: [],
     liveState: 'Queued Resend deliveries block disable until they finish or are cancelled.',
-    docs: 'docs/agents/features/resend.md',
+    docs: 'docs/agents/resend.md',
     inbound: true,
     providerGroup: 'email',
     endpointScope: null,

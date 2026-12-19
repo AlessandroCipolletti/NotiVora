@@ -58,12 +58,16 @@ export interface TransportMessage {
   to: SendRecipient
   title?: string
   body?: string
+  html?: string
   headers?: Record<string, string>
+  tenantId?: string
+  providerTemplateId?: string
 }
 
 export interface TransportResult {
   retry: boolean
   errorCode?: string
+  providerMessageId?: string
 }
 
 export interface TransportAdapter {

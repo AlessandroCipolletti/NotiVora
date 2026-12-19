@@ -50,9 +50,10 @@ const TESTED_ALLOWLIST = {
   'in-app': 'packages/notivora/test/in-app.test.ts',
   templates: 'packages/notivora/test/templates.test.ts',
   preferences: 'packages/notivora/test/preferences.test.ts',
+  resend: 'packages/notivora/test/resend.test.ts',
 }
 
-const TESTED_FEATURES = ['in-app', 'templates', 'preferences']
+const TESTED_FEATURES = ['in-app', 'templates', 'preferences', 'resend']
 
 const REQUIRED_REPLACES = [
   'notifications',
@@ -134,6 +135,13 @@ if (preferencesFeature?.status !== 'present' || preferencesFeature?.tested !== t
 if (!existsSync(path.join(root, 'docs/agents/preferences.md'))) {
   fail('docs/agents/preferences.md is missing.')
 }
+const resendFeature = capabilitiesPkg.features?.resend
+if (resendFeature?.status !== 'present' || resendFeature?.tested !== true) {
+  fail('feature resend must be present and tested.')
+}
+if (!existsSync(path.join(root, 'docs/agents/resend.md'))) {
+  fail('docs/agents/resend.md is missing.')
+}
 const preferencesPage = readFileSync(path.join(root, 'docs/agents/preferences.md'), 'utf8')
 for (const phrase of [
   'PREFERENCE_LOCKED',
@@ -185,8 +193,15 @@ if (!integrationRoot.tested_features.includes('templates')) {
 if (!integrationRoot.tested_features.includes('preferences')) {
   fail('integration tested_features must include preferences.')
 }
-if (integrationRoot.tested_features.some((id) => id !== 'in-app' && id !== 'templates' && id !== 'preferences')) {
-  fail('integration tested_features must not include a feature other than in-app, templates, or preferences.')
+if (!integrationRoot.tested_features.includes('resend')) {
+  fail('integration tested_features must include resend.')
+}
+if (
+  integrationRoot.tested_features.some(
+    (id) => id !== 'in-app' && id !== 'templates' && id !== 'preferences' && id !== 'resend',
+  )
+) {
+  fail('integration tested_features must not include a feature other than in-app, templates, preferences, or resend.')
 }
 if (!integrationRoot.presets?.inbox) fail('integration file must include preset inbox.')
 if (!Array.isArray(integrationRoot.presets.inbox.routes) || integrationRoot.presets.inbox.routes.length === 0) {
@@ -203,6 +218,9 @@ for (const name of REQUIRED_REPLACES) {
 }
 if (!Array.isArray(integrationRoot.recipes) || !integrationRoot.recipes.includes('inbox-send')) {
   fail('integration recipes must include inbox-send.')
+}
+if (!integrationRoot.recipes.includes('resend-send')) {
+  fail('integration recipes must include resend-send.')
 }
 
 const llmsPath = path.join(root, 'llms.txt')

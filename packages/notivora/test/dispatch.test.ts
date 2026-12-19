@@ -48,9 +48,17 @@ function deferred(): { promise: Promise<void>; resolve: () => void } {
 
 test('two overlapping dispatch calls send a queued row once', async () => {
   const databaseUrl = `sqlite:${path.join(mkdtempSync(path.join(tmpdir(), 'notivora-overlap-')), 'app.sqlite')}`
-  const queued = createNotivora({ databaseUrl, features: [...EMAIL] })
-  await queued.migrate()
-  await queued.send(emailSend('overlap-1', 'Once'))
+  const queued = await createNotivoraForTests({ databaseUrl, features: [...EMAIL] })
+  await queued.client.send({
+    ...emailSend('overlap-1', 'Once'),
+    sendAt: '2099-01-01T00:00:00.000Z',
+  })
+  const prep = await openDriver(databaseUrl)
+  try {
+    await prep.run(`UPDATE notivora_deliveries SET next_attempt_at = ?`, ['2026-01-01T00:00:00.000Z'])
+  } finally {
+    await prep.close()
+  }
 
   const entered = deferred()
   const release = deferred()
@@ -90,9 +98,11 @@ test('two overlapping dispatch calls send a queued row once', async () => {
 
 test('a second SQL claim of the same queued row changes nothing', async () => {
   const databaseUrl = sqliteMemoryUrl(`claim-${Date.now()}`)
-  const client = createNotivora({ databaseUrl, features: [...EMAIL] })
-  await client.migrate()
-  await client.send(emailSend('claim-1', 'Claim'))
+  const { client } = await createNotivoraForTests({ databaseUrl, features: [...EMAIL] })
+  await client.send({
+    ...emailSend('claim-1', 'Claim'),
+    sendAt: '2099-01-01T00:00:00.000Z',
+  })
   const driver = await openDriver(databaseUrl)
   try {
     const row = await driver.get<{ id: string; next_attempt_at: string }>(
@@ -114,19 +124,26 @@ test('a second SQL claim of the same queued row changes nothing', async () => {
   }
 })
 
-test('production dispatch without a transport leaves queued rows queued', async () => {
+test('production email send stays unsent when the Resend key is empty', async () => {
+  const previousKey = process.env.NOTIVORA_RESEND_API_KEY
+  const previousFrom = process.env.NOTIVORA_EMAIL_FROM
+  delete process.env.NOTIVORA_RESEND_API_KEY
+  delete process.env.NOTIVORA_EMAIL_FROM
   const databaseUrl = sqliteMemoryUrl(`dispatch-queued-${Date.now()}`)
   const client = createNotivora({ databaseUrl, features: [...EMAIL] })
   await client.migrate()
-  await client.send(emailSend('stay-queued', 'Queued'))
-  const result = await client.dispatch()
-  assert.deepEqual(result, { claimed: 0, sent: 0, retried: 0, failed: 0 })
-  const driver = await openDriver(databaseUrl)
   try {
-    const row = await driver.get<{ status: string }>('SELECT status FROM notivora_deliveries')
-    assert.equal(row?.status, 'queued')
+    await assert.rejects(
+      () => client.send(emailSend('stay-queued', 'Queued')),
+      (error: unknown) => error instanceof Error && 'code' in error && error.code === 'PROVIDER_NOT_CONFIGURED',
+    )
+    const result = await client.dispatch()
+    assert.deepEqual(result, { claimed: 0, sent: 0, retried: 0, failed: 0 })
   } finally {
-    await driver.close()
+    if (previousKey === undefined) delete process.env.NOTIVORA_RESEND_API_KEY
+    else process.env.NOTIVORA_RESEND_API_KEY = previousKey
+    if (previousFrom === undefined) delete process.env.NOTIVORA_EMAIL_FROM
+    else process.env.NOTIVORA_EMAIL_FROM = previousFrom
   }
 })
 
