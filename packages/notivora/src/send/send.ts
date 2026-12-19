@@ -142,6 +142,7 @@ export async function sendNotification(options: {
   clock?: Clock
   unsubscribeSecret?: string
   unsubscribeBaseUrl?: string
+  httpPrefix?: string
 }): Promise<SendResult> {
   const clock = options.clock ?? systemClock
   const idempotencyKey = requireIdempotencyKey(options.input)
@@ -187,6 +188,7 @@ export async function sendNotification(options: {
         ? unsubscribeHeaders({
             secret: options.unsubscribeSecret,
             baseUrl: options.unsubscribeBaseUrl,
+            prefix: options.httpPrefix,
             subjectId: options.input.to.subjectId,
             category: options.input.category,
             channel: 'email',

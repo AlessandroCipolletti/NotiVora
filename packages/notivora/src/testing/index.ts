@@ -52,6 +52,7 @@ export async function createNotivoraForTests(options?: {
   databaseUrl?: string
   clock?: Clock
   transport?: TransportAdapter
+  prefix?: string
 }): Promise<NotivoraTestHelper> {
   const capture = createLogCapture()
   const databaseUrl = options?.databaseUrl ?? sqliteMemoryUrl(`test-${randomUUID()}`)
@@ -63,10 +64,12 @@ export async function createNotivoraForTests(options?: {
     clock: options?.clock,
     unsubscribeSecret: 'test-unsubscribe-secret',
     unsubscribeBaseUrl: 'http://notivora.local',
+    httpPrefix: options?.prefix,
   })
   await notifications.migrate()
   const handler = createNotivoraHandler({
     notifications,
+    prefix: options?.prefix,
     authenticate: async (request) => {
       const subjectId = headerValue(request, 'x-subject-id')
       if (!subjectId) return null

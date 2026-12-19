@@ -319,9 +319,16 @@ export async function applyUnsubscribe(options: {
   })
 }
 
+function normalizePrefix(prefix?: string): string {
+  const value = prefix && prefix.length > 0 ? prefix : '/notivora'
+  const withSlash = value.startsWith('/') ? value : `/${value}`
+  return withSlash.length > 1 && withSlash.endsWith('/') ? withSlash.slice(0, -1) : withSlash
+}
+
 export function unsubscribeHeaders(options: {
   secret: string | undefined
   baseUrl: string | undefined
+  prefix?: string
   subjectId: string
   category: SendCategory
   channel: SendChannel
@@ -340,8 +347,9 @@ export function unsubscribeHeaders(options: {
     clock: options.clock,
   })
   const base = options.baseUrl.replace(/\/$/, '')
+  const prefix = normalizePrefix(options.prefix)
   return {
-    'List-Unsubscribe': `<${base}/notivora/unsubscribe/${token}>`,
+    'List-Unsubscribe': `<${base}${prefix}/unsubscribe/${token}>`,
     'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
   }
 }

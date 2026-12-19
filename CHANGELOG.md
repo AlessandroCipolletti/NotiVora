@@ -21,6 +21,7 @@
 - Render code templates with escaped HTML placeholders. Templates add no table.
 - Merge locale template channels over the default locale, validate templates at create time, and dispatch the rendered channel copy.
 - Add preference opt-out, signed unsubscribe tokens, and List-Unsubscribe headers on transactional and product email.
+- Honor a custom HTTP prefix in unsubscribe URLs, keep security mail on after a product opt-out, and fail doctor when unsubscribe env is missing.
 
 ## 0.0.0 - 2026-12-19
 

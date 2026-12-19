@@ -32,6 +32,7 @@ export interface CreateNotivoraConfig<
   templates?: TemplateRegistry
   unsubscribeSecret?: string
   unsubscribeBaseUrl?: string
+  httpPrefix?: string
   autoMigrate?: boolean
   runtimeConfig?: boolean
 }
@@ -139,6 +140,7 @@ export function createNotivoraWithOptions<
   const preferences = createPreferences({ databaseUrl: config.databaseUrl, clock: config.clock })
   const unsubscribeSecret = config.unsubscribeSecret ?? process.env.NOTIVORA_UNSUBSCRIBE_SECRET
   const unsubscribeBaseUrl = config.unsubscribeBaseUrl ?? process.env.NOTIVORA_UNSUBSCRIBE_BASE_URL
+  const httpPrefix = config.httpPrefix
 
   const client: NotivoraClient = {
     features,
@@ -179,7 +181,12 @@ export function createNotivoraWithOptions<
     },
     async doctor() {
       if (autoMigrate) await migrate({ databaseUrl: config.databaseUrl, features })
-      return runDoctor({ databaseUrl: config.databaseUrl, features })
+      return runDoctor({
+        databaseUrl: config.databaseUrl,
+        features,
+        unsubscribeSecret,
+        unsubscribeBaseUrl,
+      })
     },
     async send(input) {
       if (autoMigrate) await migrate({ databaseUrl: config.databaseUrl, features })
@@ -197,6 +204,7 @@ export function createNotivoraWithOptions<
         clock: config.clock,
         unsubscribeSecret,
         unsubscribeBaseUrl,
+        httpPrefix,
       })
     },
     async dispatch() {

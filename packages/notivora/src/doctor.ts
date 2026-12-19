@@ -15,6 +15,8 @@ export interface DoctorReport {
 export async function runDoctor(options: {
   databaseUrl?: string
   features?: string | readonly string[]
+  unsubscribeSecret?: string
+  unsubscribeBaseUrl?: string
 }): Promise<DoctorReport> {
   const databaseUrl = options.databaseUrl ?? process.env.NOTIVORA_DATABASE_URL
   const featuresInput = options.features ?? process.env.NOTIVORA_FEATURES
@@ -56,13 +58,21 @@ export async function runDoctor(options: {
       features,
     })
     const missing = providers.filter((provider) => !provider.configured).map((provider) => provider.id)
+    const unsubscribeSecret = options.unsubscribeSecret ?? process.env.NOTIVORA_UNSUBSCRIBE_SECRET
+    const unsubscribeBaseUrl = options.unsubscribeBaseUrl ?? process.env.NOTIVORA_UNSUBSCRIBE_BASE_URL
+    const unsubscribeMissing =
+      features.includes('preferences') && (!unsubscribeSecret?.trim() || !unsubscribeBaseUrl?.trim())
+    const hints = [
+      ...(missing.length > 0 ? [`Set secrets for ${missing.join(', ')}`] : []),
+      ...(unsubscribeMissing ? ['Set NOTIVORA_UNSUBSCRIBE_SECRET and NOTIVORA_UNSUBSCRIBE_BASE_URL'] : []),
+    ]
     return {
-      ok: missing.length === 0,
+      ok: missing.length === 0 && !unsubscribeMissing,
       database: 'up',
       databaseConfigured: true,
       features,
       providers,
-      next: missing.length === 0 ? next : [`Set secrets for ${missing.join(', ')}`, ...next],
+      next: hints.length === 0 ? next : [...hints, ...next],
     }
   } catch (error) {
     const code = isNotivoraError(error) ? error.code : 'ERROR'

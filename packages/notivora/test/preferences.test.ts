@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createUnsubscribeToken } from '../dist/preferences.js'
+import { createNotivora } from '../dist/server/index.js'
 import { createNotivoraForTests } from '../dist/testing/index.js'
-import { openDriver } from '../dist/storage/driver.js'
+import { openDriver, sqliteMemoryUrl } from '../dist/storage/driver.js'
 
 const FEATURES = ['in-app', 'resend', 'preferences'] as const
 
@@ -187,6 +188,17 @@ test('transactional and product email capture List-Unsubscribe headers and secur
   assert.match(productHeaders?.['List-Unsubscribe'] ?? '', /^<http:\/\/notivora\.local\/notivora\/unsubscribe\/.+>$/)
   assert.equal(productHeaders?.['List-Unsubscribe-Post'], 'List-Unsubscribe=One-Click')
 
+  const transactional = await createNotivoraForTests({ features: [...FEATURES] })
+  await transactional.notifications.send({
+    idempotencyKey: 'transactional-headers',
+    to: { subjectId: 'user-1', email: 'a@example.com' },
+    category: 'transactional',
+    channels: ['email'],
+    inline: { title: 'Receipt', body: 'Paid' },
+  })
+  assert.equal(typeof transactional.capture.messages[0]?.headers?.['List-Unsubscribe'], 'string')
+  assert.equal(transactional.capture.messages[0]?.headers?.['List-Unsubscribe-Post'], 'List-Unsubscribe=One-Click')
+
   const security = await createNotivoraForTests({ features: [...FEATURES] })
   await security.notifications.send({
     idempotencyKey: 'security-headers',
@@ -233,4 +245,166 @@ test('GET preferences returns default and tenant rows for that subject', async (
   assert.equal(body.items.length, 2)
   assert.equal(body.items.some((item) => item.tenantId === '' && item.channel === 'email'), true)
   assert.equal(body.items.some((item) => item.tenantId === 'ten_1' && item.channel === 'in_app'), true)
+})
+
+test('security email still sends after the person opted out of product email', async () => {
+  const { notifications, handler } = await createNotivoraForTests({ features: [...FEATURES] })
+  await handler(
+    new Request('http://notivora.local/notivora/preferences', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json', 'x-subject-id': 'user-1' },
+      body: JSON.stringify({ category: 'product', channel: 'email', state: 'opted_out' }),
+    }),
+  )
+  const sent = await notifications.send({
+    idempotencyKey: 'security-still-sends',
+    to: { subjectId: 'user-1', email: 'a@example.com' },
+    category: 'security',
+    channels: ['email'],
+    inline: { title: 'Reset', body: 'Code' },
+  })
+  assert.equal(sent.deliveries.length, 1)
+  assert.equal(sent.deliveries[0]?.channel, 'email')
+})
+
+test('a default opt-out applies to a tenant send until that tenant opts back in', async () => {
+  const { notifications, handler } = await createNotivoraForTests({ features: [...FEATURES] })
+  await handler(
+    new Request('http://notivora.local/notivora/preferences', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json', 'x-subject-id': 'user-1' },
+      body: JSON.stringify({ category: 'product', channel: 'email', state: 'opted_out' }),
+    }),
+  )
+  const blocked = await notifications.send({
+    idempotencyKey: 'default-blocks-tenant',
+    to: { subjectId: 'user-1', email: 'a@example.com' },
+    category: 'product',
+    channels: ['email'],
+    tenantId: 'ten_1',
+    inline: { title: 'Hello', body: 'World' },
+  })
+  assert.equal(blocked.status, 'suppressed')
+
+  await handler(
+    new Request('http://notivora.local/notivora/preferences', {
+      method: 'PUT',
+      headers: {
+        'content-type': 'application/json',
+        'x-subject-id': 'user-1',
+        'x-tenant-id': 'ten_1',
+      },
+      body: JSON.stringify({
+        category: 'product',
+        channel: 'email',
+        state: 'opted_in',
+        tenantScoped: true,
+      }),
+    }),
+  )
+  const allowed = await notifications.send({
+    idempotencyKey: 'tenant-opt-in',
+    to: { subjectId: 'user-1', email: 'a@example.com' },
+    category: 'product',
+    channels: ['email'],
+    tenantId: 'ten_1',
+    inline: { title: 'Hello', body: 'World' },
+  })
+  assert.equal(allowed.deliveries.length, 1)
+})
+
+test('an expired unsubscribe token and a security token do not write a row', async () => {
+  let current = new Date('2026-01-01T00:00:00.000Z')
+  const clock = {
+    now() {
+      return current
+    },
+  }
+  const { handler, databaseUrl } = await createNotivoraForTests({ features: [...FEATURES], clock })
+  const expired = createUnsubscribeToken({
+    secret: 'test-unsubscribe-secret',
+    subjectId: 'user-1',
+    category: 'product',
+    channel: 'email',
+    clock,
+  })
+  current = new Date('2026-03-01T00:00:00.000Z')
+  const expiredResponse = await handler(
+    new Request(`http://notivora.local/notivora/unsubscribe/${expired}`, { method: 'POST' }),
+  )
+  assert.equal(expiredResponse.status, 400)
+  assert.equal(((await expiredResponse.json()) as { code: string }).code, 'UNSUBSCRIBE_INVALID')
+
+  const security = createUnsubscribeToken({
+    secret: 'test-unsubscribe-secret',
+    subjectId: 'user-1',
+    category: 'security',
+    channel: 'email',
+    clock,
+  })
+  const locked = await handler(
+    new Request(`http://notivora.local/notivora/unsubscribe/${security}`, { method: 'POST' }),
+  )
+  assert.equal(locked.status, 400)
+  assert.equal(((await locked.json()) as { code: string }).code, 'PREFERENCE_LOCKED')
+  assert.deepEqual(await preferenceRows(databaseUrl), [])
+})
+
+test('doctor is not ok when preferences is selected and unsubscribe env is missing', async () => {
+  const previousSecret = process.env.NOTIVORA_UNSUBSCRIBE_SECRET
+  const previousBase = process.env.NOTIVORA_UNSUBSCRIBE_BASE_URL
+  delete process.env.NOTIVORA_UNSUBSCRIBE_SECRET
+  delete process.env.NOTIVORA_UNSUBSCRIBE_BASE_URL
+  try {
+    const client = createNotivora({
+      databaseUrl: sqliteMemoryUrl(`doctor-prefs-${Date.now()}`),
+      features: [...FEATURES],
+    })
+    await client.migrate()
+    const report = await client.doctor()
+    assert.equal(report.ok, false)
+    assert.equal(report.next.includes('Set NOTIVORA_UNSUBSCRIBE_SECRET and NOTIVORA_UNSUBSCRIBE_BASE_URL'), true)
+    assert.equal(JSON.stringify(report).includes('test-unsubscribe-secret'), false)
+  } finally {
+    if (previousSecret === undefined) delete process.env.NOTIVORA_UNSUBSCRIBE_SECRET
+    else process.env.NOTIVORA_UNSUBSCRIBE_SECRET = previousSecret
+    if (previousBase === undefined) delete process.env.NOTIVORA_UNSUBSCRIBE_BASE_URL
+    else process.env.NOTIVORA_UNSUBSCRIBE_BASE_URL = previousBase
+  }
+})
+
+test('GET preferences requires auth and preference routes stay off when the feature is not selected', async () => {
+  const enabled = await createNotivoraForTests({ features: [...FEATURES] })
+  const unauthenticated = await enabled.handler(new Request('http://notivora.local/notivora/preferences'))
+  assert.equal(unauthenticated.status, 401)
+
+  const inbox = await createNotivoraForTests({ features: 'inbox' })
+  const missing = await inbox.handler(
+    new Request('http://notivora.local/notivora/preferences', {
+      headers: { 'x-subject-id': 'user-1' },
+    }),
+  )
+  assert.equal(missing.status, 404)
+})
+
+test('a custom prefix is used in List-Unsubscribe and the unsubscribe route', async () => {
+  const { notifications, handler, capture, databaseUrl } = await createNotivoraForTests({
+    features: [...FEATURES],
+    prefix: '/mail',
+  })
+  await notifications.send({
+    idempotencyKey: 'custom-prefix-headers',
+    to: { subjectId: 'user-1', email: 'a@example.com' },
+    category: 'product',
+    channels: ['email'],
+    inline: { title: 'Hello', body: 'World' },
+  })
+  const header = capture.messages[0]?.headers?.['List-Unsubscribe'] ?? ''
+  assert.match(header, /^<http:\/\/notivora\.local\/mail\/unsubscribe\/.+>$/)
+  const token = header.slice('<http://notivora.local/mail/unsubscribe/'.length, -1)
+  const unsubscribed = await handler(new Request(`http://notivora.local/mail/unsubscribe/${token}`, { method: 'POST' }))
+  assert.equal(unsubscribed.status, 200)
+  assert.deepEqual(await preferenceRows(databaseUrl), [
+    { subject_id: 'user-1', tenant_id: '', category: 'product', channel: 'email', state: 'opted_out' },
+  ])
 })
