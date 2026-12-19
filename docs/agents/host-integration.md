@@ -2,6 +2,8 @@
 
 The host keeps the database, auth, and UI. NotiVora keeps delivery.
 
-Mount `createNotivoraHandler` on the host HTTP server. Call `migrate()` yourself. `autoMigrate` will default to false. Importing the package will not migrate.
+Mount `createNotivoraHandler` on the host HTTP server. Call `migrate()` yourself. `autoMigrate` defaults to false. Importing the package does not migrate.
+
+Start with `notivora inspect --json`, then `notivora init --preset <name> --dry-run`, `notivora features list --json`, `notivora migrate`, and `notivora doctor --json`. `features list --json` is the route and env catalog.
 
 Nothing is tested yet. Do not send production mail with this package until a preset page says `tested`.

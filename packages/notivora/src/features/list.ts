@@ -1,0 +1,115 @@
+import { CORE_FEATURE, FEATURES, FEATURE_IDS, FEATURE_PRESETS, resolveFeatureSelection, type FeatureId } from './registry.js'
+
+export interface FeatureListEntry {
+  id: FeatureId
+  summary: string
+  requires: { all: readonly FeatureId[]; any: readonly FeatureId[] }
+  tables: readonly string[]
+  routes: readonly string[]
+  env: readonly string[]
+  inbound: boolean
+  providerGroup: 'email' | 'sms' | null
+  docs: string
+  selected: boolean
+}
+
+export interface FeaturePresetEntry {
+  id: string
+  features: readonly FeatureId[]
+  tables: number
+  routes: number
+}
+
+export interface FeatureListReport {
+  features: FeatureListEntry[]
+  presets: FeaturePresetEntry[]
+  core: {
+    tables: readonly string[]
+    routes: readonly string[]
+  }
+}
+
+function uniqueCount(values: readonly string[]): number {
+  return new Set(values).size
+}
+
+function tablesFor(features: readonly FeatureId[]): string[] {
+  const tables = [...CORE_FEATURE.tables]
+  for (const id of features) tables.push(...FEATURES[id].tables)
+  return tables
+}
+
+function routesFor(features: readonly FeatureId[]): string[] {
+  const routes = [...CORE_FEATURE.routes]
+  for (const id of features) routes.push(...FEATURES[id].routes)
+  return routes
+}
+
+export function featureListReport(selection?: string | readonly string[] | null): FeatureListReport {
+  let selected = new Set<FeatureId>()
+  if (selection !== undefined && selection !== null && !(typeof selection === 'string' && selection.trim() === '')) {
+    selected = new Set(resolveFeatureSelection(selection))
+  }
+  return {
+    features: FEATURE_IDS.map((id) => {
+      const feature = FEATURES[id]
+      return {
+        id,
+        summary: feature.summary,
+        requires: feature.requires,
+        tables: feature.tables,
+        routes: feature.routes,
+        env: feature.env,
+        inbound: feature.inbound,
+        providerGroup: feature.providerGroup,
+        docs: feature.docs,
+        selected: selected.has(id),
+      }
+    }),
+    presets: (Object.keys(FEATURE_PRESETS) as Array<keyof typeof FEATURE_PRESETS>).map((id) => {
+      const features = FEATURE_PRESETS[id]
+      return {
+        id,
+        features,
+        tables: uniqueCount(tablesFor(features)),
+        routes: uniqueCount(routesFor(features)),
+      }
+    }),
+    core: {
+      tables: CORE_FEATURE.tables,
+      routes: CORE_FEATURE.routes.filter((route) => route === 'GET /notivora/health'),
+    },
+  }
+}
+
+export function formatFeatureList(report: FeatureListReport): string {
+  const features = report.features
+    .map((feature) => `${feature.selected ? '*' : ' '} ${feature.id} — ${feature.summary}`)
+    .join('\n')
+  const presets = report.presets.map((preset) => `${preset.id} — ${preset.features.join(', ')}`).join('\n')
+  return `${features}\n\nPresets\n${presets}\n`
+}
+
+export function planEnable(current: string | readonly string[] | undefined, add: string): {
+  features: FeatureId[]
+  tables: string[]
+  routes: string[]
+  env: string[]
+} {
+  const before = current ? resolveFeatureSelection(current) : []
+  const after = resolveFeatureSelection([...(typeof current === 'string' ? current.split(',') : current ?? []), add])
+  const beforeSet = new Set(before)
+  const added = after.filter((id) => !beforeSet.has(id))
+  const tables = new Set<string>()
+  const routes = new Set<string>()
+  const env = new Set<string>()
+  const existingTables = new Set(tablesFor(before))
+  for (const id of added) {
+    for (const table of FEATURES[id].tables) {
+      if (!existingTables.has(table)) tables.add(table)
+    }
+    for (const route of FEATURES[id].routes) routes.add(route)
+    for (const key of FEATURES[id].env) env.add(key)
+  }
+  return { features: after, tables: [...tables], routes: [...routes], env: [...env] }
+}

@@ -6,7 +6,7 @@ AuthVora is identity, Payvora is money, Filevora is files, GenVora is generation
 
 Nothing is tested yet. Do not send production mail with this package until a preset page says `tested`.
 
-## Commands an agent will run later
+## Commands
 
 - `notivora features list --json`
 - `notivora inspect --json`

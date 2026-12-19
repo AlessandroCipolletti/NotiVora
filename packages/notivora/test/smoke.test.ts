@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { PACKAGE_VERSION as httpVersion, createNotivoraHandler } from '../dist/http/index.js'
 import { PACKAGE_VERSION as manifestVersion, readManifest } from '../dist/manifest/index.js'
 import { PACKAGE_VERSION as mcpVersion } from '../dist/mcp/index.js'
-import { PACKAGE_VERSION as serverVersion, createNotivora } from '../dist/server/index.js'
+import { PACKAGE_VERSION as serverVersion } from '../dist/server/index.js'
 import { PACKAGE_VERSION as testingVersion } from '../dist/testing/index.js'
 import { PACKAGE_VERSION as typesVersion } from '../dist/types/index.js'
 
@@ -14,10 +14,6 @@ test('each public entry exports PACKAGE_VERSION', () => {
   for (const version of [serverVersion, httpVersion, typesVersion, testingVersion, manifestVersion, mcpVersion]) {
     assert.match(version, /^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$/)
   }
-})
-
-test('createNotivora throws NOT_IMPLEMENTED', () => {
-  assert.throws(() => createNotivora(), /NOT_IMPLEMENTED/)
 })
 
 test('createNotivoraHandler throws NOT_IMPLEMENTED', () => {

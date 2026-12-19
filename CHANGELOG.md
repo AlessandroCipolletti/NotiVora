@@ -6,6 +6,7 @@
 - Accept ADRs 0000 through 0012 for package layout, presets, channels, and the agent surface.
 - Add the feature registry, presets, and selection errors. No tables yet.
 - Migrate creates core tables plus only the tables for the selected features. Disable never drops tables.
+- Add inspect, init, doctor, and features list. No send yet.
 
 ## 0.0.0 - 2026-12-19
 

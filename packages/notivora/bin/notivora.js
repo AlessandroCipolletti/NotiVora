@@ -1,32 +1,16 @@
 #!/usr/bin/env node
+import { existsSync } from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
-const helpText = `Usage: notivora <command> [--json]
+const here = path.dirname(fileURLToPath(import.meta.url))
+const dist = path.join(here, '../dist/cli/main.js')
 
-Self-hosted notification SDK. No NotiVora account and no hosted control plane.
-
-Commands:
-  inspect     Inspect the host package.json
-  init        Plan or write host files for a preset
-  doctor      Check configuration
-  manifest    Print the capability manifest
-  features    List or change selected features
-  migrate     Create tables for the selected features
-  dispatch    Send due deliveries
-
-These commands are listed for later steps. This build only prints help.
-
-Options:
-  --help      Show this help and exit 0
-`
-
-const args = process.argv.slice(2)
-const wantsHelp = args.length === 0 || args[0] === '--help' || args[0] === '-h'
-
-if (wantsHelp) {
-  process.stdout.write(helpText)
-  process.exit(0)
+if (!existsSync(dist)) {
+  process.stderr.write('Build the package before running notivora. From the repo root: pnpm build\n')
+  process.exit(1)
 }
 
-process.stderr.write(`Unknown command: ${args[0]}\n`)
-process.stderr.write(helpText)
-process.exit(1)
+const { main } = await import(pathToFileURL(dist).href)
+const code = await main(process.argv)
+process.exit(code ?? 0)
