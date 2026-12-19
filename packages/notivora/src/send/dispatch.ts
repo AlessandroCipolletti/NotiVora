@@ -91,7 +91,7 @@ function storedHeaders(
 function copyForChannel(
   channel: string,
   payload: { inline: { title?: string; body?: string }; rendered?: RenderedChannels },
-): { title?: string; body?: string; html?: string; providerTemplateId?: string } {
+): { title?: string; body?: string; html?: string; providerTemplateId?: string; language?: string } {
   const rendered = payload.rendered
   if (channel === 'email' && rendered?.email) {
     if ('providerTemplateId' in rendered.email) {
@@ -109,8 +109,14 @@ function copyForChannel(
   if (channel === 'discord' && rendered?.sms) return { body: rendered.sms.text }
   if (channel === 'web_push' && rendered?.inApp) return { title: rendered.inApp.title, body: rendered.inApp.body }
   if (channel === 'in_app' && rendered?.inApp) return { title: rendered.inApp.title, body: rendered.inApp.body }
-  if (channel === 'whatsapp' && rendered?.whatsapp) {
-    return { title: rendered.whatsapp.providerTemplate, body: rendered.whatsapp.language }
+  if (channel === 'whatsapp') {
+    return {
+      title: payload.inline.title,
+      body: payload.inline.body,
+      ...(rendered?.whatsapp
+        ? { providerTemplateId: rendered.whatsapp.providerTemplate, language: rendered.whatsapp.language }
+        : {}),
+    }
   }
   return payload.inline
 }
@@ -247,6 +253,7 @@ export async function dispatchDue(options: {
             body,
             ...(html ? { html } : {}),
             ...(copy.providerTemplateId ? { providerTemplateId: copy.providerTemplateId } : {}),
+            ...(copy.language ? { language: copy.language } : {}),
             ...(payload.data ? { data: payload.data } : {}),
             ...(current.channel === 'email' && storedHeaders(payload, current.subject_id)
               ? { headers: storedHeaders(payload, current.subject_id) }

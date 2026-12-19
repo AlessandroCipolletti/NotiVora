@@ -34,6 +34,8 @@ import type { SmtpCredentials, SmtpSocketFactory } from '../channels/smtp.js'
 import type { BrevoCredentials } from '../channels/brevo.js'
 import type { SesCredentials, SesSendClient } from '../channels/ses.js'
 import type { TwilioSmsCredentials } from '../channels/twilio-sms.js'
+import type { TwilioWhatsAppCredentials } from '../channels/twilio-whatsapp.js'
+import { fetchInboundMedia, type MediaFetchResult } from '../media.js'
 import type { VonageSmsCredentials } from '../channels/vonage-sms.js'
 import type { TelegramCredentials } from '../channels/telegram.js'
 import type { VapidCredentials } from '../channels/web-push.js'
@@ -94,6 +96,8 @@ export interface CreateNotivoraInternalConfig<
   sesIncludeEnv?: boolean
   twilioFallback?: Partial<TwilioSmsCredentials>
   twilioIncludeEnv?: boolean
+  whatsappFallback?: Partial<TwilioWhatsAppCredentials>
+  whatsappIncludeEnv?: boolean
   vonageFallback?: Partial<VonageSmsCredentials>
   vonageIncludeEnv?: boolean
   telegramFallback?: Partial<TelegramCredentials>
@@ -139,6 +143,9 @@ export interface NotivoraClient {
     audio?: unknown
   }): Promise<ReplyEvent>
   repliesEnabled(tenantId?: string): Promise<boolean>
+  media: {
+    fetch(inboundId: string): Promise<MediaFetchResult>
+  }
 }
 
 type Trim<S extends string> = S extends ` ${infer Rest}` ? Trim<Rest> : S extends `${infer Rest} ` ? Trim<Rest> : S
@@ -230,6 +237,9 @@ function defaultTransport(config: CreateNotivoraInternalConfig, features: Featur
     sesIncludeEnv: config.sesIncludeEnv,
     twilioFallback: config.twilioFallback,
     twilioIncludeEnv: config.twilioIncludeEnv,
+    whatsappFallback: config.whatsappFallback,
+    whatsappIncludeEnv: config.whatsappIncludeEnv,
+    now: config.clock ? () => config.clock!.now().toISOString() : undefined,
     vonageFallback: config.vonageFallback,
     vonageIncludeEnv: config.vonageIncludeEnv,
     telegramFallback: config.telegramFallback,
@@ -394,7 +404,8 @@ export function createNotivoraWithOptions<
         headers: input.headers,
         clock: config.clock,
         fallback: config.twilioFallback,
-        includeEnv: config.twilioIncludeEnv,
+        whatsappFallback: config.whatsappFallback,
+        includeEnv: config.twilioIncludeEnv ?? config.whatsappIncludeEnv,
         onReply: config.onReply,
       })
     },
@@ -479,6 +490,8 @@ export function createNotivoraWithOptions<
         sesIncludeEnv: config.sesIncludeEnv,
         twilioFallback: config.twilioFallback,
         twilioIncludeEnv: config.twilioIncludeEnv,
+        whatsappFallback: config.whatsappFallback,
+        whatsappIncludeEnv: config.whatsappIncludeEnv,
         vonageFallback: config.vonageFallback,
         vonageIncludeEnv: config.vonageIncludeEnv,
         telegramFallback: config.telegramFallback,
@@ -517,6 +530,8 @@ export function createNotivoraWithOptions<
         sesClient: config.sesClient,
         twilioFallback: config.twilioFallback,
         twilioIncludeEnv: config.twilioIncludeEnv,
+        whatsappFallback: config.whatsappFallback,
+        whatsappIncludeEnv: config.whatsappIncludeEnv,
         vonageFallback: config.vonageFallback,
         vonageIncludeEnv: config.vonageIncludeEnv,
         telegramFallback: config.telegramFallback,
@@ -555,6 +570,26 @@ export function createNotivoraWithOptions<
         transport,
         clock: config.clock,
       })
+    },
+    media: {
+      async fetch(inboundId: string) {
+        if (autoMigrate) await migrate({ databaseUrl: config.databaseUrl, features })
+        const resolved = await resolveEffectiveFeatures({
+          databaseUrl: config.databaseUrl,
+          installFeatures: features,
+        })
+        if (!resolved.features.includes('twilio-whatsapp') || !resolved.features.includes('replies')) {
+          throw new NotivoraError('FEATURE_NOT_ENABLED', 'Feature "twilio-whatsapp" is not enabled.')
+        }
+        return fetchInboundMedia({
+          databaseUrl: config.databaseUrl,
+          installFeatures: features,
+          inboundId,
+          fetch: config.fetch,
+          fallback: config.whatsappFallback,
+          includeEnv: config.whatsappIncludeEnv,
+        })
+      },
     },
   }
 

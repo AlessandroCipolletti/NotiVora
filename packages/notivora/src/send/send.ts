@@ -9,6 +9,13 @@ import { requireSmtpCredentials, type SmtpCredentials } from '../channels/smtp.j
 import { parseBrevoTemplateId, requireBrevoCredentials, type BrevoCredentials } from '../channels/brevo.js'
 import { requireSesCredentials, requireSesPeer, type SesCredentials, type SesSendClient } from '../channels/ses.js'
 import { requireTwilioSmsCredentials, type TwilioSmsCredentials } from '../channels/twilio-sms.js'
+import {
+  lookupWhatsAppEndpoint,
+  requireTwilioWhatsAppCredentials,
+  whatsappPhone,
+  whatsappSessionOpen,
+  type TwilioWhatsAppCredentials,
+} from '../channels/twilio-whatsapp.js'
 import { requireVonageSmsCredentials, type VonageSmsCredentials } from '../channels/vonage-sms.js'
 import { lookupTelegramChat, requireTelegramCredentials, type TelegramCredentials } from '../channels/telegram.js'
 import { lookupSlackWebhook } from '../channels/slack.js'
@@ -459,6 +466,8 @@ export async function sendNotification(options: {
   sesClient?: SesSendClient
   twilioFallback?: Partial<TwilioSmsCredentials>
   twilioIncludeEnv?: boolean
+  whatsappFallback?: Partial<TwilioWhatsAppCredentials>
+  whatsappIncludeEnv?: boolean
   vonageFallback?: Partial<VonageSmsCredentials>
   vonageIncludeEnv?: boolean
   telegramFallback?: Partial<TelegramCredentials>
@@ -537,6 +546,44 @@ export async function sendNotification(options: {
           code: 'ADDRESS_MISSING',
         })
         channels = channels.filter((channel) => channel !== 'sms')
+      }
+      if (channels.includes('whatsapp')) {
+        const endpoint = await lookupWhatsAppEndpoint({
+          databaseUrl: options.databaseUrl,
+          subjectId: recipient.subjectId,
+        })
+        if (!whatsappPhone(recipient.phone) && endpoint?.address) {
+          recipient.phone = endpoint.address
+        }
+        if (!whatsappPhone(recipient.phone)) {
+          skipped.push({
+            subjectId: recipient.subjectId,
+            channel: 'whatsapp',
+            status: 'skipped',
+            code: 'ADDRESS_MISSING',
+          })
+          channels = channels.filter((channel) => channel !== 'whatsapp')
+        } else {
+          const sessionOpen = whatsappSessionOpen(endpoint?.sessionExpiresAt, createdAt)
+          const hasText = Boolean((inline.body ?? inline.title ?? '').trim())
+          const template = rendered?.whatsapp
+          const hasTemplate = Boolean(template?.providerTemplate?.trim() && template?.language?.trim())
+          if (!(sessionOpen && hasText) && !hasTemplate) {
+            if (channels.length === 1) {
+              throw new NotivoraError(
+                'WHATSAPP_TEMPLATE_REQUIRED',
+                'WhatsApp requires an approved template outside the 24 hour session.',
+              )
+            }
+            skipped.push({
+              subjectId: recipient.subjectId,
+              channel: 'whatsapp',
+              status: 'skipped',
+              code: 'WHATSAPP_TEMPLATE_REQUIRED',
+            })
+            channels = channels.filter((channel) => channel !== 'whatsapp')
+          }
+        }
       }
       if (channels.includes('telegram')) {
         const chatId = await lookupTelegramChat({
@@ -654,6 +701,16 @@ export async function sendNotification(options: {
         includeEnv: options.vonageIncludeEnv,
       })
     }
+    const anyWhatsApp = plans.some((plan) => plan.channels.includes('whatsapp'))
+    if (anyWhatsApp && options.features.includes('twilio-whatsapp')) {
+      await requireTwilioWhatsAppCredentials({
+        databaseUrl: options.databaseUrl,
+        installFeatures: [...(options.installFeatures ?? options.features)],
+        tenantId: options.input.tenantId,
+        fallback: options.whatsappFallback,
+        includeEnv: options.whatsappIncludeEnv,
+      })
+    }
     const anyTelegram = plans.some((plan) => plan.channels.includes('telegram'))
     if (anyTelegram && options.features.includes('telegram')) {
       await requireTelegramCredentials({
@@ -731,6 +788,7 @@ export async function sendNotification(options: {
     let replyTokenHash: string | null = null
     const emailPlan = plans.find((plan) => plan.channels.includes('email'))
     const smsPlan = plans.find((plan) => plan.channels.includes('sms'))
+    const whatsappPlan = plans.find((plan) => plan.channels.includes('whatsapp'))
     const telegramPlan = plans.find((plan) => plan.channels.includes('telegram'))
     const telegramChat =
       telegramPlan && first
@@ -874,18 +932,28 @@ export async function sendNotification(options: {
             subjectId: recipients[0].subjectId,
             expectsReply,
             createdAt,
-            channel: replyTokenHash ? 'email' : smsPlan ? 'sms' : telegramPlan ? 'telegram' : 'in_app',
+            channel: replyTokenHash
+              ? 'email'
+              : smsPlan
+                ? 'sms'
+                : whatsappPlan
+                  ? 'whatsapp'
+                  : telegramPlan
+                    ? 'telegram'
+                    : 'in_app',
             address: replyTokenHash
               ? recipients[0].email
                 ? recipients[0].email.trim().toLowerCase()
                 : null
               : smsPlan
                 ? (usablePhone(recipients[0].phone) ?? null)
-                : telegramPlan
-                  ? telegramChat
-                  : recipients[0].email
-                    ? recipients[0].email.trim().toLowerCase()
-                    : null,
+                : whatsappPlan
+                  ? (whatsappPhone(recipients[0].phone) ?? null)
+                  : telegramPlan
+                    ? telegramChat
+                    : recipients[0].email
+                      ? recipients[0].email.trim().toLowerCase()
+                      : null,
             replyTokenHash,
           })
         }

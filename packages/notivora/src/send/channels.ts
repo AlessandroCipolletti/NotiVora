@@ -32,7 +32,12 @@ export function phonesMatch(left: string | undefined, right: string | undefined)
 
 export function addressFor(channel: SendChannel, to: { subjectId: string; email?: string; phone?: string }): string | null {
   if (channel === 'email') return to.email ?? null
-  if (channel === 'sms' || channel === 'whatsapp') return usablePhone(to.phone) ?? null
+  if (channel === 'sms') return usablePhone(to.phone) ?? null
+  if (channel === 'whatsapp') {
+    const phone = usablePhone(to.phone)
+    if (!phone) return null
+    return phone.toLowerCase().startsWith('whatsapp:') ? usablePhone(phone.slice('whatsapp:'.length)) ?? null : phone
+  }
   if (channel === 'in_app') return to.subjectId
   return null
 }

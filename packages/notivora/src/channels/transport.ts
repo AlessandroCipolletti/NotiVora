@@ -6,6 +6,7 @@ import type { FetchLike, ResendCredentials } from './resend.js'
 import type { SesCredentials, SesSendClient } from './ses.js'
 import type { SmtpCredentials, SmtpSocketFactory } from './smtp.js'
 import { createTwilioSmsTransport, type TwilioSmsCredentials } from './twilio-sms.js'
+import { createTwilioWhatsAppTransport, type TwilioWhatsAppCredentials } from './twilio-whatsapp.js'
 import { createVonageSmsTransport, type VonageSmsCredentials } from './vonage-sms.js'
 import { createTelegramTransport, type TelegramCredentials } from './telegram.js'
 import { createSlackTransport } from './slack.js'
@@ -32,6 +33,9 @@ export function createDeliveryTransport(options: {
   sesIncludeEnv?: boolean
   twilioFallback?: Partial<TwilioSmsCredentials>
   twilioIncludeEnv?: boolean
+  whatsappFallback?: Partial<TwilioWhatsAppCredentials>
+  whatsappIncludeEnv?: boolean
+  now?: () => string
   vonageFallback?: Partial<VonageSmsCredentials>
   vonageIncludeEnv?: boolean
   telegramFallback?: Partial<TelegramCredentials>
@@ -60,6 +64,14 @@ export function createDeliveryTransport(options: {
     fetch: options.fetch,
     fallback: options.twilioFallback,
     includeEnv: options.twilioIncludeEnv,
+  })
+  const whatsapp = createTwilioWhatsAppTransport({
+    databaseUrl: options.databaseUrl,
+    installFeatures: options.installFeatures,
+    fetch: options.fetch,
+    fallback: options.whatsappFallback,
+    includeEnv: options.whatsappIncludeEnv,
+    now: options.now,
   })
   const vonage = createVonageSmsTransport({
     databaseUrl: options.databaseUrl,
@@ -100,6 +112,7 @@ export function createDeliveryTransport(options: {
         if (!isNoAdapter(vonageResult)) return vonageResult
         return twilio.send(message)
       }
+      if (message.channel === 'whatsapp') return whatsapp.send(message)
       if (message.channel === 'telegram') return telegram.send(message)
       if (message.channel === 'slack') return slack.send(message)
       if (message.channel === 'discord') return discord.send(message)

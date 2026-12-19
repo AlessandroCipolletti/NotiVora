@@ -64,6 +64,7 @@ const TESTED_ALLOWLIST = {
   routing: 'packages/notivora/test/routing.test.ts',
   audiences: 'packages/notivora/test/audiences.test.ts',
   'twilio-sms': 'packages/notivora/test/twilio-sms.test.ts',
+  'twilio-whatsapp': 'packages/notivora/test/whatsapp.test.ts',
   'vonage-sms': 'packages/notivora/test/vonage-sms.test.ts',
   telegram: 'packages/notivora/test/telegram.test.ts',
   slack: 'packages/notivora/test/slack.test.ts',
@@ -73,7 +74,7 @@ const TESTED_ALLOWLIST = {
   replies: 'packages/notivora/test/replies.test.ts',
 }
 
-const TESTED_FEATURES = ['in-app', 'templates', 'preferences', 'resend', 'smtp', 'brevo', 'ses', 'routing', 'audiences', 'twilio-sms', 'vonage-sms', 'telegram', 'slack', 'discord', 'actions', 'web-push', 'replies']
+const TESTED_FEATURES = ['in-app', 'templates', 'preferences', 'resend', 'smtp', 'brevo', 'ses', 'routing', 'audiences', 'twilio-sms', 'twilio-whatsapp', 'vonage-sms', 'telegram', 'slack', 'discord', 'actions', 'web-push', 'replies']
 
 const REQUIRED_REPLACES = [
   'notifications',
@@ -248,6 +249,25 @@ for (const phrase of [
   'cannot override `From`',
 ]) {
   if (!twilioPage.includes(phrase)) fail(`twilio-sms page must contain: ${phrase}`)
+}
+const whatsappFeature = capabilitiesPkg.features?.['twilio-whatsapp']
+if (whatsappFeature?.status !== 'present' || whatsappFeature?.tested !== true) {
+  fail('feature twilio-whatsapp must be present and tested.')
+}
+if (!existsSync(path.join(root, 'docs/agents/whatsapp.md'))) {
+  fail('docs/agents/whatsapp.md is missing.')
+}
+const whatsappPage = readFileSync(path.join(root, 'docs/agents/whatsapp.md'), 'utf8')
+for (const phrase of [
+  'NOTIVORA_TWILIO_WHATSAPP_FROM',
+  'whatsappConfigured',
+  'WHATSAPP_TEMPLATE_REQUIRED',
+  'session_expires_at',
+  'media.fetch',
+  'UNSUPPORTED_FEATURE',
+  'ADDRESS_MISSING',
+]) {
+  if (!whatsappPage.includes(phrase)) fail(`whatsapp page must contain: ${phrase}`)
 }
 const vonageFeature = capabilitiesPkg.features?.['vonage-sms']
 if (vonageFeature?.status !== 'present' || vonageFeature?.tested !== true) {
@@ -525,6 +545,9 @@ if (!integrationRoot.tested_features.includes('audiences')) {
 if (!integrationRoot.tested_features.includes('twilio-sms')) {
   fail('integration tested_features must include twilio-sms.')
 }
+if (!integrationRoot.tested_features.includes('twilio-whatsapp')) {
+  fail('integration tested_features must include twilio-whatsapp.')
+}
 if (!integrationRoot.tested_features.includes('vonage-sms')) {
   fail('integration tested_features must include vonage-sms.')
 }
@@ -559,6 +582,7 @@ if (
       id !== 'routing' &&
       id !== 'audiences' &&
       id !== 'twilio-sms' &&
+      id !== 'twilio-whatsapp' &&
       id !== 'vonage-sms' &&
       id !== 'telegram' &&
       id !== 'slack' &&
@@ -569,7 +593,7 @@ if (
   )
 ) {
   fail(
-    'integration tested_features must not include a feature other than in-app, templates, preferences, resend, smtp, brevo, ses, routing, audiences, twilio-sms, vonage-sms, telegram, slack, discord, actions, web-push, or replies.',
+    'integration tested_features must not include a feature other than in-app, templates, preferences, resend, smtp, brevo, ses, routing, audiences, twilio-sms, twilio-whatsapp, vonage-sms, telegram, slack, discord, actions, web-push, or replies.',
   )
 }
 if (!integrationRoot.tested_presets?.includes('transactional-email')) {
@@ -638,6 +662,9 @@ if (!integrationRoot.recipes.includes('actor-notice')) {
 }
 if (!integrationRoot.recipes.includes('twilio-sms-send')) {
   fail('integration recipes must include twilio-sms-send.')
+}
+if (!integrationRoot.recipes.includes('whatsapp-session')) {
+  fail('integration recipes must include whatsapp-session.')
 }
 if (!integrationRoot.recipes.includes('vonage-sms-send')) {
   fail('integration recipes must include vonage-sms-send.')

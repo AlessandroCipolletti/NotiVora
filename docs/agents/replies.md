@@ -1,6 +1,6 @@
 # Replies
 
-Feature `replies` opens a reply window when `send` includes `expectsReply`. The in-app inbox accepts text. A Resend `email.received` event, a signed Twilio SMS, or a Telegram message can attach to that window. The host receives `onReply` once per stored inbound row. SES inbound, WhatsApp, and Slack or Discord thread replies wait for later steps.
+Feature `replies` opens a reply window when `send` includes `expectsReply`. The in-app inbox accepts text. A Resend `email.received` event, a signed Twilio SMS, a signed Twilio WhatsApp message, or a Telegram message can attach to that window. The host receives `onReply` once per stored inbound row. SES inbound and Slack or Discord thread replies wait for later steps.
 
 Selecting `replies` migrates `notivora_reply_windows` and `notivora_inbound_messages`. Audio bytes are not stored. `media` is the pointer `{ kind, contentType, providerMediaId, byteLength }` only.
 
@@ -60,7 +60,7 @@ Find open windows whose notification has an SMS delivery to this `From` phone. M
 - One window: correlation `latest_open_window`, attach it, and close it when policy is `first`
 - Zero or more than one: correlation `ambiguous`, `window_id` is null, and windows stay open
 
-A later SMS with a new `MessageSid` after the window is closed stores `ambiguous` and does not call `onReply`. Ambiguous SMS with more than one open window still calls `onReply` and does not call `onAction`. `Body` is truncated to 8192 and is not logged. A `From` that starts with `whatsapp:` returns 200 and writes nothing.
+A later SMS with a new `MessageSid` after the window is closed stores `ambiguous` and does not call `onReply`. Ambiguous SMS with more than one open window still calls `onReply` and does not call `onAction`. `Body` is truncated to 8192 and is not logged. A `From` that starts with `whatsapp:` is a WhatsApp event when `twilio-whatsapp` is selected. See [WhatsApp](whatsapp.md).
 
 ## Telegram inbound
 

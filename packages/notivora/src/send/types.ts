@@ -90,6 +90,7 @@ export interface TransportMessage {
   headers?: Record<string, string>
   tenantId?: string
   providerTemplateId?: string
+  language?: string
   data?: Record<string, string>
 }
 

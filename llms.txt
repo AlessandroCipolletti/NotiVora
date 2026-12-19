@@ -30,6 +30,7 @@ Presets inbox, transactional-email, product, and workspace are tested. Other cha
 - [Routing](docs/agents/routing.md)
 - [Audiences](docs/agents/audiences.md)
 - [Twilio SMS](docs/agents/twilio-sms.md)
+- [WhatsApp](docs/agents/whatsapp.md)
 - [Vonage SMS](docs/agents/vonage-sms.md)
 - [Telegram](docs/agents/telegram.md)
 - [Slack](docs/agents/slack.md)

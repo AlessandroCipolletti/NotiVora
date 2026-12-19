@@ -122,12 +122,15 @@ export interface TwilioCapture {
     to: string | null
     from: string | null
     body: string | null
+    contentSid: string | null
+    method: string
   }>
 }
 
 export function createTwilioFakeFetch(options?: {
   status?: number
   body?: unknown
+  mediaBody?: string
   requests?: TwilioCapture['requests']
 }): { fetch: FetchLike; requests: TwilioCapture['requests'] } {
   const requests = options?.requests ?? []
@@ -135,6 +138,22 @@ export function createTwilioFakeFetch(options?: {
     requests,
     async fetch(url, init) {
       const headers = new Headers(init?.headers)
+      const method = (init?.method ?? 'GET').toUpperCase()
+      if (method === 'GET') {
+        requests.push({
+          url,
+          authorization: headers.get('authorization'),
+          to: null,
+          from: null,
+          body: null,
+          contentSid: null,
+          method,
+        })
+        return new Response(options?.mediaBody ?? 'whatsapp-media', {
+          status: 200,
+          headers: { 'content-type': 'audio/ogg' },
+        })
+      }
       const params = new URLSearchParams(typeof init?.body === 'string' ? init.body : '')
       requests.push({
         url,
@@ -142,6 +161,8 @@ export function createTwilioFakeFetch(options?: {
         to: params.get('To'),
         from: params.get('From'),
         body: params.get('Body'),
+        contentSid: params.get('ContentSid'),
+        method,
       })
       const status = options?.status ?? 201
       const responseBody = options?.body ?? { sid: 'SM_1' }
@@ -478,6 +499,11 @@ export async function createNotivoraForTests(options?: {
     authToken: 'twilio_test_helper_token',
     from: '+15555550100',
   }
+  const whatsappFallback = {
+    accountSid: 'ACtesthelper',
+    authToken: 'twilio_test_helper_token',
+    from: 'whatsapp:+15555550100',
+  }
   const vonageFallback = {
     apiKey: 'vonage_test_helper_key',
     apiSecret: 'vonage_test_helper_secret',
@@ -509,6 +535,9 @@ export async function createNotivoraForTests(options?: {
           sesIncludeEnv: false,
           twilioFallback,
           twilioIncludeEnv: false,
+          whatsappFallback,
+          whatsappIncludeEnv: false,
+          now: options?.clock ? () => options.clock!.now().toISOString() : undefined,
           vonageFallback,
           vonageIncludeEnv: false,
           telegramFallback,
@@ -538,6 +567,8 @@ export async function createNotivoraForTests(options?: {
     sesIncludeEnv: false,
     twilioFallback,
     twilioIncludeEnv: false,
+    whatsappFallback,
+    whatsappIncludeEnv: false,
     vonageFallback,
     vonageIncludeEnv: false,
     telegramFallback,

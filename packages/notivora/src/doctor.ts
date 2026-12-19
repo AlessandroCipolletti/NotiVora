@@ -6,6 +6,7 @@ import type { BrevoCredentials } from './channels/brevo.js'
 import { sesPeerInstalled, type SesCredentials } from './channels/ses.js'
 import { inboundChannelMissing } from './replies.js'
 import type { TwilioSmsCredentials } from './channels/twilio-sms.js'
+import type { TwilioWhatsAppCredentials } from './channels/twilio-whatsapp.js'
 import type { VonageSmsCredentials } from './channels/vonage-sms.js'
 import type { TelegramCredentials } from './channels/telegram.js'
 import { resolveVapidCredentials, type VapidCredentials } from './channels/web-push.js'
@@ -24,6 +25,7 @@ export interface DoctorReport {
   sesConfigured: boolean
   sesPeerInstalled: boolean
   twilioConfigured: boolean
+  whatsappConfigured: boolean
   vonageConfigured: boolean
   telegramConfigured: boolean
   vapidConfigured: boolean
@@ -46,6 +48,8 @@ export async function runDoctor(options: {
   sesIncludeEnv?: boolean
   twilioFallback?: Partial<TwilioSmsCredentials>
   twilioIncludeEnv?: boolean
+  whatsappFallback?: Partial<TwilioWhatsAppCredentials>
+  whatsappIncludeEnv?: boolean
   vonageFallback?: Partial<VonageSmsCredentials>
   vonageIncludeEnv?: boolean
   telegramFallback?: Partial<TelegramCredentials>
@@ -70,6 +74,7 @@ export async function runDoctor(options: {
       sesConfigured: false,
       sesPeerInstalled: false,
       twilioConfigured: false,
+      whatsappConfigured: false,
       vonageConfigured: false,
       telegramConfigured: false,
       vapidConfigured: false,
@@ -97,6 +102,7 @@ export async function runDoctor(options: {
       sesConfigured: false,
       sesPeerInstalled: false,
       twilioConfigured: false,
+      whatsappConfigured: false,
       vonageConfigured: false,
       telegramConfigured: false,
       vapidConfigured: false,
@@ -120,6 +126,11 @@ export async function runDoctor(options: {
         options.twilioFallback?.authToken?.trim() &&
         options.twilioFallback?.from?.trim(),
     )
+    const whatsappFallbackReady = Boolean(
+      options.whatsappFallback?.accountSid?.trim() &&
+        options.whatsappFallback?.authToken?.trim() &&
+        options.whatsappFallback?.from?.trim(),
+    )
     const vonageFallbackReady = Boolean(
       options.vonageFallback?.apiKey?.trim() &&
         options.vonageFallback?.apiSecret?.trim() &&
@@ -138,6 +149,7 @@ export async function runDoctor(options: {
       if (provider.id === 'smtp' && smtpFallbackReady) return { ...provider, configured: true }
       if (provider.id === 'brevo' && brevoFallbackReady) return { ...provider, configured: true }
       if (provider.id === 'twilio-sms' && twilioFallbackReady) return { ...provider, configured: true }
+      if (provider.id === 'twilio-whatsapp' && whatsappFallbackReady) return { ...provider, configured: true }
       if (provider.id === 'vonage-sms' && vonageFallbackReady) return { ...provider, configured: true }
       if (provider.id === 'telegram' && telegramFallbackReady) return { ...provider, configured: true }
       if (provider.id === 'web-push' && vapidFallbackReady) return { ...provider, configured: true }
@@ -251,6 +263,32 @@ export async function runDoctor(options: {
     )
     const twilioConfigured = twilioSid && twilioToken && twilioFrom
     const twilioMissing = features.includes('twilio-sms') && !twilioConfigured
+    const whatsappSecrets = features.includes('twilio-whatsapp')
+      ? await resolveProviderCredentials({
+          databaseUrl,
+          installFeatures: fallbackFeatures,
+          provider: 'twilio-whatsapp',
+          includeEnv: options.whatsappIncludeEnv,
+        })
+      : {}
+    const whatsappSid = Boolean(
+      whatsappSecrets.NOTIVORA_TWILIO_ACCOUNT_SID?.trim() ||
+        twilioSecrets.NOTIVORA_TWILIO_ACCOUNT_SID?.trim() ||
+        (features.includes('twilio-whatsapp') &&
+          (options.whatsappFallback?.accountSid?.trim() || options.twilioFallback?.accountSid?.trim())),
+    )
+    const whatsappToken = Boolean(
+      whatsappSecrets.NOTIVORA_TWILIO_AUTH_TOKEN?.trim() ||
+        twilioSecrets.NOTIVORA_TWILIO_AUTH_TOKEN?.trim() ||
+        (features.includes('twilio-whatsapp') &&
+          (options.whatsappFallback?.authToken?.trim() || options.twilioFallback?.authToken?.trim())),
+    )
+    const whatsappFrom = Boolean(
+      whatsappSecrets.NOTIVORA_TWILIO_WHATSAPP_FROM?.trim() ||
+        (features.includes('twilio-whatsapp') && options.whatsappFallback?.from?.trim()),
+    )
+    const whatsappConfigured = whatsappSid && whatsappToken && whatsappFrom
+    const whatsappMissing = features.includes('twilio-whatsapp') && !whatsappConfigured
     const vonageSecrets = features.includes('vonage-sms')
       ? await resolveProviderCredentials({
           databaseUrl,
@@ -329,6 +367,7 @@ export async function runDoctor(options: {
     const reportedProviders = providers.map((provider) => {
       if (provider.id === 'web-push') return { ...provider, configured: vapidConfigured }
       if (provider.id === 'ses') return { ...provider, configured: sesConfigured }
+      if (provider.id === 'twilio-whatsapp') return { ...provider, configured: whatsappConfigured }
       return provider
     })
     const reportedMissing = reportedProviders.filter((provider) => !provider.configured).map((provider) => provider.id)
@@ -351,6 +390,11 @@ export async function runDoctor(options: {
       ...(twilioMissing && !twilioSid ? ['Set NOTIVORA_TWILIO_ACCOUNT_SID'] : []),
       ...(twilioMissing && twilioSid && !twilioToken ? ['Set NOTIVORA_TWILIO_AUTH_TOKEN'] : []),
       ...(twilioMissing && twilioSid && twilioToken && !twilioFrom ? ['Set NOTIVORA_TWILIO_SMS_FROM'] : []),
+      ...(whatsappMissing && !whatsappSid ? ['Set NOTIVORA_TWILIO_ACCOUNT_SID'] : []),
+      ...(whatsappMissing && whatsappSid && !whatsappToken ? ['Set NOTIVORA_TWILIO_AUTH_TOKEN'] : []),
+      ...(whatsappMissing && whatsappSid && whatsappToken && !whatsappFrom
+        ? ['Set NOTIVORA_TWILIO_WHATSAPP_FROM']
+        : []),
       ...(vonageMissing && !vonageKey ? ['Set NOTIVORA_VONAGE_API_KEY'] : []),
       ...(vonageMissing && vonageKey && !vonageSecret ? ['Set NOTIVORA_VONAGE_API_SECRET'] : []),
       ...(vonageMissing && vonageKey && vonageSecret && !vonageFrom ? ['Set NOTIVORA_VONAGE_SMS_FROM'] : []),
@@ -384,6 +428,7 @@ export async function runDoctor(options: {
         !brevoMissing &&
         !sesMissing &&
         !twilioMissing &&
+        !whatsappMissing &&
         !vonageMissing &&
         !telegramMissing &&
         !telegramUsernameMissing &&
@@ -399,6 +444,7 @@ export async function runDoctor(options: {
       sesConfigured,
       sesPeerInstalled: peerInstalled,
       twilioConfigured,
+      whatsappConfigured,
       vonageConfigured,
       telegramConfigured,
       vapidConfigured,
@@ -419,6 +465,7 @@ export async function runDoctor(options: {
       sesConfigured: false,
       sesPeerInstalled: false,
       twilioConfigured: false,
+      whatsappConfigured: false,
       vonageConfigured: false,
       telegramConfigured: false,
       vapidConfigured: false,

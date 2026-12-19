@@ -10,6 +10,8 @@ import { tableExists } from '../storage/migrate.js'
 import { normalizePhone, phonesMatch, usablePhone } from '../send/channels.js'
 import { parseTwilioForm, verifyTwilioSignature } from './twilio-signature.js'
 import type { TwilioSmsCredentials } from './twilio-sms.js'
+import { storeWhatsAppInbound, touchWhatsAppSession } from './whatsapp-inbound.js'
+import type { TwilioWhatsAppCredentials } from './twilio-whatsapp.js'
 
 export interface TwilioWebhookResult {
   status: number
@@ -45,13 +47,23 @@ export async function resolveTwilioAuthToken(options: {
   fallback?: string
   includeEnv?: boolean
 }): Promise<string | null> {
-  const stored = await resolveProviderCredentials({
+  const sms = await resolveProviderCredentials({
     databaseUrl: options.databaseUrl,
     installFeatures: options.installFeatures,
     provider: 'twilio-sms',
     includeEnv: options.includeEnv,
   })
-  const token = stored.NOTIVORA_TWILIO_AUTH_TOKEN?.trim() || options.fallback?.trim() || ''
+  const whatsapp = await resolveProviderCredentials({
+    databaseUrl: options.databaseUrl,
+    installFeatures: options.installFeatures,
+    provider: 'twilio-whatsapp',
+    includeEnv: options.includeEnv,
+  })
+  const token =
+    sms.NOTIVORA_TWILIO_AUTH_TOKEN?.trim() ||
+    whatsapp.NOTIVORA_TWILIO_AUTH_TOKEN?.trim() ||
+    options.fallback?.trim() ||
+    ''
   return token || null
 }
 
@@ -63,7 +75,7 @@ export async function isTwilioWebhookEnabled(options: {
     databaseUrl: options.databaseUrl,
     installFeatures: options.installFeatures,
   })
-  if (install.features.includes('twilio-sms')) return true
+  if (install.features.includes('twilio-sms') || install.features.includes('twilio-whatsapp')) return true
   return withDriver(options.databaseUrl, async (driver) => {
     if (!(await tableExists(driver, 'notivora_feature_config'))) return false
     const tenants = await listTenantOverrides(driver)
@@ -73,7 +85,31 @@ export async function isTwilioWebhookEnabled(options: {
         installFeatures: options.installFeatures,
         tenantId,
       })
-      if (resolved.features.includes('twilio-sms')) return true
+      if (resolved.features.includes('twilio-sms') || resolved.features.includes('twilio-whatsapp')) return true
+    }
+    return false
+  })
+}
+
+async function whatsappSelected(options: {
+  databaseUrl: string
+  installFeatures: FeatureId[]
+}): Promise<boolean> {
+  const install = await resolveEffectiveFeatures({
+    databaseUrl: options.databaseUrl,
+    installFeatures: options.installFeatures,
+  })
+  if (install.features.includes('twilio-whatsapp')) return true
+  return withDriver(options.databaseUrl, async (driver) => {
+    if (!(await tableExists(driver, 'notivora_feature_config'))) return false
+    const tenants = await listTenantOverrides(driver)
+    for (const tenantId of tenants) {
+      const resolved = await resolveEffectiveFeatures({
+        databaseUrl: options.databaseUrl,
+        installFeatures: options.installFeatures,
+        tenantId,
+      })
+      if (resolved.features.includes('twilio-whatsapp')) return true
     }
     return false
   })
@@ -209,6 +245,7 @@ export async function handleTwilioWebhook(options: {
   headers: Headers
   clock?: Clock
   fallback?: Partial<TwilioSmsCredentials>
+  whatsappFallback?: Partial<TwilioWhatsAppCredentials>
   includeEnv?: boolean
   onReply?: OnReply
 }): Promise<TwilioWebhookResult> {
@@ -224,7 +261,7 @@ export async function handleTwilioWebhook(options: {
   const token = await resolveTwilioAuthToken({
     databaseUrl: options.databaseUrl,
     installFeatures: options.installFeatures,
-    fallback: options.fallback?.authToken,
+    fallback: options.fallback?.authToken || options.whatsappFallback?.authToken,
     includeEnv: options.includeEnv,
   })
   const valid =
@@ -241,8 +278,15 @@ export async function handleTwilioWebhook(options: {
 
   const from = trimField(params, 'From')
   trimField(params, 'To')
-  if (from.startsWith('whatsapp:')) {
-    return { status: 200, body: { ok: true } }
+  const whatsappFrom = from.toLowerCase().startsWith('whatsapp:')
+  if (whatsappFrom) {
+    const enabled = await whatsappSelected({
+      databaseUrl: options.databaseUrl,
+      installFeatures: options.installFeatures,
+    })
+    if (!enabled) {
+      return { status: 200, body: { ok: true } }
+    }
   }
 
   const eventId = trimField(params, 'MessageSid')
@@ -261,9 +305,24 @@ export async function handleTwilioWebhook(options: {
     try {
       await driver.transaction(async (tx) => {
         await tx.run(
-          `INSERT INTO notivora_provider_events (provider, event_id, received_at) VALUES ('twilio', ?, ?)`,
-          [eventId, receivedAt],
+          `INSERT INTO notivora_provider_events (provider, event_id, received_at) VALUES (?, ?, ?)`,
+          [whatsappFrom ? 'twilio-whatsapp' : 'twilio', eventId, receivedAt],
         )
+        if (whatsappFrom) {
+          await touchWhatsAppSession({ driver: tx, from, now: receivedAt })
+          if (!correlate) return
+          const stored = await storeWhatsAppInbound({
+            driver: tx,
+            from,
+            body: params.Body ?? '',
+            params,
+            eventId,
+            now: receivedAt,
+          })
+          reply = stored.event
+          notify = stored.notify
+          return
+        }
         if (!correlate) return
         const stored = await storeTwilioInbound({
           driver: tx,

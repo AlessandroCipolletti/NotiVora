@@ -76,6 +76,8 @@
 - Keep SES outbound configured without a reply domain, fall back when the SES peer is missing, and retry a SES 5xx.
 - Store Telegram replies on the existing webhook, keep `/start` binding, and save a voice `file_id` without audio bytes.
 - Read Telegram reply chat ids from `message.chat`, honor window `accept` for voice, and keep a workspace webhook secret off the install reply path.
+- Send Twilio WhatsApp as its own feature, require a template outside the 24 hour session, store audio as a pointer, and mark `twilio-whatsapp` tested.
+- Honor WhatsApp reply `accept` for audio, close the session after 24 hours, keep a workspace WhatsApp token off another workspace, and fetch media with that workspace key.
 
 ## 0.0.0 - 2026-12-19
 

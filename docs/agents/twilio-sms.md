@@ -20,7 +20,7 @@ Read `MessageSid`, `From`, `To`, and `Body`. Dedup on `notivora_provider_events`
 
 When `replies` is also selected, one open SMS window for that `From` phone attaches as `latest_open_window`. Phone match uses the digits, so spaces, dashes, and a missing leading `+` still match. Zero or more than one open window stores `ambiguous`. See [Replies](replies.md). If `replies` is off, the webhook returns 200 after the signature check and writes only the provider event. Replies are dropped until the feature is on.
 
-A `From` that starts with `whatsapp:` returns 200 and writes nothing in this step. WhatsApp replies wait for a later step.
+A `From` that starts with `whatsapp:` is handled by `twilio-whatsapp` when that feature is selected. If WhatsApp is off, the webhook returns 200 and writes nothing. See [WhatsApp](whatsapp.md).
 
 `twilio-sms` cannot be selected with `vonage-sms`. `createNotivora({ features: 'twilio-sms,vonage-sms' })` throws `PROVIDER_GROUP_CONFLICT`.
 

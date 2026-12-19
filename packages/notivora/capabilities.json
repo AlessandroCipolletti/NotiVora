@@ -44,6 +44,10 @@
       "status": "present",
       "tested": true
     },
+    "twilio-whatsapp": {
+      "status": "present",
+      "tested": true
+    },
     "vonage-sms": {
       "status": "present",
       "tested": true

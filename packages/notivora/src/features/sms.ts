@@ -36,7 +36,7 @@ export const SMS_FEATURES = {
     summary:
       'Twilio WhatsApp. Not in the SMS group. Reuses the Twilio webhook route and the SID and token names. Shares suppression and provider-event tables.',
     requires: { all: [], any: [] },
-    tables: [...SHARED_SMS_TABLES],
+    tables: [...SHARED_SMS_TABLES, 'notivora_endpoints'],
     routes: ['POST /notivora/webhooks/twilio'],
     env: [
       'NOTIVORA_TWILIO_ACCOUNT_SID',
@@ -45,9 +45,9 @@ export const SMS_FEATURES = {
     ],
     tasks: [],
     liveState: 'Queued WhatsApp deliveries block disable until they finish or are cancelled.',
-    docs: 'docs/agents/features/twilio-whatsapp.md',
+    docs: 'docs/agents/whatsapp.md',
     inbound: true,
     providerGroup: null,
-    endpointScope: null,
+    endpointScope: 'subject',
   },
 } as const satisfies Record<'twilio-sms' | 'vonage-sms' | 'twilio-whatsapp', FeatureDefinition>
