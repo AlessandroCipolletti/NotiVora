@@ -6,4 +6,6 @@ Mount `createNotivoraHandler` on the host HTTP server. Call `migrate()` yourself
 
 Start with `notivora inspect --json`, then `notivora init --preset <name> --dry-run`, `notivora features list --json`, `notivora migrate`, and `notivora doctor --json`. `features list --json` is the route and env catalog.
 
+Runtime feature changes are described in [runtime config](runtime-config.md). The host `authenticate` callback returns `configureScope`.
+
 Nothing is tested yet. Do not send production mail with this package until a preset page says `tested`.

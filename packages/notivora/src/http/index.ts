@@ -1,10 +1,124 @@
 import { PACKAGE_VERSION } from '../version.js'
+import { FeatureSelectionError } from '../features/selection.js'
+import { isNotivoraError } from '../errors.js'
+import type { NotivoraClient } from '../server/create.js'
+import type { Authenticate, AuthenticateResult } from './auth.js'
 
 export { PACKAGE_VERSION }
+export type { Authenticate, AuthenticateResult }
 
-export const NOT_IMPLEMENTED = 'NOT_IMPLEMENTED'
+export interface NotivoraHandlerOptions {
+  notivora: NotivoraClient
+  authenticate: Authenticate
+}
 
-/** Throws until a later step implements HTTP. Does not open a database. */
-export function createNotivoraHandler(): never {
-  throw new Error(NOT_IMPLEMENTED)
+function json(status: number, body: unknown): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  })
+}
+
+function errorStatus(code: string): number {
+  if (code === 'UNAUTHENTICATED') return 401
+  if (code === 'FORBIDDEN') return 403
+  if (code === 'PROVIDER_GROUP_CONFLICT') return 409
+  return 400
+}
+
+async function readBody(request: Request): Promise<Record<string, unknown>> {
+  if (request.method === 'GET' || request.method === 'HEAD') return {}
+  const text = await request.text()
+  if (!text) return {}
+  const parsed = JSON.parse(text) as unknown
+  return parsed !== null && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {}
+}
+
+function requireInstall(auth: AuthenticateResult): Response | null {
+  if (auth.configureScope !== 'install') return json(403, { code: 'FORBIDDEN' })
+  return null
+}
+
+function requireTenant(auth: AuthenticateResult, tenantId: string): Response | null {
+  if (auth.configureScope !== 'tenant' || auth.tenantId !== tenantId) return json(403, { code: 'FORBIDDEN' })
+  return null
+}
+
+export function createNotivoraHandler(options: NotivoraHandlerOptions): (request: Request) => Promise<Response> {
+  if (!options?.notivora || typeof options.authenticate !== 'function') {
+    throw new Error('createNotivoraHandler requires notivora and authenticate.')
+  }
+  return async (request) => {
+    const url = new URL(request.url)
+    const path = url.pathname
+    try {
+      if (request.method === 'GET' && path === '/notivora/health') {
+        return json(200, { ok: true })
+      }
+
+      const tenantMatch = path.match(/^\/notivora\/config\/tenants\/([^/]+)(?:\/features)?$/)
+      const isInstallGet = request.method === 'GET' && path === '/notivora/config'
+      const isInstallPut = request.method === 'PUT' && path === '/notivora/config/features'
+      const isTenantGet = request.method === 'GET' && Boolean(tenantMatch) && !path.endsWith('/features')
+      const isTenantPut = request.method === 'PUT' && Boolean(tenantMatch) && path.endsWith('/features')
+
+      if (!isInstallGet && !isInstallPut && !isTenantGet && !isTenantPut) {
+        return json(404, { code: 'NOT_FOUND' })
+      }
+
+      const auth = await options.authenticate(request)
+      if (!auth) return json(401, { code: 'UNAUTHENTICATED' })
+
+      if (isInstallGet) {
+        const denied = requireInstall(auth)
+        if (denied) return denied
+        return json(200, await options.notivora.config.get())
+      }
+      if (isInstallPut) {
+        const denied = requireInstall(auth)
+        if (denied) return denied
+        const body = await readBody(request)
+        const features = body.features
+        if (typeof features !== 'string' && !Array.isArray(features)) {
+          return json(400, { code: 'INVALID_INPUT', message: 'features is required.' })
+        }
+        return json(
+          200,
+          await options.notivora.config.setFeatures({
+            features: features as string | string[],
+            actorSubjectId: auth.subjectId,
+          }),
+        )
+      }
+
+      const tenantId = decodeURIComponent(tenantMatch?.[1] ?? '')
+      const denied = requireTenant(auth, tenantId)
+      if (denied) return denied
+      if (isTenantGet) return json(200, await options.notivora.config.get({ tenantId }))
+
+      const body = await readBody(request)
+      if (typeof body.tenantId === 'string' && body.tenantId !== tenantId) {
+        return json(403, { code: 'FORBIDDEN' })
+      }
+      const features = body.features
+      if (typeof features !== 'string' && !Array.isArray(features)) {
+        return json(400, { code: 'INVALID_INPUT', message: 'features is required.' })
+      }
+      return json(
+        200,
+        await options.notivora.config.setFeatures({
+          tenantId,
+          features: features as string | string[],
+          actorSubjectId: auth.subjectId,
+        }),
+      )
+    } catch (error) {
+      const code =
+        error instanceof FeatureSelectionError || isNotivoraError(error)
+          ? error.code
+          : 'ERROR'
+      const message = error instanceof Error ? error.message : String(error)
+      return json(errorStatus(code), { code, message })
+    }
+  }
 }

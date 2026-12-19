@@ -73,7 +73,10 @@ export const notivora = createNotivora({
   databaseUrl: process.env.NOTIVORA_DATABASE_URL ?? '',
   features: ${featuresLiteral(options.preset, options.features)},${sendMailComment}})
 
-export const notivoraHandler = createNotivoraHandler({ notivora })
+export const notivoraHandler = createNotivoraHandler({
+  notivora,
+  authenticate: async () => null, // Host maps its admin onto configureScope.
+})
 `
   return {
     env: `${env}\n`,

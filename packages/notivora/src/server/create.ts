@@ -7,17 +7,22 @@ import {
   type FeaturePresetName,
 } from '../features/registry.js'
 import { runDoctor, type DoctorReport } from '../doctor.js'
+import { createRuntimeConfig, type RuntimeConfigApi } from '../runtime/config.js'
 import { migrate, migrateStatus, type MigrateStatus } from '../storage/migrate.js'
 import { DEFAULT_AUTO_MIGRATE } from './defaults.js'
 
-export interface CreateNotivoraConfig<F extends string | readonly string[] | undefined = string | readonly string[] | undefined> {
+export interface CreateNotivoraConfig<
+  F extends string | readonly string[] | undefined = string | readonly string[] | undefined,
+> {
   databaseUrl: string
   features?: F
   autoMigrate?: boolean
+  runtimeConfig?: boolean
 }
 
 export interface NotivoraClient {
   features: FeatureId[]
+  config: RuntimeConfigApi
   migrate(): Promise<MigrateStatus>
   migrateStatus(): Promise<MigrateStatus>
   doctor(): Promise<DoctorReport>
@@ -59,23 +64,28 @@ type NarrowedMethods<F> = {
   [M in ClientMethod as MethodEnabled<F, (typeof METHOD_OWNERS)[M]> extends true ? M : never]: NotivoraClient[M]
 }
 
-export type NotivoraClientFor<F> = IsWideSelection<F> extends true
-  ? NotivoraClient
-  : NarrowedMethods<F> & Pick<NotivoraClient, 'features'>
+export type NotivoraClientFor<F, Runtime extends boolean = true> = Runtime extends false
+  ? IsWideSelection<F> extends true
+    ? NotivoraClient
+    : NarrowedMethods<F> & Pick<NotivoraClient, 'features' | 'config'>
+  : NotivoraClient
 
 function selectedFeatures(config: CreateNotivoraConfig): FeatureId[] {
   const features = config.features ?? process.env.NOTIVORA_FEATURES
   return resolveFeatureSelection(features)
 }
 
-export function createNotivora<const F extends string | readonly string[] | undefined = undefined>(
-  config: CreateNotivoraConfig<F>,
-): NotivoraClientFor<F> {
+export function createNotivora<
+  const F extends string | readonly string[] | undefined = undefined,
+  const Runtime extends boolean = true,
+>(config: CreateNotivoraConfig<F> & { runtimeConfig?: Runtime }): NotivoraClientFor<F, Runtime> {
   const features = selectedFeatures(config)
   const autoMigrate = config.autoMigrate ?? DEFAULT_AUTO_MIGRATE
+  const runtime = createRuntimeConfig({ databaseUrl: config.databaseUrl, installFeatures: features })
 
   const client: NotivoraClient = {
     features,
+    config: runtime,
     async migrate() {
       return migrate({ databaseUrl: config.databaseUrl, features })
     },
@@ -99,5 +109,5 @@ export function createNotivora<const F extends string | readonly string[] | unde
       }
       return Reflect.get(target, property, receiver)
     },
-  }) as NotivoraClientFor<F>
+  }) as NotivoraClientFor<F, Runtime>
 }

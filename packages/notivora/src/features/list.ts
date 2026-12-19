@@ -11,6 +11,8 @@ export interface FeatureListEntry {
   providerGroup: 'email' | 'sms' | null
   docs: string
   selected: boolean
+  runtimeConfigurable: true
+  configRoutes: readonly string[]
 }
 
 export interface FeaturePresetEntry {
@@ -64,6 +66,13 @@ export function featureListReport(selection?: string | readonly string[] | null)
         providerGroup: feature.providerGroup,
         docs: feature.docs,
         selected: selected.has(id),
+        runtimeConfigurable: true,
+        configRoutes: [
+          'GET /notivora/config',
+          'GET /notivora/config/tenants/:tenantId',
+          'PUT /notivora/config/features',
+          'PUT /notivora/config/tenants/:tenantId/features',
+        ],
       }
     }),
     presets: (Object.keys(FEATURE_PRESETS) as Array<keyof typeof FEATURE_PRESETS>).map((id) => {

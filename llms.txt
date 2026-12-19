@@ -20,6 +20,7 @@ Nothing is tested yet. Do not send production mail with this package until a pre
 - [Host integration](docs/agents/host-integration.md)
 - [Limitations](docs/limitations.md)
 - [Coexistence](docs/agents/coexistence.md)
+- [Runtime config](docs/agents/runtime-config.md)
 
 ## ADRs
 

@@ -7,6 +7,7 @@
 - Add the feature registry, presets, and selection errors. No tables yet.
 - Migrate creates core tables plus only the tables for the selected features. Disable never drops tables.
 - Add inspect, init, doctor, and features list. No send yet.
+- Add runtime feature overrides per workspace. Provider secrets are not stored yet.
 
 ## 0.0.0 - 2026-12-19
 

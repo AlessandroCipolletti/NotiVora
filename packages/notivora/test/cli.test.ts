@@ -105,7 +105,7 @@ test('features list --json marks only telegram selected', () => {
   const result = run(['features', 'list', '--json'], { NOTIVORA_FEATURES: 'telegram' })
   assert.equal(result.status, 0)
   const report = JSON.parse(result.stdout) as {
-    features: Array<Record<string, unknown> & { id: string; selected: boolean }>
+    features: Array<Record<string, unknown> & { id: string; selected: boolean; runtimeConfigurable: boolean }>
     core: { tables: string[]; routes: string[] }
   }
   const selected = report.features.filter((feature) => feature.selected).map((feature) => feature.id)
@@ -113,9 +113,22 @@ test('features list --json marks only telegram selected', () => {
   assert.equal(report.core.routes.includes('GET /notivora/health'), true)
   const telegram = report.features.find((feature) => feature.id === 'telegram')
   assert.ok(telegram)
-  for (const key of ['summary', 'requires', 'tables', 'routes', 'env', 'inbound', 'providerGroup', 'docs', 'selected']) {
+  for (const key of [
+    'summary',
+    'requires',
+    'tables',
+    'routes',
+    'env',
+    'inbound',
+    'providerGroup',
+    'docs',
+    'selected',
+    'runtimeConfigurable',
+    'configRoutes',
+  ]) {
     assert.equal(key in telegram, true)
   }
+  assert.equal(telegram.runtimeConfigurable, true)
 })
 
 test('createNotivora throws FEATURES_NOT_CONFIGURED when features are missing', () => {

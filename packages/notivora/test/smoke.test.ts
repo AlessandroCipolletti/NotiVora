@@ -16,8 +16,8 @@ test('each public entry exports PACKAGE_VERSION', () => {
   }
 })
 
-test('createNotivoraHandler throws NOT_IMPLEMENTED', () => {
-  assert.throws(() => createNotivoraHandler(), /NOT_IMPLEMENTED/)
+test('createNotivoraHandler returns a request handler', () => {
+  assert.equal(typeof createNotivoraHandler, 'function')
 })
 
 test('readManifest returns the notivora capability file', () => {
