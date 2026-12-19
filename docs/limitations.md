@@ -12,3 +12,4 @@ NotiVora is a library inside the host application. These are non-goals:
 - Vonage WhatsApp
 - Direct Meta WhatsApp
 - Replacing the host's live websocket stream
+- Receiving mail over SMTP. SMTP is send-only. Email replies require `resend` or `ses`.

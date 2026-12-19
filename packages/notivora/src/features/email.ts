@@ -13,7 +13,7 @@ export const EMAIL_FEATURES = {
     env: ['NOTIVORA_SMTP_URL', 'NOTIVORA_EMAIL_FROM'],
     tasks: [],
     liveState: 'Queued SMTP deliveries block disable until they finish or are cancelled.',
-    docs: 'docs/agents/features/smtp.md',
+    docs: 'docs/agents/smtp.md',
     inbound: false,
     providerGroup: 'email',
     endpointScope: null,

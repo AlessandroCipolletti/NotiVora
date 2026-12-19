@@ -25,7 +25,9 @@ import {
 } from '../preferences.js'
 import { bindTemplates } from '../template-store.js'
 import { defineTemplates, type TemplateRegistry } from '../templates.js'
-import { createResendTransport, type FetchLike, type ResendCredentials } from '../channels/resend.js'
+import { createEmailTransport } from '../channels/email.js'
+import { type FetchLike, type ResendCredentials } from '../channels/resend.js'
+import type { SmtpCredentials, SmtpSocketFactory } from '../channels/smtp.js'
 import { DEFAULT_AUTO_MIGRATE } from './defaults.js'
 
 export interface CreateNotivoraConfig<
@@ -38,6 +40,7 @@ export interface CreateNotivoraConfig<
   unsubscribeBaseUrl?: string
   httpPrefix?: string
   fetch?: FetchLike
+  smtpSocketFactory?: SmtpSocketFactory
   autoMigrate?: boolean
   runtimeConfig?: boolean
 }
@@ -49,6 +52,8 @@ export interface CreateNotivoraInternalConfig<
   clock?: Clock
   resendFallback?: Partial<ResendCredentials>
   resendIncludeEnv?: boolean
+  smtpFallback?: Partial<SmtpCredentials>
+  smtpIncludeEnv?: boolean
 }
 
 export interface NotivoraClient {
@@ -139,12 +144,15 @@ function assertEmailGroup(features: readonly FeatureId[]): void {
 
 function defaultTransport(config: CreateNotivoraInternalConfig, features: FeatureId[]): TransportAdapter | undefined {
   if (config.transport) return config.transport
-  return createResendTransport({
+  return createEmailTransport({
     databaseUrl: config.databaseUrl,
     installFeatures: features,
     fetch: config.fetch,
-    fallback: config.resendFallback,
-    includeEnv: config.resendIncludeEnv,
+    resendFallback: config.resendFallback,
+    resendIncludeEnv: config.resendIncludeEnv,
+    smtpConnect: config.smtpSocketFactory,
+    smtpFallback: config.smtpFallback,
+    smtpIncludeEnv: config.smtpIncludeEnv,
   })
 }
 
@@ -219,6 +227,8 @@ export function createNotivoraWithOptions<
         unsubscribeBaseUrl,
         resendFallback: config.resendFallback,
         resendIncludeEnv: config.resendIncludeEnv,
+        smtpFallback: config.smtpFallback,
+        smtpIncludeEnv: config.smtpIncludeEnv,
       })
     },
     async send(input) {
@@ -242,6 +252,8 @@ export function createNotivoraWithOptions<
         installFeatures: features,
         resendFallback: config.resendFallback,
         resendIncludeEnv: config.resendIncludeEnv,
+        smtpFallback: config.smtpFallback,
+        smtpIncludeEnv: config.smtpIncludeEnv,
       })
     },
     async dispatch() {

@@ -53,9 +53,10 @@ const TESTED_ALLOWLIST = {
   templates: 'packages/notivora/test/templates.test.ts',
   preferences: 'packages/notivora/test/preferences.test.ts',
   resend: 'packages/notivora/test/resend.test.ts',
+  smtp: 'packages/notivora/test/smtp.test.ts',
 }
 
-const TESTED_FEATURES = ['in-app', 'templates', 'preferences', 'resend']
+const TESTED_FEATURES = ['in-app', 'templates', 'preferences', 'resend', 'smtp']
 
 const REQUIRED_REPLACES = [
   'notifications',
@@ -154,6 +155,17 @@ if (resendFeature?.status !== 'present' || resendFeature?.tested !== true) {
 if (!existsSync(path.join(root, 'docs/agents/resend.md'))) {
   fail('docs/agents/resend.md is missing.')
 }
+const smtpFeature = capabilitiesPkg.features?.smtp
+if (smtpFeature?.status !== 'present' || smtpFeature?.tested !== true) {
+  fail('feature smtp must be present and tested.')
+}
+if (!existsSync(path.join(root, 'docs/agents/smtp.md'))) {
+  fail('docs/agents/smtp.md is missing.')
+}
+const smtpPage = readFileSync(path.join(root, 'docs/agents/smtp.md'), 'utf8')
+if (!smtpPage.includes('send-only')) {
+  fail('smtp page must say it is send-only.')
+}
 const preferencesPage = readFileSync(path.join(root, 'docs/agents/preferences.md'), 'utf8')
 for (const phrase of [
   'PREFERENCE_LOCKED',
@@ -213,12 +225,15 @@ if (!integrationRoot.tested_features.includes('preferences')) {
 if (!integrationRoot.tested_features.includes('resend')) {
   fail('integration tested_features must include resend.')
 }
+if (!integrationRoot.tested_features.includes('smtp')) {
+  fail('integration tested_features must include smtp.')
+}
 if (
   integrationRoot.tested_features.some(
-    (id) => id !== 'in-app' && id !== 'templates' && id !== 'preferences' && id !== 'resend',
+    (id) => id !== 'in-app' && id !== 'templates' && id !== 'preferences' && id !== 'resend' && id !== 'smtp',
   )
 ) {
-  fail('integration tested_features must not include a feature other than in-app, templates, preferences, or resend.')
+  fail('integration tested_features must not include a feature other than in-app, templates, preferences, resend, or smtp.')
 }
 if (!integrationRoot.tested_presets?.includes('transactional-email')) {
   fail('integration tested_presets must include transactional-email.')

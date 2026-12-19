@@ -4,10 +4,15 @@ import { PACKAGE_VERSION } from '../version.js'
 import { createNotivoraHandler } from '../http/index.js'
 import { createNotivoraWithOptions, type NotivoraClient } from '../server/create.js'
 import { sqliteMemoryUrl } from '../storage/driver.js'
-import { createResendTransport, type FetchLike } from '../channels/resend.js'
+import { createEmailTransport } from '../channels/email.js'
+import { type FetchLike } from '../channels/resend.js'
 import { resolveFeatureSelection } from '../features/registry.js'
 import type { TransportAdapter, TransportMessage } from '../send/types.js'
 import type { TemplateRegistry } from '../templates.js'
+import { createSmtpFakeSocket, type SmtpCapture } from './smtp-fake.js'
+
+export { createSmtpFakeSocket }
+export type { SmtpCapture }
 
 export { PACKAGE_VERSION }
 export type { TransportAdapter, TransportMessage }
@@ -91,6 +96,7 @@ export interface NotivoraTestHelper {
   handler: (request: Request) => Promise<Response>
   capture: LogCapture
   resend: ResendCapture
+  smtp: SmtpCapture
   client: NotivoraClient
   databaseUrl: string
 }
@@ -107,11 +113,17 @@ export async function createNotivoraForTests(options?: {
   const capture = createLogCapture()
   const resend: ResendCapture = { requests: [] }
   const fake = createResendFakeFetch({ requests: resend.requests })
+  const smtpFake = createSmtpFakeSocket()
   const databaseUrl = options?.databaseUrl ?? sqliteMemoryUrl(`test-${randomUUID()}`)
   const features = options?.features ?? 'inbox'
+  const selected = resolveFeatureSelection(features)
   const fetchImpl = options?.fetch ?? fake.fetch
   const resendFallback = {
     apiKey: 're_test_helper',
+    from: 'noreply@notivora.test',
+  }
+  const smtpFallback = {
+    url: 'smtp://helper:helper-secret@127.0.0.1:587',
     from: 'noreply@notivora.test',
   }
   const transport =
@@ -119,12 +131,15 @@ export async function createNotivoraForTests(options?: {
     ({
       async send(message) {
         capture.messages.push(message)
-        return createResendTransport({
+        return createEmailTransport({
           databaseUrl,
-          installFeatures: resolveFeatureSelection(features),
+          installFeatures: selected,
           fetch: fetchImpl,
-          fallback: resendFallback,
-          includeEnv: false,
+          resendFallback,
+          resendIncludeEnv: false,
+          smtpConnect: smtpFake.factory,
+          smtpFallback,
+          smtpIncludeEnv: false,
         }).send(message)
       },
     } satisfies TransportAdapter)
@@ -134,8 +149,11 @@ export async function createNotivoraForTests(options?: {
     templates: options?.templates,
     transport,
     fetch: fetchImpl,
+    smtpSocketFactory: smtpFake.factory,
     resendFallback,
     resendIncludeEnv: false,
+    smtpFallback,
+    smtpIncludeEnv: false,
     clock: options?.clock,
     unsubscribeSecret: 'test-unsubscribe-secret',
     unsubscribeBaseUrl: 'http://notivora.local',
@@ -152,5 +170,5 @@ export async function createNotivoraForTests(options?: {
       return tenantId ? { subjectId, tenantId } : { subjectId }
     },
   })
-  return { notifications, handler, capture, resend, client: notifications, databaseUrl }
+  return { notifications, handler, capture, resend, smtp: smtpFake.capture, client: notifications, databaseUrl }
 }

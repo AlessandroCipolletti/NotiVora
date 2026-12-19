@@ -19,6 +19,10 @@
     "resend": {
       "status": "present",
       "tested": true
+    },
+    "smtp": {
+      "status": "present",
+      "tested": true
     }
   },
   "presets": {

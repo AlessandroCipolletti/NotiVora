@@ -1,6 +1,7 @@
 import { isNotivoraError } from './errors.js'
 import { resolveFeatureSelection } from './features/registry.js'
 import type { ResendCredentials } from './channels/resend.js'
+import type { SmtpCredentials } from './channels/smtp.js'
 import { listProviderStatus, resolveInstallFeatures, resolveProviderCredentials, type ProviderStatus } from './runtime/secrets.js'
 import { openDriver } from './storage/driver.js'
 
@@ -11,6 +12,7 @@ export interface DoctorReport {
   features: string[]
   providers: ProviderStatus[]
   resendConfigured: boolean
+  smtpConfigured: boolean
   next: string[]
 }
 
@@ -21,6 +23,8 @@ export async function runDoctor(options: {
   unsubscribeBaseUrl?: string
   resendFallback?: Partial<ResendCredentials>
   resendIncludeEnv?: boolean
+  smtpFallback?: Partial<SmtpCredentials>
+  smtpIncludeEnv?: boolean
 }): Promise<DoctorReport> {
   const databaseUrl = options.databaseUrl ?? process.env.NOTIVORA_DATABASE_URL
   const featuresInput = options.features ?? process.env.NOTIVORA_FEATURES
@@ -34,6 +38,7 @@ export async function runDoctor(options: {
       features: fallbackFeatures,
       providers: [],
       resendConfigured: false,
+      smtpConfigured: false,
       next: ['Set NOTIVORA_DATABASE_URL', ...next],
     }
   }
@@ -52,6 +57,7 @@ export async function runDoctor(options: {
       features: fallbackFeatures,
       providers: [],
       resendConfigured: false,
+      smtpConfigured: false,
       next,
     }
   }
@@ -64,9 +70,12 @@ export async function runDoctor(options: {
       features,
     })
     const fallbackReady = Boolean(options.resendFallback?.apiKey?.trim() && options.resendFallback?.from?.trim())
-    const providers = listed.map((provider) =>
-      provider.id === 'resend' && fallbackReady ? { ...provider, configured: true } : provider,
-    )
+    const smtpFallbackReady = Boolean(options.smtpFallback?.url?.trim() && options.smtpFallback?.from?.trim())
+    const providers = listed.map((provider) => {
+      if (provider.id === 'resend' && fallbackReady) return { ...provider, configured: true }
+      if (provider.id === 'smtp' && smtpFallbackReady) return { ...provider, configured: true }
+      return provider
+    })
     const missing = providers.filter((provider) => !provider.configured).map((provider) => provider.id)
     const unsubscribeSecret = options.unsubscribeSecret ?? process.env.NOTIVORA_UNSUBSCRIBE_SECRET
     const unsubscribeBaseUrl = options.unsubscribeBaseUrl ?? process.env.NOTIVORA_UNSUBSCRIBE_BASE_URL
@@ -85,18 +94,35 @@ export async function runDoctor(options: {
         (features.includes('resend') && options.resendFallback?.apiKey?.trim()),
     )
     const resendMissing = features.includes('resend') && !resendConfigured
+    const smtpSecrets = features.includes('smtp')
+      ? await resolveProviderCredentials({
+          databaseUrl,
+          installFeatures: fallbackFeatures,
+          provider: 'smtp',
+          includeEnv: options.smtpIncludeEnv,
+        })
+      : {}
+    const smtpConfigured = Boolean(
+      smtpSecrets.NOTIVORA_SMTP_URL?.trim() || (features.includes('smtp') && options.smtpFallback?.url?.trim()),
+    )
+    const smtpFrom = Boolean(
+      smtpSecrets.NOTIVORA_EMAIL_FROM?.trim() || (features.includes('smtp') && options.smtpFallback?.from?.trim()),
+    )
+    const smtpMissing = features.includes('smtp') && (!smtpConfigured || !smtpFrom)
     const hints = [
       ...(missing.length > 0 ? [`Set secrets for ${missing.join(', ')}`] : []),
       ...(unsubscribeMissing ? ['Set NOTIVORA_UNSUBSCRIBE_SECRET and NOTIVORA_UNSUBSCRIBE_BASE_URL'] : []),
       ...(resendMissing ? ['Set NOTIVORA_RESEND_API_KEY'] : []),
+      ...(smtpMissing ? ['Set NOTIVORA_SMTP_URL'] : []),
     ]
     return {
-      ok: missing.length === 0 && !unsubscribeMissing && !resendMissing,
+      ok: missing.length === 0 && !unsubscribeMissing && !resendMissing && !smtpMissing,
       database: 'up',
       databaseConfigured: true,
       features,
       providers,
       resendConfigured,
+      smtpConfigured,
       next: hints.length === 0 ? next : [...hints, ...next],
     }
   } catch (error) {
@@ -108,6 +134,7 @@ export async function runDoctor(options: {
       features,
       providers: [],
       resendConfigured: false,
+      smtpConfigured: false,
       next: code === 'CONFIG_SECRET_MISSING' ? ['Set NOTIVORA_CONFIG_SECRET', ...next] : next,
     }
   }

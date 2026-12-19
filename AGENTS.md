@@ -20,7 +20,7 @@ node packages/notivora/bin/notivora.js --help
 | `pnpm run ci` | Typecheck, ESLint, branding check, `manifest:check`. **No tests.** Husky pre-commit runs this. |
 | `pnpm run verify` | `ci` + package tests + `test:release` + `recipes`. Run before opening a PR. |
 | `pnpm test` | Package tests under `packages/notivora/test/`. |
-| `pnpm run recipes` | Runs `core-send`, `inbox-send`, `resend-send`, `authvora-send-mail`, and the express-minimal example check. |
+| `pnpm run recipes` | Runs `core-send`, `inbox-send`, `resend-send`, `authvora-send-mail`, `smtp-send`, and the express-minimal example check. |
 | `pnpm release` / `pnpm release:dry` | Maintainer publish flow (see [docs/releasing.md](docs/releasing.md)). |
 
 GitHub Actions: **`.github/workflows/ci.yml`** runs `pnpm run ci` on push/PR to `main` or `master`. **`.github/workflows/monthly.yml`** runs `pnpm run verify` on a schedule.
@@ -41,6 +41,7 @@ GitHub Actions: **`.github/workflows/ci.yml`** runs `pnpm run ci` on push/PR to 
 - Templates are code objects from `defineTemplates`. `send({ template, data })` renders them. There is no template table.
 - Preferences opt out `transactional` and `product` per channel. `security` stays locked. Unsubscribe tokens use `NOTIVORA_UNSUBSCRIBE_SECRET`.
 - Feature `resend` posts to Resend with `fetch`. Tests use a fake `fetch`.
+- Feature `smtp` sends through an injected socket factory. Tests use a fake socket. SMTP is send-only and cannot be selected with Resend.
 - `createAuthvoraSendMail` maps AuthVora mail onto `send`. The package does not import `authvora`. Preset `transactional-email` is tested.
 - `dispatch` claims due queued rows with SQL, retries on a fixed backoff, and `notivora dispatch` runs one batch.
 - `docs/agents/capabilities.json` must match `packages/notivora/capabilities.json` (`pnpm manifest:check`).

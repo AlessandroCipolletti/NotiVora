@@ -27,6 +27,8 @@
 - Keep the Resend test helper independent of a host API key, post the full email body, and reject a provider template id.
 - Add `createAuthvoraSendMail`, seven AuthVora mail fixtures, and mark preset `transactional-email` tested.
 - Cover AuthVora action URLs, subject ids, and token-less mail replay.
+- Send email through SMTP with an injected socket factory, redact the SMTP URL, and mark `smtp` tested.
+- Honor STARTTLS, strip SMTP header injection, retry a 450 after backoff, and keep a failed SMTP URL out of delivery errors.
 
 ## 0.0.0 - 2026-12-19
 

@@ -5,6 +5,7 @@ import type { FeatureId } from '../features/ids.js'
 import { withDriver } from '../runtime/config-store.js'
 import type { SqlDriver } from '../storage/driver.js'
 import { requireResendCredentials, type ResendCredentials } from '../channels/resend.js'
+import { requireSmtpCredentials, type SmtpCredentials } from '../channels/smtp.js'
 import { optedOutChannels, unsubscribeHeaders } from '../preferences.js'
 import { renderTemplate, type RenderedChannels, type TemplateRegistry } from '../templates.js'
 import { addressFor, featureEnablesChannel, isSendChannel } from './channels.js'
@@ -147,6 +148,8 @@ export async function sendNotification(options: {
   installFeatures?: readonly FeatureId[]
   resendFallback?: Partial<ResendCredentials>
   resendIncludeEnv?: boolean
+  smtpFallback?: Partial<SmtpCredentials>
+  smtpIncludeEnv?: boolean
 }): Promise<SendResult> {
   const clock = options.clock ?? systemClock
   const idempotencyKey = requireIdempotencyKey(options.input)
@@ -197,6 +200,18 @@ export async function sendNotification(options: {
         tenantId: options.input.tenantId,
         fallback: options.resendFallback,
         includeEnv: options.resendIncludeEnv,
+      })
+    }
+    if (channels.includes('email') && options.features.includes('smtp')) {
+      if (rendered?.email && 'providerTemplateId' in rendered.email) {
+        throw new NotivoraError('INVALID_INPUT', 'SMTP sends inline subject, text, and html.')
+      }
+      await requireSmtpCredentials({
+        databaseUrl: options.databaseUrl,
+        installFeatures: [...(options.installFeatures ?? options.features)],
+        tenantId: options.input.tenantId,
+        fallback: options.smtpFallback,
+        includeEnv: options.smtpIncludeEnv,
       })
     }
     const headers =

@@ -57,7 +57,9 @@ export function planInit(options: {
     .map((key) => `${key}=`)
     .join('\n')
   const assignSendMail =
-    hostDependsOnAuthvora(options.cwd) && selected.includes('resend') && selected.includes('templates')
+    hostDependsOnAuthvora(options.cwd) &&
+    (selected.includes('resend') || selected.includes('smtp')) &&
+    selected.includes('templates')
   const recipeNote =
     recipe === 'express'
       ? '// Mount the handler with the host Express app. This recipe is host wiring, not a second API.\n'

@@ -3,7 +3,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const recipes = ['core-send', 'inbox-send', 'resend-send', 'authvora-send-mail']
+const recipes = ['core-send', 'inbox-send', 'resend-send', 'authvora-send-mail', 'smtp-send']
 
 for (const recipe of recipes) {
   const result = spawnSync(process.execPath, [path.join(root, 'scripts/recipes', `${recipe}.mjs`)], {

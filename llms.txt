@@ -24,6 +24,7 @@ Presets inbox and transactional-email are tested. Other channels are not tested.
 - [Templates](docs/agents/templates.md)
 - [Preferences](docs/agents/preferences.md)
 - [Resend](docs/agents/resend.md)
+- [SMTP](docs/agents/smtp.md)
 - [Limitations](docs/limitations.md)
 - [Coexistence](docs/agents/coexistence.md)
 - [AuthVora coexistence](docs/agents/coexistence-authvora.md)
