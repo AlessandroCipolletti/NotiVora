@@ -1,0 +1,10 @@
+{
+  "type": "email_change_notice",
+  "to": "ada@example.com",
+  "locale": "en",
+  "data": {
+    "firstName": "Ada",
+    "lastName": "Lovelace",
+    "newEmail": "ada+new@example.com"
+  }
+}

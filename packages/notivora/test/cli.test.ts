@@ -259,13 +259,13 @@ test('init apply does not overwrite an existing .env', () => {
   assert.equal(existsSync(path.join(cwd, '.env.example')), true)
 })
 
-test('init dry-run for authvora transactional-email comments the sendMail bridge', () => {
+test('init dry-run for authvora transactional-email assigns the sendMail bridge', () => {
   const cwd = mkdtempSync(path.join(tmpdir(), 'notivora-init-authvora-'))
   writeFileSync(path.join(cwd, 'package.json'), JSON.stringify({ dependencies: { authvora: '1.0.0' } }))
   const result = run(['init', '--preset', 'transactional-email', '--dry-run'], {}, cwd)
   assert.equal(result.status, 0)
   assert.match(result.stdout, /NOTIVORA_DATABASE_URL=/)
-  assert.match(result.stdout, /createAuthvoraSendMail/)
+  assert.match(result.stdout, /sendMail = createAuthvoraSendMail/)
   assert.equal(result.stdout.includes("from 'authvora"), false)
   assert.equal(existsSync(path.join(cwd, 'notivora.host.ts')), false)
 })

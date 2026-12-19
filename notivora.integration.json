@@ -13,7 +13,7 @@
     "notivora/mcp"
   ],
   "tested_features": ["in-app", "templates", "preferences", "resend"],
-  "tested_presets": ["inbox"],
+  "tested_presets": ["inbox", "transactional-email"],
   "presets": {
     "inbox": {
       "features": ["in-app"],
@@ -33,5 +33,5 @@
     "device_tokens",
     "push_subscriptions"
   ],
-  "recipes": ["core-send", "inbox-send", "resend-send"]
+  "recipes": ["core-send", "inbox-send", "resend-send", "authvora-send-mail"]
 }

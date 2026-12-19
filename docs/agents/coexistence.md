@@ -7,3 +7,4 @@ A host may run NotiVora next to AuthVora, Payvora, Filevora, or GenVora.
 - Env prefixes differ.
 - HTTP mounts differ.
 - NotiVora does not import the other packages.
+- AuthVora mail uses `createAuthvoraSendMail`. See [AuthVora coexistence](coexistence-authvora.md).

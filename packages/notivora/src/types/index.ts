@@ -1,4 +1,15 @@
 export { PACKAGE_VERSION } from '../version.js'
+export {
+  createAuthvoraSendMail,
+  toNotivoraRecipient,
+  AUTHVORA_MAIL_TYPES,
+} from '../authvora-mail.js'
+export type {
+  AuthvoraMail,
+  AuthvoraMailData,
+  AuthvoraMailType,
+  CreateAuthvoraSendMailOptions,
+} from '../authvora-mail.js'
 export { NotivoraError, isNotivoraError } from '../errors.js'
 export { defineTemplates } from '../templates.js'
 export type {

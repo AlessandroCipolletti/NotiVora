@@ -56,23 +56,34 @@ export function planInit(options: {
   const env = envKeys(selection)
     .map((key) => `${key}=`)
     .join('\n')
-  const sendMailComment =
-    hostDependsOnAuthvora(options.cwd) && (selected.includes('resend') || selected.includes('templates'))
-      ? '\n  // Step 15 will assign createAuthvoraSendMail to sendMail. Do not import authvora here.\n'
-      : ''
+  const assignSendMail =
+    hostDependsOnAuthvora(options.cwd) && selected.includes('resend') && selected.includes('templates')
   const recipeNote =
     recipe === 'express'
       ? '// Mount the handler with the host Express app. This recipe is host wiring, not a second API.\n'
       : recipe === 'next'
         ? '// Mount the handler from a Next.js route. This recipe is host wiring, not a second API.\n'
         : '// Mount the handler on the host HTTP server.\n'
-  const module = `${recipeNote}import { createNotivora } from 'notivora/server'
+  const serverImport = assignSendMail
+    ? "import { createNotivora, createAuthvoraSendMail } from 'notivora/server'"
+    : "import { createNotivora } from 'notivora/server'"
+  const sendMailExport = assignSendMail
+    ? `
+export const sendMail = createAuthvoraSendMail({
+  notifications: notivora,
+  publicBaseUrl: process.env.PUBLIC_BASE_URL ?? '',
+  appName: process.env.APP_NAME ?? 'App',
+})
+`
+    : ''
+  const module = `${recipeNote}${serverImport}
 import { createNotivoraHandler } from 'notivora/http'
 
 export const notivora = createNotivora({
   databaseUrl: process.env.NOTIVORA_DATABASE_URL ?? '',
-  features: ${featuresLiteral(options.preset, options.features)},${sendMailComment}})
-
+  features: ${featuresLiteral(options.preset, options.features)},
+})
+${sendMailExport}
 export const notivoraHandler = createNotivoraHandler({
   notifications: notivora,
   authenticate: async () => null, // Host maps its admin onto configureScope.

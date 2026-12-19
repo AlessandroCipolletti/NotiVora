@@ -2,6 +2,17 @@ import { PACKAGE_VERSION } from '../version.js'
 
 export { PACKAGE_VERSION }
 export { createNotivora } from './create.js'
+export {
+  createAuthvoraSendMail,
+  toNotivoraRecipient,
+  AUTHVORA_MAIL_TYPES,
+} from '../authvora-mail.js'
+export type {
+  AuthvoraMail,
+  AuthvoraMailData,
+  AuthvoraMailType,
+  CreateAuthvoraSendMailOptions,
+} from '../authvora-mail.js'
 export type { CreateNotivoraConfig, NotivoraClient, NotivoraClientFor, SendInputFor } from './create.js'
 export type { DoctorReport } from '../doctor.js'
 export type { FetchLike } from '../channels/resend.js'

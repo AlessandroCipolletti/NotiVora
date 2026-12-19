@@ -23,6 +23,7 @@ import {
   type PreferenceRow,
   type PreferencesApi,
 } from '../preferences.js'
+import { bindTemplates } from '../template-store.js'
 import { defineTemplates, type TemplateRegistry } from '../templates.js'
 import { createResendTransport, type FetchLike, type ResendCredentials } from '../channels/resend.js'
 import { DEFAULT_AUTO_MIGRATE } from './defaults.js'
@@ -160,6 +161,7 @@ export function createNotivoraWithOptions<
 >(config: CreateNotivoraInternalConfig<F> & { runtimeConfig?: Runtime }): NotivoraClientFor<F, Runtime> {
   const features = selectedFeatures(config)
   assertEmailGroup(features)
+  const templates: TemplateRegistry = { ...(config.templates ?? {}) }
   if (config.templates) defineTemplates(config.templates)
   const transport = defaultTransport(config, features)
   const autoMigrate = config.autoMigrate ?? DEFAULT_AUTO_MIGRATE
@@ -231,7 +233,7 @@ export function createNotivoraWithOptions<
         databaseUrl: config.databaseUrl,
         input,
         features: resolved.features,
-        templates: config.templates,
+        templates,
         transport,
         clock: config.clock,
         unsubscribeSecret,
@@ -252,7 +254,7 @@ export function createNotivoraWithOptions<
     },
   }
 
-  return new Proxy(client, {
+  const proxy = new Proxy(client, {
     get(target, property, receiver) {
       if (typeof property === 'string' && property in METHOD_OWNERS) {
         const owner = METHOD_OWNERS[property as ClientMethod]
@@ -263,4 +265,6 @@ export function createNotivoraWithOptions<
       return Reflect.get(target, property, receiver)
     },
   }) as NotivoraClientFor<F, Runtime>
+  bindTemplates(proxy, templates)
+  return proxy
 }

@@ -12,6 +12,8 @@ const REQUIRED_LLMS_LINKS = [
   'docs/limitations.md',
   'docs/agents/coexistence.md',
   'docs/agents/presets/inbox.md',
+  'docs/agents/presets/transactional-email.md',
+  'docs/agents/coexistence-authvora.md',
 ]
 
 const REQUIRED_ADRS = [
@@ -38,7 +40,7 @@ const REQUIRED_LLMS_PHRASES = [
   'GenVora is generation',
   'NotiVora is delivery',
   'Packages do not import each other.',
-  'Preset inbox is tested',
+  'Presets inbox and transactional-email are tested',
   'features list --json',
   'inspect --json',
   'init --preset <name> --dry-run',
@@ -78,7 +80,17 @@ const REQUIRED_PRESET_PAGE_PHRASES = [
   '## Configure',
 ]
 
-const UNTESTED_PRESETS = ['transactional-email', 'product', 'workspace', 'interactive', 'all']
+const UNTESTED_PRESETS = ['product', 'workspace', 'interactive', 'all']
+
+const REQUIRED_TRANSACTIONAL_PAGE_PHRASES = [
+  'transactional-email',
+  'notivora_preferences',
+  'NOTIVORA_RESEND_API_KEY',
+  'NOTIVORA_EMAIL_FROM',
+  'createAuthvoraSendMail',
+  'createNotivoraForTests',
+  '## Configure',
+]
 
 function canon(value) {
   if (Array.isArray(value)) return `[${value.map((item) => canon(item)).join(',')}]`
@@ -166,8 +178,13 @@ for (const [featureId, feature] of Object.entries(capabilitiesPkg.features ?? {}
 if (capabilitiesPkg.presets?.inbox?.tested !== true) {
   fail('preset inbox must be recorded as tested.')
 }
+if (capabilitiesPkg.presets?.['transactional-email']?.tested !== true) {
+  fail('preset transactional-email must be recorded as tested.')
+}
 for (const [preset, value] of Object.entries(capabilitiesPkg.presets ?? {})) {
-  if (preset !== 'inbox' && value?.tested === true) fail(`preset ${preset} must stay untested.`)
+  if (preset !== 'inbox' && preset !== 'transactional-email' && value?.tested === true) {
+    fail(`preset ${preset} must stay untested.`)
+  }
 }
 for (const preset of UNTESTED_PRESETS) {
   if (capabilitiesPkg.presets?.[preset]?.tested === true) {
@@ -203,6 +220,9 @@ if (
 ) {
   fail('integration tested_features must not include a feature other than in-app, templates, preferences, or resend.')
 }
+if (!integrationRoot.tested_presets?.includes('transactional-email')) {
+  fail('integration tested_presets must include transactional-email.')
+}
 if (!integrationRoot.presets?.inbox) fail('integration file must include preset inbox.')
 if (!Array.isArray(integrationRoot.presets.inbox.routes) || integrationRoot.presets.inbox.routes.length === 0) {
   fail('integration preset inbox must list its routes.')
@@ -221,6 +241,9 @@ if (!Array.isArray(integrationRoot.recipes) || !integrationRoot.recipes.includes
 }
 if (!integrationRoot.recipes.includes('resend-send')) {
   fail('integration recipes must include resend-send.')
+}
+if (!integrationRoot.recipes.includes('authvora-send-mail')) {
+  fail('integration recipes must include authvora-send-mail.')
 }
 
 const llmsPath = path.join(root, 'llms.txt')
@@ -241,11 +264,27 @@ const skill = readFileSync(skillPath, 'utf8')
 if (!skill.includes('An in-app inbox') || !skill.includes('`inbox`') || !skill.includes('tested')) {
   fail('the skill must name inbox as tested.')
 }
+if (!skill.includes('transactional-email') || !skill.includes('tested')) {
+  fail('the skill must name transactional-email as tested.')
+}
 if (!skill.includes('Other channels are not tested')) {
   fail('the skill must say that other channels are not tested.')
 }
 if (/resend[^\n]*tested|tested[^\n]*resend/i.test(skill)) {
   fail('the skill must not name Resend as tested.')
+}
+if (!existsSync(path.join(root, 'docs/agents/coexistence-authvora.md'))) {
+  fail('docs/agents/coexistence-authvora.md is missing.')
+}
+const coexistenceAuthvora = readFileSync(path.join(root, 'docs/agents/coexistence-authvora.md'), 'utf8')
+for (const phrase of [
+  'createAuthvoraSendMail',
+  'email_verification',
+  'tenant_invite',
+  'AuthVora still issues the token',
+  'NotiVora only delivers',
+]) {
+  if (!coexistenceAuthvora.includes(phrase)) fail(`coexistence-authvora page must contain: ${phrase}`)
 }
 
 const presetPagePath = path.join(root, 'docs/agents/presets/inbox.md')
@@ -253,6 +292,13 @@ if (!existsSync(presetPagePath)) fail('docs/agents/presets/inbox.md is missing.'
 const presetPage = readFileSync(presetPagePath, 'utf8')
 for (const phrase of REQUIRED_PRESET_PAGE_PHRASES) {
   if (!presetPage.includes(phrase)) fail(`inbox preset page must contain: ${phrase}`)
+}
+
+const transactionalPagePath = path.join(root, 'docs/agents/presets/transactional-email.md')
+if (!existsSync(transactionalPagePath)) fail('docs/agents/presets/transactional-email.md is missing.')
+const transactionalPage = readFileSync(transactionalPagePath, 'utf8')
+for (const phrase of REQUIRED_TRANSACTIONAL_PAGE_PHRASES) {
+  if (!transactionalPage.includes(phrase)) fail(`transactional-email preset page must contain: ${phrase}`)
 }
 
 const pkgJson = readJson('packages/notivora/package.json')

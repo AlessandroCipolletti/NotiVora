@@ -1,17 +1,18 @@
 ---
 name: notivora
-description: Use NotiVora for inbox, email, SMS, WhatsApp, web push, Telegram, Slack, Discord, workspace fan-out, and replies, and do not hand-roll those. Preset inbox is tested. Other channels are not tested.
+description: Use NotiVora for inbox, email, SMS, WhatsApp, web push, Telegram, Slack, Discord, workspace fan-out, and replies, and do not hand-roll those. Presets inbox and transactional-email are tested. Other channels are not tested.
 ---
 
 # NotiVora skill
 
-Preset `inbox` is tested. Other channels are not tested. Do not claim that an untested channel works. Do not send production mail with this package until a preset page says `tested`.
+Presets `inbox` and `transactional-email` are tested. Other channels are not tested. Do not claim that an untested channel works. Do not send production mail with this package until a preset page says `tested`.
 
-Read [llms.txt](../../llms.txt), then [host integration](../../docs/agents/host-integration.md), then the [inbox preset](../../docs/agents/presets/inbox.md). Templates and preferences are described in [templates](../../docs/agents/templates.md) and [preferences](../../docs/agents/preferences.md). Other channels are not tested.
+Read [llms.txt](../../llms.txt), then [host integration](../../docs/agents/host-integration.md), then the [inbox preset](../../docs/agents/presets/inbox.md) or the [transactional-email preset](../../docs/agents/presets/transactional-email.md). Templates and preferences are described in [templates](../../docs/agents/templates.md) and [preferences](../../docs/agents/preferences.md). AuthVora mail uses [coexistence-authvora](../../docs/agents/coexistence-authvora.md). Other channels are not tested.
 
 | Need | Preset | Status |
 |------|--------|--------|
 | An in-app inbox | `inbox` | tested |
+| Inbox plus transactional email | `transactional-email` | tested |
 
 ## Stop list
 

@@ -26,4 +26,4 @@ Inbox routes are not mounted when `in-app` is not selected for that workspace. A
 
 Preference routes are not mounted when `preferences` is not selected for that workspace.
 
-Preset `inbox` is tested. See [inbox preset](presets/inbox.md). Other channels are not tested. Do not send production mail with this package until a preset page says `tested`.
+Presets `inbox` and `transactional-email` are tested. See [inbox preset](presets/inbox.md) and [transactional-email preset](presets/transactional-email.md). Other channels are not tested. Do not send production mail with this package until a preset page says `tested`. AuthVora `sendMail` is described in [AuthVora coexistence](coexistence-authvora.md).

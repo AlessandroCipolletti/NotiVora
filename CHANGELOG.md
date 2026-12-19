@@ -25,6 +25,8 @@
 - Keep scheduled in-app rows out of the inbox until they are sent, accept GET unsubscribe links, and allow `{{` in template data.
 - Send email through Resend with `fetch`, store the provider message id, and mark `resend` tested.
 - Keep the Resend test helper independent of a host API key, post the full email body, and reject a provider template id.
+- Add `createAuthvoraSendMail`, seven AuthVora mail fixtures, and mark preset `transactional-email` tested.
+- Cover AuthVora action URLs, subject ids, and token-less mail replay.
 
 ## 0.0.0 - 2026-12-19
 

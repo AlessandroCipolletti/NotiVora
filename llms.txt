@@ -4,7 +4,7 @@ Headless notification SDK, no account, no control plane.
 
 AuthVora is identity, Payvora is money, Filevora is files, GenVora is generation, NotiVora is delivery. Packages do not import each other.
 
-Preset inbox is tested. Other channels are not tested. Do not send production mail with this package until a preset page says `tested`.
+Presets inbox and transactional-email are tested. Other channels are not tested. Do not send production mail with this package until a preset page says `tested`.
 
 ## Commands
 
@@ -20,11 +20,13 @@ Preset inbox is tested. Other channels are not tested. Do not send production ma
 - [Skill](skills/notivora/SKILL.md)
 - [Host integration](docs/agents/host-integration.md)
 - [Inbox preset](docs/agents/presets/inbox.md)
+- [Transactional email preset](docs/agents/presets/transactional-email.md)
 - [Templates](docs/agents/templates.md)
 - [Preferences](docs/agents/preferences.md)
 - [Resend](docs/agents/resend.md)
 - [Limitations](docs/limitations.md)
 - [Coexistence](docs/agents/coexistence.md)
+- [AuthVora coexistence](docs/agents/coexistence-authvora.md)
 - [Runtime config](docs/agents/runtime-config.md)
 
 ## ADRs
