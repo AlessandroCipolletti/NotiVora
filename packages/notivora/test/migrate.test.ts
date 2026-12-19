@@ -5,8 +5,10 @@ import path from 'node:path'
 import test from 'node:test'
 import * as server from '../dist/server/index.js'
 import { FeatureSelectionError } from '../dist/features/registry.js'
-import { openDriver } from '../dist/storage/driver.js'
+import { openDriver, sqliteMemoryUrl } from '../dist/storage/driver.js'
 import { listNotivoraTables, migrate, migrateStatus } from '../dist/storage/migrate.js'
+import { DELIVERY_STATUSES } from '../dist/storage/schema.js'
+import * as migrateModule from '../dist/storage/migrate.js'
 
 const CORE_TABLES = [
   'notivora_deliveries',
@@ -17,9 +19,11 @@ const CORE_TABLES = [
   'notivora_schema_migrations',
 ]
 
+let memorySeq = 0
+
 function sqliteUrl(): string {
-  const dir = mkdtempSync(path.join(tmpdir(), 'notivora-migrate-'))
-  return `sqlite:${path.join(dir, 'test.sqlite')}`
+  memorySeq += 1
+  return sqliteMemoryUrl(`migrate-${memorySeq}-${Date.now()}`)
 }
 
 async function tablesAfter(features: string | readonly string[], databaseUrl = sqliteUrl()): Promise<string[]> {
@@ -32,22 +36,26 @@ async function tablesAfter(features: string | readonly string[], databaseUrl = s
   }
 }
 
+async function columnsOf(databaseUrl: string, table: string): Promise<string[]> {
+  const driver = await openDriver(databaseUrl)
+  try {
+    const rows = await driver.all<{ name: string }>(`PRAGMA table_info(${table})`)
+    return rows.map((row) => row.name)
+  } finally {
+    await driver.close()
+  }
+}
+
 test('empty selection creates core tables only', async () => {
-  const tables = await tablesAfter([])
-  for (const table of CORE_TABLES) assert.equal(tables.includes(table), true)
-  assert.equal(tables.includes('notivora_preferences'), false)
-  assert.equal(tables.includes('notivora_suppressions'), false)
+  assert.deepEqual(await tablesAfter([]), CORE_TABLES)
 })
 
 test('inbox creates core tables and does not create preferences', async () => {
-  const tables = await tablesAfter('inbox')
-  for (const table of CORE_TABLES) assert.equal(tables.includes(table), true)
-  assert.equal(tables.includes('notivora_preferences'), false)
+  assert.deepEqual(await tablesAfter('inbox'), CORE_TABLES)
 })
 
 test('inbox,preferences creates notivora_preferences', async () => {
-  const tables = await tablesAfter('inbox,preferences')
-  assert.equal(tables.includes('notivora_preferences'), true)
+  assert.deepEqual(await tablesAfter('inbox,preferences'), [...CORE_TABLES, 'notivora_preferences'].sort())
 })
 
 test('migrate twice does not throw or duplicate feature rows', async () => {
@@ -65,15 +73,11 @@ test('migrate twice does not throw or duplicate feature rows', async () => {
 })
 
 test('resend creates suppressions and provider events', async () => {
-  const tables = await tablesAfter('resend')
-  assert.equal(tables.includes('notivora_suppressions'), true)
-  assert.equal(tables.includes('notivora_provider_events'), true)
+  assert.deepEqual(await tablesAfter('resend'), [...CORE_TABLES, 'notivora_provider_events', 'notivora_suppressions'].sort())
 })
 
 test('smtp-only creates suppressions and does not create provider events', async () => {
-  const tables = await tablesAfter('smtp')
-  assert.equal(tables.includes('notivora_suppressions'), true)
-  assert.equal(tables.includes('notivora_provider_events'), false)
+  assert.deepEqual(await tablesAfter('smtp'), [...CORE_TABLES, 'notivora_suppressions'].sort())
 })
 
 test('adding smtp beside resend is a selection error', () => {
@@ -84,21 +88,131 @@ test('adding smtp beside resend is a selection error', () => {
 })
 
 test('telegram creates endpoints, link tokens, and provider events only', async () => {
-  const tables = await tablesAfter('telegram')
-  assert.equal(tables.includes('notivora_endpoints'), true)
-  assert.equal(tables.includes('notivora_link_tokens'), true)
-  assert.equal(tables.includes('notivora_provider_events'), true)
-  assert.equal(tables.includes('notivora_preferences'), false)
-  assert.equal(tables.includes('notivora_suppressions'), false)
+  assert.deepEqual(
+    await tablesAfter('telegram'),
+    [...CORE_TABLES, 'notivora_endpoints', 'notivora_link_tokens', 'notivora_provider_events'].sort(),
+  )
+})
+
+test('core notification and delivery columns match the migrate plan', async () => {
+  const databaseUrl = sqliteUrl()
+  await migrate({ databaseUrl, features: 'inbox' })
+  assert.deepEqual(await columnsOf(databaseUrl, 'notivora_notifications'), [
+    'id',
+    'idempotency_key',
+    'category',
+    'template_id',
+    'data_json',
+    'actor_subject_id',
+    'tenant_id',
+    'created_at',
+  ])
+  assert.deepEqual(await columnsOf(databaseUrl, 'notivora_deliveries'), [
+    'id',
+    'notification_id',
+    'subject_id',
+    'channel',
+    'address',
+    'status',
+    'attempts',
+    'next_attempt_at',
+    'provider_message_id',
+    'last_error_code',
+    'read_at',
+    'sent_at',
+    'created_at',
+  ])
+  assert.deepEqual([...DELIVERY_STATUSES], [
+    'queued',
+    'sending',
+    'sent',
+    'delivered',
+    'bounced',
+    'failed',
+    'suppressed',
+    'cancelled',
+  ])
+})
+
+test('feature tables have the planned columns', async () => {
+  const preferencesUrl = sqliteUrl()
+  await migrate({ databaseUrl: preferencesUrl, features: 'inbox,preferences' })
+  assert.deepEqual(await columnsOf(preferencesUrl, 'notivora_preferences'), [
+    'subject_id',
+    'tenant_id',
+    'category',
+    'channel',
+    'state',
+    'updated_at',
+  ])
+
+  const telegramUrl = sqliteUrl()
+  await migrate({ databaseUrl: telegramUrl, features: 'telegram' })
+  assert.deepEqual(await columnsOf(telegramUrl, 'notivora_endpoints'), [
+    'id',
+    'scope',
+    'subject_id',
+    'tenant_id',
+    'channel',
+    'address',
+    'metadata_json',
+    'revoked_at',
+    'session_expires_at',
+  ])
+  assert.deepEqual(await columnsOf(telegramUrl, 'notivora_link_tokens'), [
+    'token_hash',
+    'subject_id',
+    'channel',
+    'expires_at',
+    'consumed_at',
+  ])
+
+  const resendUrl = sqliteUrl()
+  await migrate({ databaseUrl: resendUrl, features: 'resend' })
+  assert.deepEqual(await columnsOf(resendUrl, 'notivora_suppressions'), ['address', 'kind', 'reason', 'created_at'])
+  assert.deepEqual(await columnsOf(resendUrl, 'notivora_provider_events'), ['provider', 'event_id', 'received_at'])
+
+  const interactiveUrl = sqliteUrl()
+  await migrate({ databaseUrl: interactiveUrl, features: 'inbox,actions,replies' })
+  assert.deepEqual(await columnsOf(interactiveUrl, 'notivora_actions'), [
+    'token_hash',
+    'notification_id',
+    'action_id',
+    'subject_id',
+    'expires_at',
+    'consumed_at',
+  ])
+  assert.deepEqual(await columnsOf(interactiveUrl, 'notivora_reply_windows'), [
+    'id',
+    'notification_id',
+    'subject_id',
+    'channel',
+    'address',
+    'provider_message_id',
+    'reply_token',
+    'policy',
+    'accept',
+    'status',
+    'expires_at',
+    'session_expires_at',
+  ])
+  assert.deepEqual(await columnsOf(interactiveUrl, 'notivora_inbound_messages'), [
+    'id',
+    'window_id',
+    'provider_event_id',
+    'correlation',
+    'text',
+    'media_json',
+    'created_at',
+  ])
 })
 
 test('no drop API is exported', () => {
-  const names = Object.keys(server)
+  const names = [...Object.keys(server), ...Object.keys(migrateModule)]
   assert.equal(names.some((name) => /drop/i.test(name)), false)
 })
 
 test('postgres URL without pg throws PEER_MISSING', async () => {
-  const { openDriver } = await import('../dist/storage/driver.js')
   await assert.rejects(
     () =>
       openDriver('postgres://127.0.0.1/notivora', {
@@ -114,12 +228,130 @@ test('postgres URL without pg throws PEER_MISSING', async () => {
   )
 })
 
+test('mysql URL without mysql2 throws PEER_MISSING', async () => {
+  await assert.rejects(
+    () =>
+      openDriver('mysql://127.0.0.1/notivora', {
+        load: async () => {
+          throw new Error('missing')
+        },
+      }),
+    (error: unknown) => {
+      assert.equal((error as { code?: string }).code, 'PEER_MISSING')
+      assert.match(String(error), /mysql2/)
+      return true
+    },
+  )
+})
+
 test('migrate status reports the selected set', async () => {
   const databaseUrl = sqliteUrl()
   const before = await migrateStatus({ databaseUrl, features: 'inbox' })
   assert.equal(before.migrated, false)
+  assert.deepEqual(before.features, [])
+  assert.deepEqual(before.pending, ['core', 'in-app'])
   await migrate({ databaseUrl, features: 'inbox' })
   const after = await migrateStatus({ databaseUrl, features: 'inbox' })
   assert.equal(after.migrated, true)
+  assert.deepEqual(after.features, ['core', 'in-app'])
   assert.deepEqual(after.pending, [])
+})
+
+test('file SQLite uses WAL', async () => {
+  const databaseUrl = `sqlite:${path.join(mkdtempSync(path.join(tmpdir(), 'notivora-wal-')), 'notivora.sqlite')}`
+  await migrate({ databaseUrl, features: 'inbox' })
+  const driver = await openDriver(databaseUrl)
+  try {
+    const row = await driver.get<{ journal_mode: string }>('PRAGMA journal_mode')
+    assert.equal(String(row?.journal_mode).toLowerCase(), 'wal')
+  } finally {
+    await driver.close()
+  }
+})
+
+test('unique constraints reject duplicate notification, delivery, preference, suppression, and event rows', async () => {
+  const inboxUrl = sqliteUrl()
+  await migrate({ databaseUrl: inboxUrl, features: 'inbox' })
+  const inbox = await openDriver(inboxUrl)
+  try {
+    await inbox.run(
+      `INSERT INTO notivora_notifications (id, idempotency_key, category, data_json, created_at)
+       VALUES ('n1', 'same-key', 'system', '{}', '2026-12-19T00:00:00.000Z')`,
+    )
+    await assert.rejects(() =>
+      inbox.run(
+        `INSERT INTO notivora_notifications (id, idempotency_key, category, data_json, created_at)
+         VALUES ('n2', 'same-key', 'system', '{}', '2026-12-19T00:00:00.000Z')`,
+      ),
+    )
+    await inbox.run(
+      `INSERT INTO notivora_deliveries (id, notification_id, subject_id, channel, status, next_attempt_at, created_at)
+       VALUES ('d1', 'n1', 'user-1', 'in_app', 'queued', '2026-12-19T00:00:00.000Z', '2026-12-19T00:00:00.000Z')`,
+    )
+    await assert.rejects(() =>
+      inbox.run(
+        `INSERT INTO notivora_deliveries (id, notification_id, subject_id, channel, status, next_attempt_at, created_at)
+         VALUES ('d2', 'n1', 'user-1', 'in_app', 'queued', '2026-12-19T00:00:00.000Z', '2026-12-19T00:00:00.000Z')`,
+      ),
+    )
+  } finally {
+    await inbox.close()
+  }
+
+  const preferencesUrl = sqliteUrl()
+  await migrate({ databaseUrl: preferencesUrl, features: 'inbox,preferences' })
+  const preferences = await openDriver(preferencesUrl)
+  try {
+    await preferences.run(
+      `INSERT INTO notivora_preferences (subject_id, tenant_id, category, channel, state, updated_at)
+       VALUES ('user-1', '', 'product', 'in_app', 'opted_out', '2026-12-19T00:00:00.000Z')`,
+    )
+    await assert.rejects(() =>
+      preferences.run(
+        `INSERT INTO notivora_preferences (subject_id, tenant_id, category, channel, state, updated_at)
+         VALUES ('user-1', '', 'product', 'in_app', 'opted_in', '2026-12-19T00:00:00.000Z')`,
+      ),
+    )
+  } finally {
+    await preferences.close()
+  }
+
+  const resendUrl = sqliteUrl()
+  await migrate({ databaseUrl: resendUrl, features: 'resend' })
+  const resend = await openDriver(resendUrl)
+  try {
+    await resend.run(
+      `INSERT INTO notivora_suppressions (address, kind, reason, created_at)
+       VALUES ('a@example.com', 'email', 'bounce', '2026-12-19T00:00:00.000Z')`,
+    )
+    await assert.rejects(() =>
+      resend.run(
+        `INSERT INTO notivora_suppressions (address, kind, reason, created_at)
+         VALUES ('a@example.com', 'email', 'manual', '2026-12-19T00:00:00.000Z')`,
+      ),
+    )
+    await resend.run(
+      `INSERT INTO notivora_provider_events (provider, event_id, received_at)
+       VALUES ('resend', 'evt-1', '2026-12-19T00:00:00.000Z')`,
+    )
+    await assert.rejects(() =>
+      resend.run(
+        `INSERT INTO notivora_provider_events (provider, event_id, received_at)
+         VALUES ('resend', 'evt-1', '2026-12-19T00:00:00.000Z')`,
+      ),
+    )
+  } finally {
+    await resend.close()
+  }
+})
+
+test('constructing the client does not create tables', async () => {
+  const databaseUrl = sqliteUrl()
+  server.createNotivora({ databaseUrl, features: 'inbox' })
+  const driver = await openDriver(databaseUrl)
+  try {
+    assert.deepEqual(await listNotivoraTables(driver), [])
+  } finally {
+    await driver.close()
+  }
 })

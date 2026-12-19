@@ -129,4 +129,39 @@ test('presets expand to the decided feature lists', () => {
     'audiences',
   ])
   assert.equal(FEATURE_IDS.every((id) => FEATURES[id]?.id === id), true)
+  assert.deepEqual(resolveFeatureSelection('interactive'), [
+    'in-app',
+    'resend',
+    'web-push',
+    'templates',
+    'preferences',
+    'routing',
+    'audiences',
+    'actions',
+    'replies',
+  ])
+})
+
+test('every feature definition has the registry fields', () => {
+  const keys = [
+    'id',
+    'summary',
+    'requires',
+    'tables',
+    'routes',
+    'env',
+    'tasks',
+    'liveState',
+    'docs',
+    'inbound',
+    'providerGroup',
+    'endpointScope',
+  ]
+  for (const id of FEATURE_IDS) {
+    const feature = FEATURES[id]
+    for (const key of keys) assert.equal(key in feature, true)
+  }
+  assert.equal(FEATURES.resend.env.includes('NOTIVORA_REPLY_DOMAIN'), true)
+  assert.equal(FEATURES.ses.env.includes('NOTIVORA_REPLY_DOMAIN'), true)
+  assert.equal(FEATURES.routing.requires.any.includes('in-app'), true)
 })

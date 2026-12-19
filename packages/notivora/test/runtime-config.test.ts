@@ -1,19 +1,20 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { createNotivoraHandler } from '../dist/http/index.js'
 import { createNotivora } from '../dist/server/index.js'
-import { openDriver } from '../dist/storage/driver.js'
+import { openDriver, sqliteMemoryUrl } from '../dist/storage/driver.js'
 import { listNotivoraTables } from '../dist/storage/migrate.js'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../..')
 
+let memorySeq = 0
+
 function sqliteUrl(): string {
-  const dir = mkdtempSync(path.join(tmpdir(), 'notivora-runtime-'))
-  return `sqlite:${path.join(dir, 'test.sqlite')}`
+  memorySeq += 1
+  return sqliteMemoryUrl(`runtime-${memorySeq}-${Date.now()}`)
 }
 
 async function ready(features = 'inbox') {
@@ -110,6 +111,7 @@ test('member receives 403, missing auth receives 401, tenant admin cannot change
     }),
   )
   assert.equal(member.status, 403)
+  assert.equal(((await member.json()) as { code: string }).code, 'FORBIDDEN')
 
   const other = await handler(
     new Request('http://notivora.local/notivora/config/tenants/globex/features', {
@@ -119,6 +121,7 @@ test('member receives 403, missing auth receives 401, tenant admin cannot change
     }),
   )
   assert.equal(other.status, 403)
+  assert.equal(((await other.json()) as { code: string }).code, 'FORBIDDEN')
 
   const renamed = await handler(
     new Request('http://notivora.local/notivora/config/tenants/acme/features', {
@@ -128,6 +131,15 @@ test('member receives 403, missing auth receives 401, tenant admin cannot change
     }),
   )
   assert.equal(renamed.status, 403)
+  assert.equal(((await renamed.json()) as { code: string }).code, 'FORBIDDEN')
+
+  const install = await notivora.config.get()
+  const acme = await notivora.config.get({ tenantId: 'acme' })
+  const globex = await notivora.config.get({ tenantId: 'globex' })
+  assert.equal(install.source, 'env')
+  assert.equal(acme.source, 'env')
+  assert.equal(globex.source, 'env')
+  assert.deepEqual(install.features, ['in-app'])
 })
 
 test('unsupported runtime feature throws UNSUPPORTED_FEATURE and writes nothing', async () => {
@@ -151,6 +163,29 @@ test('install override is visible on the next read', async () => {
   const result = await notivora.config.get()
   assert.equal(result.source, 'install')
   assert.equal(result.features.includes('replies'), true)
+})
+
+test('tenant without its own row inherits the install override', async () => {
+  const { notivora } = await ready('inbox')
+  await notivora.config.setFeatures({ features: ['in-app', 'replies'], actorSubjectId: 'admin-1' })
+  const tenant = await notivora.config.get({ tenantId: 'acme' })
+  assert.equal(tenant.source, 'install')
+  assert.equal(tenant.features.includes('replies'), true)
+})
+
+test('workspace routing without a channel throws FEATURE_DEPENDENCY_MISSING and writes nothing', async () => {
+  const { notivora } = await ready('inbox')
+  await assert.rejects(
+    () =>
+      notivora.config.setFeatures({
+        tenantId: 'acme',
+        features: ['routing'],
+        actorSubjectId: 'admin-1',
+      }),
+    (error: unknown) => error instanceof Error && 'code' in error && error.code === 'FEATURE_DEPENDENCY_MISSING',
+  )
+  const result = await notivora.config.get({ tenantId: 'acme' })
+  assert.equal(result.source, 'env')
 })
 
 test('disable in-app for one tenant cancels that tenant queued in-app row and leaves the table', async () => {
@@ -190,6 +225,51 @@ test('disable in-app for one tenant cancels that tenant queued in-app row and le
   } finally {
     await after.close()
   }
+})
+
+test('authenticated HTTP GET and PUT read and write install and tenant config', async () => {
+  const { notivora } = await ready('inbox')
+  const handler = createNotivoraHandler({
+    notivora,
+    authenticate: async (request) => {
+      const role = request.headers.get('x-role')
+      if (role === 'tenant') return { subjectId: 'a1', tenantId: 'acme', configureScope: 'tenant' }
+      return { subjectId: 'root', configureScope: 'install' }
+    },
+  })
+
+  const installGet = await handler(new Request('http://notivora.local/notivora/config'))
+  assert.equal(installGet.status, 200)
+  assert.deepEqual(((await installGet.json()) as { features: string[]; source: string }).features, ['in-app'])
+
+  const installPut = await handler(
+    new Request('http://notivora.local/notivora/config/features', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ features: ['in-app', 'replies'] }),
+    }),
+  )
+  assert.equal(installPut.status, 200)
+  const installBody = (await installPut.json()) as { features: string[]; source: string }
+  assert.equal(installBody.source, 'install')
+  assert.equal(installBody.features.includes('replies'), true)
+
+  const tenantPut = await handler(
+    new Request('http://notivora.local/notivora/config/tenants/acme/features', {
+      method: 'PUT',
+      headers: { 'x-role': 'tenant', 'content-type': 'application/json' },
+      body: JSON.stringify({ features: ['in-app', 'actions'] }),
+    }),
+  )
+  assert.equal(tenantPut.status, 200)
+  const tenantGet = await handler(
+    new Request('http://notivora.local/notivora/config/tenants/acme', { headers: { 'x-role': 'tenant' } }),
+  )
+  assert.equal(tenantGet.status, 200)
+  const tenantBody = (await tenantGet.json()) as { features: string[]; source: string }
+  assert.equal(tenantBody.source, 'tenant')
+  assert.equal(tenantBody.features.includes('actions'), true)
+  assert.equal(tenantBody.features.includes('replies'), false)
 })
 
 test('runtime-config doc and features list JSON agree', async () => {

@@ -20,10 +20,22 @@ export interface SqlDriver {
   close(): Promise<void>
 }
 
+export function isMemorySqliteUrl(databaseUrl: string): boolean {
+  return (
+    databaseUrl === ':memory:' ||
+    databaseUrl === 'sqlite::memory:' ||
+    databaseUrl === 'sqlite://:memory:' ||
+    databaseUrl.startsWith('sqlite:memory:')
+  )
+}
+
+/** Named in-memory URL that survives reconnect in this process. Example: sqlite:memory:inbox-test */
+export function sqliteMemoryUrl(name: string): string {
+  return `sqlite:memory:${name}`
+}
+
 export function sqlitePath(databaseUrl: string): string {
-  if (databaseUrl === ':memory:' || databaseUrl === 'sqlite::memory:' || databaseUrl === 'sqlite://:memory:') {
-    return ':memory:'
-  }
+  if (isMemorySqliteUrl(databaseUrl)) return ':memory:'
   if (databaseUrl.startsWith('sqlite://')) return databaseUrl.slice('sqlite://'.length)
   if (databaseUrl.startsWith('sqlite:')) return databaseUrl.slice('sqlite:'.length)
   return databaseUrl
@@ -40,7 +52,7 @@ export function isPostgresUrl(databaseUrl: string): boolean {
 export function isSqliteUrl(databaseUrl: string): boolean {
   if (isPostgresUrl(databaseUrl) || isMysqlUrl(databaseUrl)) return false
   return (
-    databaseUrl === ':memory:' ||
+    isMemorySqliteUrl(databaseUrl) ||
     databaseUrl.startsWith('sqlite:') ||
     databaseUrl.startsWith('file:') ||
     databaseUrl.endsWith('.sqlite')
@@ -76,10 +88,12 @@ class SqliteDriver implements SqlDriver {
   dialect = 'sqlite' as const
   readonly sqliteImplementation: SqliteImplementation
   private readonly db: SyncDatabase
+  private readonly shared: boolean
 
-  constructor(db: SyncDatabase, implementation: SqliteImplementation, file: boolean) {
+  constructor(db: SyncDatabase, implementation: SqliteImplementation, file: boolean, shared = false) {
     this.db = db
     this.sqliteImplementation = implementation
+    this.shared = shared
     db.exec('PRAGMA foreign_keys = ON')
     if (file) db.exec('PRAGMA journal_mode = WAL')
   }
@@ -102,8 +116,15 @@ class SqliteDriver implements SqlDriver {
   }
 
   async close(): Promise<void> {
+    if (this.shared) return
     this.db.close()
   }
+}
+
+const namedMemoryDatabases = new Map<string, { db: SyncDatabase; implementation: SqliteImplementation }>()
+
+function namedMemoryKey(databaseUrl: string): string | null {
+  return databaseUrl.startsWith('sqlite:memory:') && databaseUrl !== 'sqlite:memory:' ? databaseUrl : null
 }
 
 class PostgresDriver implements SqlDriver {
@@ -215,16 +236,32 @@ async function loadOptional(moduleName: string, load: ModuleLoader): Promise<unk
   }
 }
 
-async function openSqlite(databaseUrl: string, implementation: SqliteImplementation, load: ModuleLoader): Promise<SqlDriver> {
-  const path = sqlitePath(databaseUrl)
-  const file = path !== ':memory:'
+async function createSqliteDatabase(
+  path: string,
+  implementation: SqliteImplementation,
+  load: ModuleLoader,
+): Promise<SyncDatabase> {
   if (implementation === 'better-sqlite3') {
     const loaded = moduleExports(await loadOptional('better-sqlite3', load))
     const Database = (loaded.default ?? loaded) as new (filename: string) => SyncDatabase
     if (typeof Database !== 'function') throw peerMissing('better-sqlite3')
-    return new SqliteDriver(new Database(path), implementation, file)
+    return new Database(path)
   }
-  return new SqliteDriver(new DatabaseSync(path) as unknown as SyncDatabase, implementation, file)
+  return new DatabaseSync(path) as unknown as SyncDatabase
+}
+
+async function openSqlite(databaseUrl: string, implementation: SqliteImplementation, load: ModuleLoader): Promise<SqlDriver> {
+  const path = sqlitePath(databaseUrl)
+  const file = path !== ':memory:'
+  const memoryKey = namedMemoryKey(databaseUrl)
+  if (memoryKey) {
+    const cached = namedMemoryDatabases.get(memoryKey)
+    if (cached) return new SqliteDriver(cached.db, cached.implementation, false, true)
+    const db = await createSqliteDatabase(':memory:', implementation, load)
+    namedMemoryDatabases.set(memoryKey, { db, implementation })
+    return new SqliteDriver(db, implementation, false, true)
+  }
+  return new SqliteDriver(await createSqliteDatabase(path, implementation, load), implementation, file)
 }
 
 export async function openDriver(

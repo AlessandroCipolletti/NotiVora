@@ -81,6 +81,7 @@ export function createNotivora<
 >(config: CreateNotivoraConfig<F> & { runtimeConfig?: Runtime }): NotivoraClientFor<F, Runtime> {
   const features = selectedFeatures(config)
   const autoMigrate = config.autoMigrate ?? DEFAULT_AUTO_MIGRATE
+  const runtimeConfig = config.runtimeConfig ?? true
   const runtime = createRuntimeConfig({ databaseUrl: config.databaseUrl, installFeatures: features })
 
   const client: NotivoraClient = {
@@ -103,7 +104,7 @@ export function createNotivora<
     get(target, property, receiver) {
       if (typeof property === 'string' && property in METHOD_OWNERS) {
         const owner = METHOD_OWNERS[property as ClientMethod]
-        if (owner !== 'core' && !features.includes(owner)) {
+        if (runtimeConfig === false && owner !== 'core' && !features.includes(owner)) {
           throw new NotivoraError('FEATURE_NOT_ENABLED', `Feature "${owner}" is not enabled.`)
         }
       }
