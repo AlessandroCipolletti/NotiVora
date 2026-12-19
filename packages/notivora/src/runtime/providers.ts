@@ -23,7 +23,8 @@ export function isProviderId(value: string): value is ProviderId {
 }
 
 export function secretKeysFor(id: FeatureId): readonly string[] {
-  return isProviderId(id) ? FEATURES[id].env : []
+  if (!isProviderId(id)) return []
+  return FEATURES[id].env.filter((key) => key !== 'NOTIVORA_PUBLIC_BASE_URL')
 }
 
 export function requiredSecretKeys(id: ProviderId, features: readonly FeatureId[]): string[] {

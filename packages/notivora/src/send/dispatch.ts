@@ -6,6 +6,7 @@ import type { RenderedChannels } from '../templates.js'
 import type { SendChannel, SendRecipient, TransportAdapter, TransportResult } from './types.js'
 import { redactSlackWebhookUrl } from '../channels/slack.js'
 import { redactDiscordWebhookUrl } from '../channels/discord.js'
+import { appendActionLinks, appendActionLinksHtml, readActionLinks } from '../actions.js'
 
 const MAX_ATTEMPTS = 5
 const BACKOFF_MS = [60_000, 5 * 60_000, 30 * 60_000, 2 * 60 * 60_000] as const
@@ -231,6 +232,9 @@ export async function dispatchDue(options: {
       )
       const payload = readPayload(notification?.data_json ?? '{}')
       const copy = copyForChannel(current.channel, payload)
+      const actionLinks = readActionLinks(notification?.data_json, current.subject_id)
+      const body = appendActionLinks(copy.body, actionLinks)
+      const html = appendActionLinksHtml(copy.html, actionLinks)
 
       let outcome: { ok: true; providerMessageId?: string } | { ok: false; retry: boolean; errorCode: string }
       try {
@@ -239,8 +243,8 @@ export async function dispatchDue(options: {
             channel: current.channel as SendChannel,
             to: recipientFrom(current, storedRecipient(payload, current.subject_id)),
             title: copy.title,
-            body: copy.body,
-            ...(copy.html ? { html: copy.html } : {}),
+            body,
+            ...(html ? { html } : {}),
             ...(copy.providerTemplateId ? { providerTemplateId: copy.providerTemplateId } : {}),
             ...(payload.data ? { data: payload.data } : {}),
             ...(current.channel === 'email' && storedHeaders(payload, current.subject_id)

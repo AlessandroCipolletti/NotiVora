@@ -20,7 +20,7 @@ node packages/notivora/bin/notivora.js --help
 | `pnpm run ci` | Typecheck, ESLint, branding check, `manifest:check`. **No tests.** Husky pre-commit runs this. |
 | `pnpm run verify` | `ci` + package tests + `test:release` + `recipes`. Run before opening a PR. |
 | `pnpm test` | Package tests under `packages/notivora/test/`. |
-| `pnpm run recipes` | Runs `core-send`, `inbox-send`, `resend-send`, `resend-bounce`, `authvora-send-mail`, `smtp-send`, `brevo-template-send`, `workspace-fanout`, `payvora-owner-notice`, `actor-notice`, `twilio-sms-send`, `vonage-sms-send`, `telegram-bind`, `slack-send`, `discord-send`, and the express-minimal example check. |
+| `pnpm run recipes` | Runs `core-send`, `inbox-send`, `resend-send`, `resend-bounce`, `authvora-send-mail`, `smtp-send`, `brevo-template-send`, `workspace-fanout`, `payvora-owner-notice`, `actor-notice`, `twilio-sms-send`, `vonage-sms-send`, `telegram-bind`, `slack-send`, `discord-send`, `action-link`, and the express-minimal example check. |
 | `pnpm release` / `pnpm release:dry` | Maintainer publish flow (see [docs/releasing.md](docs/releasing.md)). |
 
 GitHub Actions: **`.github/workflows/ci.yml`** runs `pnpm run ci` on push/PR to `main` or `master`. **`.github/workflows/monthly.yml`** runs `pnpm run verify` on a schedule.
@@ -53,6 +53,7 @@ GitHub Actions: **`.github/workflows/ci.yml`** runs `pnpm run ci` on push/PR to 
 - Feature `telegram` returns a `t.me` start URL, stores only the SHA-256 of the code, and writes a subject chat id on a signed `/start`. Send uses that chat. A missing chat skips with `ADDRESS_MISSING`. Never log the bot token.
 - Feature `slack` posts `{ text }` to the tenant incoming webhook an owner registered. A missing webhook skips with `ADDRESS_MISSING`. Send-only Slack does not require `NOTIVORA_SLACK_SIGNING_SECRET`. Never log the webhook URL.
 - Feature `discord` posts `{ content }` to the tenant incoming webhook an owner registered. A missing webhook skips with `ADDRESS_MISSING`. A Slack endpoint is not used for Discord. Send-only Discord does not require `NOTIVORA_DISCORD_PUBLIC_KEY`. There is no bot token. Never log the webhook URL.
+- Feature `actions` stores the SHA-256 of a random token and puts the raw token only in `https://<host>/notivora/actions/<token>`. The first successful consume calls `onAction` once. Sibling tokens for the same action close too. `NOTIVORA_ACTION_SECRET` is required when the feature is on. Never log the token.
 - `dispatch` claims due queued rows with SQL, retries on a fixed backoff, and `notivora dispatch` runs one batch.
 - `docs/agents/capabilities.json` must match `packages/notivora/capabilities.json` (`pnpm manifest:check`).
 - `scripts/release-lib.ts` holds `VERSION_FILES`, `NPM_PACKAGE_NAME`, and tarball rules.

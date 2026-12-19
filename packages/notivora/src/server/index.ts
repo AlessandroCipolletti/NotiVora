@@ -42,7 +42,9 @@ export type {
   SendAudience,
   TenantRecipient,
   SendExpectsReply,
+  SendAction,
 } from '../send/types.js'
+export type { ActionEvent, OnAction } from '../actions.js'
 export type { AudiencesConfig, ResolveRecipient, ResolveTenantRecipients } from '../audiences.js'
 export type { RoutingConfig, RoutingMode, RoutingRule } from '../routing.js'
 export type { DispatchResult } from '../send/dispatch.js'

@@ -12,6 +12,7 @@ import type { TransportAdapter, TransportMessage } from '../send/types.js'
 import type { TemplateRegistry } from '../templates.js'
 import type { RoutingConfig } from '../routing.js'
 import type { AudiencesConfig, ResolveRecipient, ResolveTenantRecipients } from '../audiences.js'
+import type { ActionEvent, OnAction } from '../actions.js'
 import { createSmtpFakeSocket, type SmtpCapture } from './smtp-fake.js'
 
 export { createSmtpFakeSocket }
@@ -323,6 +324,7 @@ export interface NotivoraTestHelper {
   telegram: TelegramCapture
   slack: SlackCapture
   discord: DiscordCapture
+  actions: { calls: ActionEvent[] }
   client: NotivoraClient
   databaseUrl: string
 }
@@ -339,6 +341,8 @@ export async function createNotivoraForTests(options?: {
   resolveRecipient?: ResolveRecipient
   resolveTenantRecipients?: ResolveTenantRecipients
   audiences?: AudiencesConfig
+  onAction?: OnAction
+  publicBaseUrl?: string
 }): Promise<NotivoraTestHelper> {
   const capture = createLogCapture()
   const resend: ResendCapture = { requests: [] }
@@ -424,6 +428,7 @@ export async function createNotivoraForTests(options?: {
         }).send(message)
       },
     } satisfies TransportAdapter)
+  const actionCalls: ActionEvent[] = []
   const notifications = createNotivoraWithOptions({
     databaseUrl,
     features,
@@ -443,6 +448,13 @@ export async function createNotivoraForTests(options?: {
     vonageIncludeEnv: false,
     telegramFallback,
     telegramIncludeEnv: false,
+    actionSecret: 'test-action-secret',
+    actionIncludeEnv: false,
+    publicBaseUrl: options?.publicBaseUrl ?? 'http://notivora.local',
+    onAction: async (event) => {
+      actionCalls.push(event)
+      await options?.onAction?.(event)
+    },
     clock: options?.clock,
     unsubscribeSecret: 'test-unsubscribe-secret',
     unsubscribeBaseUrl: 'http://notivora.local',
@@ -480,6 +492,7 @@ export async function createNotivoraForTests(options?: {
     telegram,
     slack,
     discord,
+    actions: { calls: actionCalls },
     client: notifications,
     databaseUrl,
   }

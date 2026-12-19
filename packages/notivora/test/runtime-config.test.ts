@@ -287,7 +287,10 @@ test('runtime-config doc and features list JSON agree', async () => {
       assert.equal(doc.includes(key), true)
     }
     if (feature.secretKeys.length > 0) {
-      assert.deepEqual([...feature.secretKeys], [...feature.env])
+      assert.deepEqual(
+        [...feature.secretKeys],
+        [...feature.env].filter((key) => key !== 'NOTIVORA_PUBLIC_BASE_URL'),
+      )
     }
   }
   assert.match(doc, /workspace secret, install secret, environment/)

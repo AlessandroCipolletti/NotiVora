@@ -36,6 +36,7 @@ import type { VonageSmsCredentials } from '../channels/vonage-sms.js'
 import type { TelegramCredentials } from '../channels/telegram.js'
 import { handleTelegramWebhook, isTelegramWebhookEnabled, type TelegramWebhookResult } from '../channels/telegram-webhook.js'
 import { createLinks, type LinksApi } from '../links.js'
+import { consumeAction, isActionsEnabled, type ActionEvent, type OnAction } from '../actions.js'
 import { normalizeRoutingConfig, type RoutingConfig } from '../routing.js'
 import {
   normalizeAudiencesConfig,
@@ -63,6 +64,8 @@ export interface CreateNotivoraConfig<
   audiences?: AudiencesConfig
   autoMigrate?: boolean
   runtimeConfig?: boolean
+  publicBaseUrl?: string
+  onAction?: OnAction
 }
 
 export interface CreateNotivoraInternalConfig<
@@ -82,6 +85,8 @@ export interface CreateNotivoraInternalConfig<
   vonageIncludeEnv?: boolean
   telegramFallback?: Partial<TelegramCredentials>
   telegramIncludeEnv?: boolean
+  actionSecret?: string
+  actionIncludeEnv?: boolean
 }
 
 export interface NotivoraClient {
@@ -105,6 +110,8 @@ export interface NotivoraClient {
   links: LinksApi
   telegramWebhookEnabled(): Promise<boolean>
   handleTelegramWebhook(input: { rawBody: string; headers: Headers }): Promise<TelegramWebhookResult>
+  consumeAction(token: string): Promise<ActionEvent>
+  actionsEnabled(tenantId?: string): Promise<boolean>
 }
 
 type Trim<S extends string> = S extends ` ${infer Rest}` ? Trim<Rest> : S extends `${infer Rest} ` ? Trim<Rest> : S
@@ -237,6 +244,7 @@ export function createNotivoraWithOptions<
   const preferences = createPreferences({ databaseUrl: config.databaseUrl, clock: config.clock })
   const unsubscribeSecret = config.unsubscribeSecret ?? process.env.NOTIVORA_UNSUBSCRIBE_SECRET
   const unsubscribeBaseUrl = config.unsubscribeBaseUrl ?? process.env.NOTIVORA_UNSUBSCRIBE_BASE_URL
+  const publicBaseUrl = config.publicBaseUrl ?? process.env.NOTIVORA_PUBLIC_BASE_URL
   const httpPrefix = config.httpPrefix
 
   const client: NotivoraClient = {
@@ -332,6 +340,23 @@ export function createNotivoraWithOptions<
         includeEnv: config.telegramIncludeEnv,
       })
     },
+    async consumeAction(token: string) {
+      if (autoMigrate) await migrate({ databaseUrl: config.databaseUrl, features })
+      return consumeAction({
+        databaseUrl: config.databaseUrl,
+        installFeatures: features,
+        token,
+        clock: config.clock,
+        onAction: config.onAction,
+      })
+    },
+    async actionsEnabled(tenantId?: string) {
+      return isActionsEnabled({
+        databaseUrl: config.databaseUrl,
+        installFeatures: features,
+        tenantId,
+      })
+    },
     async migrate() {
       return migrate({ databaseUrl: config.databaseUrl, features })
     },
@@ -395,6 +420,9 @@ export function createNotivoraWithOptions<
         maxRecipients: audiences.maxRecipients,
         resolveRecipient: config.resolveRecipient,
         resolveTenantRecipients: config.resolveTenantRecipients,
+        actionSecret: config.actionSecret,
+        actionIncludeEnv: config.actionIncludeEnv,
+        publicBaseUrl,
       })
     },
     async revokeUndelivered(input) {

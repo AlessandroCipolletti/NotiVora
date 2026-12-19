@@ -25,8 +25,9 @@ function errorStatus(code: string): number {
   if (code === 'UNAUTHENTICATED') return 401
   if (code === 'INBOUND_SIGNATURE_INVALID') return 401
   if (code === 'FORBIDDEN') return 403
-  if (code === 'NOT_FOUND') return 404
-  if (code === 'PROVIDER_GROUP_CONFLICT') return 409
+  if (code === 'NOT_FOUND' || code === 'ACTION_NOT_FOUND') return 404
+  if (code === 'ACTION_EXPIRED') return 410
+  if (code === 'PROVIDER_GROUP_CONFLICT' || code === 'ACTION_ALREADY_TAKEN') return 409
   return 400
 }
 
@@ -110,6 +111,7 @@ export function createNotivoraHandler(options: NotivoraHandlerOptions): (request
 
       const inboxReadMatch = path.match(new RegExp(`^${prefixPattern}/inbox/([^/]+)/read$`))
       const unsubscribeMatch = path.match(new RegExp(`^${prefixPattern}/unsubscribe/([^/]+)$`))
+      const actionMatch = path.match(new RegExp(`^${prefixPattern}/actions/([^/]+)$`))
       const endpointMatch = path.match(new RegExp(`^${prefixPattern}/endpoints/([^/]+)$`))
       const isInboxList = request.method === 'GET' && path === `${prefix}/inbox`
       const isInboxReadAll = request.method === 'POST' && path === `${prefix}/inbox/read-all`
@@ -123,6 +125,7 @@ export function createNotivoraHandler(options: NotivoraHandlerOptions): (request
       const isPreferencesPut = request.method === 'PUT' && path === `${prefix}/preferences`
       const isUnsubscribe =
         (request.method === 'POST' || request.method === 'GET') && Boolean(unsubscribeMatch)
+      const isAction = (request.method === 'POST' || request.method === 'GET') && Boolean(actionMatch)
       const tenantSecretMatch = path.match(new RegExp(`^${prefixPattern}/config/tenants/([^/]+)/secrets/([^/]+)$`))
       const installSecretMatch = path.match(new RegExp(`^${prefixPattern}/config/secrets/([^/]+)$`))
       const tenantMatch = path.match(new RegExp(`^${prefixPattern}/config/tenants/([^/]+)(?:/features)?$`))
@@ -141,6 +144,18 @@ export function createNotivoraHandler(options: NotivoraHandlerOptions): (request
         const token = decodeURIComponent(unsubscribeMatch?.[1] ?? '')
         try {
           return json(200, await notifications.unsubscribe(token))
+        } catch (error) {
+          if (isNotivoraError(error) && error.code === 'FEATURE_NOT_ENABLED') {
+            return json(404, { code: 'NOT_FOUND' })
+          }
+          throw error
+        }
+      }
+
+      if (isAction) {
+        const token = decodeURIComponent(actionMatch?.[1] ?? '')
+        try {
+          return json(200, await notifications.consumeAction(token))
         } catch (error) {
           if (isNotivoraError(error) && error.code === 'FEATURE_NOT_ENABLED') {
             return json(404, { code: 'NOT_FOUND' })

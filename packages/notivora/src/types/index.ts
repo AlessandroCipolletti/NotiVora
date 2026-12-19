@@ -35,9 +35,11 @@ export type {
   SendAudience,
   TenantRecipient,
   SendExpectsReply,
+  SendAction,
   SendResult,
   TransportResult,
 } from '../send/types.js'
+export type { ActionEvent, OnAction } from '../actions.js'
 export type { PreferenceRow, PreferenceState } from '../preferences.js'
 export type { EndpointView, EndpointRole, RegisterChannel } from '../endpoints.js'
 export type { LinksApi } from '../links.js'

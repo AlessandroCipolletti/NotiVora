@@ -19,6 +19,7 @@ const recipes = [
   'telegram-bind',
   'slack-send',
   'discord-send',
+  'action-link',
 ]
 
 for (const recipe of recipes) {

@@ -1,3 +1,4 @@
+import { appendActionLinks, readActionLinks } from './actions.js'
 import { isoNow, systemClock, type Clock } from './clock.js'
 import { NotivoraError } from './errors.js'
 import { withDriver } from './runtime/config-store.js'
@@ -82,7 +83,7 @@ export function createInbox(options: { databaseUrl: string; clock?: Clock }): In
               id: row.id,
               notificationId: row.notification_id,
               title: inline.title,
-              body: inline.body,
+              body: appendActionLinks(inline.body ?? undefined, readActionLinks(row.data_json, row.subject_id)) ?? null,
               readAt: row.read_at,
               tenantId: row.tenant_id,
               createdAt: row.created_at,

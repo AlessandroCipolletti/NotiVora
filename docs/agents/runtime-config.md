@@ -84,7 +84,7 @@ A later `setSecret` merges the new keys into the stored record for that provider
 - `telegram`: `NOTIVORA_TELEGRAM_BOT_TOKEN`, `NOTIVORA_TELEGRAM_WEBHOOK_SECRET`, `NOTIVORA_TELEGRAM_BOT_USERNAME`
 - `slack`: `NOTIVORA_SLACK_SIGNING_SECRET` (required only when `actions` or `replies` is also selected)
 - `discord`: `NOTIVORA_DISCORD_PUBLIC_KEY` (required only when `actions` or `replies` is also selected)
-- `actions`: `NOTIVORA_ACTION_SECRET`
+- `actions`: `NOTIVORA_ACTION_SECRET`. `NOTIVORA_PUBLIC_BASE_URL` is the host origin for action links and is not a stored secret.
 
 Fallback order: workspace secret, install secret, environment. `config.get` returns `configured: true` or `false` and never the value. `NOTIVORA_CONFIG_SECRET` is required only when a secret is stored through the API. An install that only uses environment credentials does not need this key. `send` resolves features without reading stored secrets.
 

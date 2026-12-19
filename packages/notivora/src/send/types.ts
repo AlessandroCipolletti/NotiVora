@@ -46,6 +46,11 @@ export interface SendInline {
   body?: string
 }
 
+export interface SendAction {
+  id: string
+  label: string
+}
+
 export interface SendInput {
   idempotencyKey: string
   to?: SendRecipient
@@ -59,6 +64,7 @@ export interface SendInput {
   tenantId?: string
   actorSubjectId?: string
   expectsReply?: SendExpectsReply | boolean
+  actions?: SendAction[]
 }
 
 export interface SendDeliveryResult {

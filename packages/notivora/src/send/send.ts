@@ -12,6 +12,13 @@ import { requireVonageSmsCredentials, type VonageSmsCredentials } from '../chann
 import { lookupTelegramChat, requireTelegramCredentials, type TelegramCredentials } from '../channels/telegram.js'
 import { lookupSlackWebhook } from '../channels/slack.js'
 import { lookupDiscordWebhook } from '../channels/discord.js'
+import {
+  insertActionRows,
+  issueActions,
+  requireActionsReady,
+  requireSendActions,
+  type IssuedActions,
+} from '../actions.js'
 import { optedOutChannels, unsubscribeHeaders } from '../preferences.js'
 import { dropSuppressedChannels } from '../suppressions.js'
 import { renderTemplate, type RenderedChannels, type TemplateRegistry } from '../templates.js'
@@ -131,6 +138,7 @@ function requireSendInput(input: SendInput): void {
   if (input.sendAt !== undefined && Number.isNaN(Date.parse(input.sendAt))) {
     throw new NotivoraError('INVALID_INPUT', 'sendAt must be an ISO timestamp.')
   }
+  requireSendActions(input.actions)
 }
 
 function resultStatus(deliveries: Array<{ status: string }>): SendResult['status'] {
@@ -429,6 +437,9 @@ export async function sendNotification(options: {
   maxRecipients?: number
   resolveRecipient?: ResolveRecipient
   resolveTenantRecipients?: ResolveTenantRecipients
+  actionSecret?: string
+  actionIncludeEnv?: boolean
+  publicBaseUrl?: string
 }): Promise<SendResult> {
   const clock = options.clock ?? systemClock
   const idempotencyKey = requireIdempotencyKey(options.input)
@@ -656,6 +667,29 @@ export async function sendNotification(options: {
     const first = recipients[0]
     const singleHeaders = recipients.length === 1 && first ? headersBySubject[first.subjectId] : undefined
     const notificationId = randomUUID()
+    const requestedActions = requireSendActions(options.input.actions)
+    let issued: IssuedActions | undefined
+    if (requestedActions) {
+      if (!options.features.includes('actions')) {
+        throw new NotivoraError('FEATURE_NOT_ENABLED', 'Feature "actions" is not enabled.')
+      }
+      const ready = await requireActionsReady({
+        databaseUrl: options.databaseUrl,
+        installFeatures: options.installFeatures ?? options.features,
+        tenantId: options.input.tenantId,
+        actionSecret: options.actionSecret,
+        publicBaseUrl: options.publicBaseUrl,
+        includeEnv: options.actionIncludeEnv,
+      })
+      issued = issueActions({
+        notificationId,
+        subjectIds: recipients.map((recipient) => recipient.subjectId),
+        actions: requestedActions,
+        publicBaseUrl: ready.publicBaseUrl,
+        prefix: options.httpPrefix,
+        clock,
+      })
+    }
     const useFallback = plans.some((plan) => plan.fallback)
     if (useFallback) {
       for (const plan of plans) {
@@ -684,6 +718,7 @@ export async function sendNotification(options: {
               ...(plans.some((plan) => plan.skipped.length > 0)
                 ? { skipped: plans.flatMap((plan) => plan.skipped) }
                 : {}),
+              ...(issued ? { actionLinksBySubject: issued.linksBySubject } : {}),
             }),
             options.input.actorSubjectId ?? null,
             options.input.tenantId ?? null,
@@ -743,6 +778,7 @@ export async function sendNotification(options: {
             )
           }
         }
+        if (issued) await insertActionRows(tx, issued.rows)
       })
     } catch (error) {
       const replay = await driver.get<NotificationRow>(

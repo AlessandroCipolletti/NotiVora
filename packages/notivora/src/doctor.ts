@@ -271,6 +271,7 @@ export async function runDoctor(options: {
       missing.includes('discord')
         ? ['Set NOTIVORA_DISCORD_PUBLIC_KEY']
         : []),
+      ...(features.includes('actions') && missing.includes('actions') ? ['Set NOTIVORA_ACTION_SECRET'] : []),
     ]
     return {
       ok:
