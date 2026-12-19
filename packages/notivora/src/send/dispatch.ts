@@ -104,7 +104,6 @@ export async function dispatchDue(options: {
 }): Promise<DispatchResult> {
   const clock = options.clock ?? systemClock
   const result: DispatchResult = { claimed: 0, sent: 0, retried: 0, failed: 0 }
-  if (!options.transport) return result
 
   return withDriver(options.databaseUrl, async (driver) => {
     const now = isoNow(clock)
@@ -125,6 +124,7 @@ export async function dispatchDue(options: {
         )
 
     for (const row of due) {
+      if (row.channel !== 'in_app' && !options.transport) continue
       const claimed = await driver.run(
         `UPDATE notivora_deliveries
          SET status = 'sending'
@@ -140,6 +140,12 @@ export async function dispatchDue(options: {
         [row.id],
       )
       if (!current) continue
+
+      if (current.channel === 'in_app') {
+        await markSuccess(driver, row.id, isoNow(clock))
+        result.sent += 1
+        continue
+      }
 
       const notification = await driver.get<NotificationPayloadRow>(
         'SELECT data_json FROM notivora_notifications WHERE id = ?',

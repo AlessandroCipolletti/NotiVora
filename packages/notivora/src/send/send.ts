@@ -194,7 +194,7 @@ export async function sendNotification(options: {
     return { notificationId, replay: false }
   })
 
-  if (!stored.replay && options.transport) {
+  if (!stored.replay) {
     await dispatchDue({
       databaseUrl: options.databaseUrl,
       transport: options.transport,

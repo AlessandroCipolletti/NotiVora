@@ -18,7 +18,8 @@ const replay = await client.send({
   inline: { title: 'Hello', body: 'Recipe send' },
 })
 assert.equal(replay.notificationId, first.notificationId)
-assert.equal(capture.messages.length, 1)
+assert.equal(first.status, 'sent')
+assert.equal(capture.messages.length, 0)
 
 const { openDriver } = await import('../../packages/notivora/dist/storage/driver.js')
 const driver = await openDriver(databaseUrl)

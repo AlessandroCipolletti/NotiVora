@@ -1,7 +1,7 @@
 export interface AuthenticateResult {
   subjectId: string
   tenantId?: string
-  role?: string
+  role?: 'owner' | 'member'
   configureScope?: 'install' | 'tenant'
 }
 

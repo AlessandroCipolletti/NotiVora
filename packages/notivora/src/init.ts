@@ -74,7 +74,7 @@ export const notivora = createNotivora({
   features: ${featuresLiteral(options.preset, options.features)},${sendMailComment}})
 
 export const notivoraHandler = createNotivoraHandler({
-  notivora,
+  notifications: notivora,
   authenticate: async () => null, // Host maps its admin onto configureScope.
 })
 `

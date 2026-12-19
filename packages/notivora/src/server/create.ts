@@ -14,6 +14,7 @@ import type { Clock } from '../clock.js'
 import { dispatchDue, type DispatchResult } from '../send/dispatch.js'
 import { sendNotification } from '../send/send.js'
 import type { SendInput, SendResult, TransportAdapter } from '../send/types.js'
+import { createInbox, type InboxApi } from '../inbox.js'
 import { DEFAULT_AUTO_MIGRATE } from './defaults.js'
 
 export interface CreateNotivoraConfig<
@@ -40,6 +41,8 @@ export interface NotivoraClient {
   doctor(): Promise<DoctorReport>
   send(input: SendInput): Promise<SendResult>
   dispatch(): Promise<DispatchResult>
+  inbox: InboxApi
+  inboxEnabled(tenantId?: string): Promise<boolean>
 }
 
 type Trim<S extends string> = S extends ` ${infer Rest}` ? Trim<Rest> : S extends `${infer Rest} ` ? Trim<Rest> : S
@@ -104,10 +107,20 @@ export function createNotivoraWithOptions<
   const autoMigrate = config.autoMigrate ?? DEFAULT_AUTO_MIGRATE
   const runtimeConfig = config.runtimeConfig ?? true
   const runtime = createRuntimeConfig({ databaseUrl: config.databaseUrl, installFeatures: features })
+  const inbox = createInbox({ databaseUrl: config.databaseUrl, clock: config.clock })
 
   const client: NotivoraClient = {
     features,
     config: runtime,
+    inbox,
+    async inboxEnabled(tenantId?: string) {
+      const resolved = await resolveEffectiveFeatures({
+        databaseUrl: config.databaseUrl,
+        installFeatures: features,
+        tenantId,
+      })
+      return resolved.features.includes('in-app')
+    },
     async migrate() {
       return migrate({ databaseUrl: config.databaseUrl, features })
     },

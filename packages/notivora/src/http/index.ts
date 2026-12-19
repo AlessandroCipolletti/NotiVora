@@ -8,8 +8,10 @@ export { PACKAGE_VERSION }
 export type { Authenticate, AuthenticateResult }
 
 export interface NotivoraHandlerOptions {
-  notivora: NotivoraClient
+  notifications?: NotivoraClient
+  notivora?: NotivoraClient
   authenticate: Authenticate
+  prefix?: string
 }
 
 function json(status: number, body: unknown): Response {
@@ -22,8 +24,19 @@ function json(status: number, body: unknown): Response {
 function errorStatus(code: string): number {
   if (code === 'UNAUTHENTICATED') return 401
   if (code === 'FORBIDDEN') return 403
+  if (code === 'NOT_FOUND') return 404
   if (code === 'PROVIDER_GROUP_CONFLICT') return 409
   return 400
+}
+
+function normalizePrefix(prefix?: string): string {
+  const value = prefix && prefix.length > 0 ? prefix : '/notivora'
+  const withSlash = value.startsWith('/') ? value : `/${value}`
+  return withSlash.length > 1 && withSlash.endsWith('/') ? withSlash.slice(0, -1) : withSlash
+}
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
 async function readBody(request: Request): Promise<Record<string, unknown>> {
@@ -56,31 +69,45 @@ function secretValues(body: Record<string, unknown>): Record<string, string> | n
   return values as Record<string, string>
 }
 
-export function createNotivoraHandler(options: NotivoraHandlerOptions): (request: Request) => Promise<Response> {
-  if (!options?.notivora || typeof options.authenticate !== 'function') {
-    throw new Error('createNotivoraHandler requires notivora and authenticate.')
+function clientOf(options: NotivoraHandlerOptions): NotivoraClient {
+  const client = options.notifications ?? options.notivora
+  if (!client || typeof options.authenticate !== 'function') {
+    throw new Error('createNotivoraHandler requires notifications and authenticate.')
   }
+  return client
+}
+
+export function createNotivoraHandler(options: NotivoraHandlerOptions): (request: Request) => Promise<Response> {
+  const notifications = clientOf(options)
+  const prefix = normalizePrefix(options.prefix)
+  const prefixPattern = escapeRegex(prefix)
   return async (request) => {
     const url = new URL(request.url)
     const path = url.pathname
     try {
-      if (request.method === 'GET' && path === '/notivora/health') {
+      if (request.method === 'GET' && path === `${prefix}/health`) {
         return json(200, { ok: true })
       }
 
-      const tenantSecretMatch = path.match(/^\/notivora\/config\/tenants\/([^/]+)\/secrets\/([^/]+)$/)
-      const installSecretMatch = path.match(/^\/notivora\/config\/secrets\/([^/]+)$/)
-      const tenantMatch = path.match(/^\/notivora\/config\/tenants\/([^/]+)(?:\/features)?$/)
-      const isInstallGet = request.method === 'GET' && path === '/notivora/config'
-      const isInstallPut = request.method === 'PUT' && path === '/notivora/config/features'
+      const inboxReadMatch = path.match(new RegExp(`^${prefixPattern}/inbox/([^/]+)/read$`))
+      const isInboxList = request.method === 'GET' && path === `${prefix}/inbox`
+      const isInboxReadAll = request.method === 'POST' && path === `${prefix}/inbox/read-all`
+      const isInboxRead = request.method === 'POST' && Boolean(inboxReadMatch)
+      const tenantSecretMatch = path.match(new RegExp(`^${prefixPattern}/config/tenants/([^/]+)/secrets/([^/]+)$`))
+      const installSecretMatch = path.match(new RegExp(`^${prefixPattern}/config/secrets/([^/]+)$`))
+      const tenantMatch = path.match(new RegExp(`^${prefixPattern}/config/tenants/([^/]+)(?:/features)?$`))
+      const isInstallGet = request.method === 'GET' && path === `${prefix}/config`
+      const isInstallPut = request.method === 'PUT' && path === `${prefix}/config/features`
       const isTenantGet = request.method === 'GET' && Boolean(tenantMatch) && !path.endsWith('/features')
       const isTenantPut = request.method === 'PUT' && Boolean(tenantMatch) && path.endsWith('/features')
       const isInstallSecretPut = request.method === 'PUT' && Boolean(installSecretMatch)
       const isInstallSecretDelete = request.method === 'DELETE' && Boolean(installSecretMatch)
       const isTenantSecretPut = request.method === 'PUT' && Boolean(tenantSecretMatch)
       const isTenantSecretDelete = request.method === 'DELETE' && Boolean(tenantSecretMatch)
+      const isInbox = isInboxList || isInboxReadAll || isInboxRead
 
       if (
+        !isInbox &&
         !isInstallGet &&
         !isInstallPut &&
         !isTenantGet &&
@@ -99,12 +126,36 @@ export function createNotivoraHandler(options: NotivoraHandlerOptions): (request
       } catch {
         return json(401, { code: 'UNAUTHENTICATED' })
       }
-      if (!auth) return json(401, { code: 'UNAUTHENTICATED' })
+      if (!auth || typeof auth.subjectId !== 'string' || auth.subjectId.trim() === '') {
+        return json(401, { code: 'UNAUTHENTICATED' })
+      }
+
+      if (isInbox && !(await notifications.inboxEnabled(auth.tenantId))) {
+        return json(404, { code: 'NOT_FOUND' })
+      }
+
+      if (isInboxList) {
+        return json(200, await notifications.inbox.list({ subjectId: auth.subjectId, tenantId: auth.tenantId }))
+      }
+      if (isInboxReadAll) {
+        return json(200, await notifications.inbox.markAllRead({ subjectId: auth.subjectId, tenantId: auth.tenantId }))
+      }
+      if (isInboxRead) {
+        const deliveryId = decodeURIComponent(inboxReadMatch?.[1] ?? '')
+        return json(
+          200,
+          await notifications.inbox.markRead({
+            deliveryId,
+            subjectId: auth.subjectId,
+            tenantId: auth.tenantId,
+          }),
+        )
+      }
 
       if (isInstallGet) {
         const denied = requireInstall(auth)
         if (denied) return denied
-        return json(200, await options.notivora.config.get())
+        return json(200, await notifications.config.get())
       }
       if (isInstallPut) {
         const denied = requireInstall(auth)
@@ -116,7 +167,7 @@ export function createNotivoraHandler(options: NotivoraHandlerOptions): (request
         }
         return json(
           200,
-          await options.notivora.config.setFeatures({
+          await notifications.config.setFeatures({
             features: features as string | string[],
             actorSubjectId: auth.subjectId,
           }),
@@ -127,13 +178,13 @@ export function createNotivoraHandler(options: NotivoraHandlerOptions): (request
         if (denied) return denied
         const provider = decodeURIComponent(installSecretMatch?.[1] ?? '')
         if (isInstallSecretDelete) {
-          return json(200, await options.notivora.config.clearSecret({ provider, actorSubjectId: auth.subjectId }))
+          return json(200, await notifications.config.clearSecret({ provider, actorSubjectId: auth.subjectId }))
         }
         const values = secretValues(await readBody(request))
         if (!values) return json(400, { code: 'INVALID_INPUT', message: 'values is required.' })
         return json(
           200,
-          await options.notivora.config.setSecret({
+          await notifications.config.setSecret({
             provider,
             values,
             actorSubjectId: auth.subjectId,
@@ -149,7 +200,7 @@ export function createNotivoraHandler(options: NotivoraHandlerOptions): (request
         if (isTenantSecretDelete) {
           return json(
             200,
-            await options.notivora.config.clearSecret({ tenantId, provider, actorSubjectId: auth.subjectId }),
+            await notifications.config.clearSecret({ tenantId, provider, actorSubjectId: auth.subjectId }),
           )
         }
         const body = await readBody(request)
@@ -160,7 +211,7 @@ export function createNotivoraHandler(options: NotivoraHandlerOptions): (request
         if (!values) return json(400, { code: 'INVALID_INPUT', message: 'values is required.' })
         return json(
           200,
-          await options.notivora.config.setSecret({
+          await notifications.config.setSecret({
             tenantId,
             provider,
             values,
@@ -172,7 +223,7 @@ export function createNotivoraHandler(options: NotivoraHandlerOptions): (request
       const tenantId = decodeURIComponent(tenantMatch?.[1] ?? '')
       const denied = requireTenant(auth, tenantId)
       if (denied) return denied
-      if (isTenantGet) return json(200, await options.notivora.config.get({ tenantId }))
+      if (isTenantGet) return json(200, await notifications.config.get({ tenantId }))
 
       const body = await readBody(request)
       if (typeof body.tenantId === 'string' && body.tenantId !== tenantId) {
@@ -184,7 +235,7 @@ export function createNotivoraHandler(options: NotivoraHandlerOptions): (request
       }
       return json(
         200,
-        await options.notivora.config.setFeatures({
+        await notifications.config.setFeatures({
           tenantId,
           features: features as string | string[],
           actorSubjectId: auth.subjectId,

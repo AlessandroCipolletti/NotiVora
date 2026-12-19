@@ -26,6 +26,18 @@ function createClock(start = '2026-01-01T00:00:00.000Z'): Clock & { advance(ms: 
   }
 }
 
+const EMAIL = ['in-app', 'resend'] as const
+
+function emailSend(idempotencyKey: string, title: string) {
+  return {
+    idempotencyKey,
+    to: { subjectId: 'user-1', email: 'a@example.com' },
+    category: 'transactional' as const,
+    channels: ['email'] as Array<'email'>,
+    inline: { title },
+  }
+}
+
 function deferred(): { promise: Promise<void>; resolve: () => void } {
   let resolve = (): void => undefined
   const promise = new Promise<void>((next) => {
@@ -36,14 +48,9 @@ function deferred(): { promise: Promise<void>; resolve: () => void } {
 
 test('two overlapping dispatch calls send a queued row once', async () => {
   const databaseUrl = `sqlite:${path.join(mkdtempSync(path.join(tmpdir(), 'notivora-overlap-')), 'app.sqlite')}`
-  const queued = createNotivora({ databaseUrl, features: 'inbox' })
+  const queued = createNotivora({ databaseUrl, features: [...EMAIL] })
   await queued.migrate()
-  await queued.send({
-    idempotencyKey: 'overlap-1',
-    to: { subjectId: 'user-1' },
-    category: 'transactional',
-    inline: { title: 'Once' },
-  })
+  await queued.send(emailSend('overlap-1', 'Once'))
 
   const entered = deferred()
   const release = deferred()
@@ -55,8 +62,8 @@ test('two overlapping dispatch calls send a queued row once', async () => {
       await release.promise
     },
   }
-  const first = await createNotivoraForTests({ databaseUrl, transport })
-  const second = await createNotivoraForTests({ databaseUrl, transport })
+  const first = await createNotivoraForTests({ databaseUrl, transport, features: [...EMAIL] })
+  const second = await createNotivoraForTests({ databaseUrl, transport, features: [...EMAIL] })
 
   const firstDispatch = first.client.dispatch()
   const secondDispatch = second.client.dispatch()
@@ -83,14 +90,9 @@ test('two overlapping dispatch calls send a queued row once', async () => {
 
 test('a second SQL claim of the same queued row changes nothing', async () => {
   const databaseUrl = sqliteMemoryUrl(`claim-${Date.now()}`)
-  const client = createNotivora({ databaseUrl, features: 'inbox' })
+  const client = createNotivora({ databaseUrl, features: [...EMAIL] })
   await client.migrate()
-  await client.send({
-    idempotencyKey: 'claim-1',
-    to: { subjectId: 'user-1' },
-    category: 'transactional',
-    inline: { title: 'Claim' },
-  })
+  await client.send(emailSend('claim-1', 'Claim'))
   const driver = await openDriver(databaseUrl)
   try {
     const row = await driver.get<{ id: string; next_attempt_at: string }>(
@@ -114,14 +116,9 @@ test('a second SQL claim of the same queued row changes nothing', async () => {
 
 test('production dispatch without a transport leaves queued rows queued', async () => {
   const databaseUrl = sqliteMemoryUrl(`dispatch-queued-${Date.now()}`)
-  const client = createNotivora({ databaseUrl, features: 'inbox' })
+  const client = createNotivora({ databaseUrl, features: [...EMAIL] })
   await client.migrate()
-  await client.send({
-    idempotencyKey: 'stay-queued',
-    to: { subjectId: 'user-1' },
-    category: 'transactional',
-    inline: { title: 'Queued' },
-  })
+  await client.send(emailSend('stay-queued', 'Queued'))
   const result = await client.dispatch()
   assert.deepEqual(result, { claimed: 0, sent: 0, retried: 0, failed: 0 })
   const driver = await openDriver(databaseUrl)
@@ -142,13 +139,8 @@ test('a retryable failure waits one minute before the next attempt', async () =>
       if (calls === 1) throw new Error('network')
     },
   }
-  const { client, databaseUrl } = await createNotivoraForTests({ clock, transport })
-  const sent = await client.send({
-    idempotencyKey: 'retry-1',
-    to: { subjectId: 'user-1' },
-    category: 'transactional',
-    inline: { title: 'Retry' },
-  })
+  const { client, databaseUrl } = await createNotivoraForTests({ clock, transport, features: [...EMAIL] })
+  const sent = await client.send(emailSend('retry-1', 'Retry'))
   assert.equal(calls, 1)
   assert.equal(sent.status, 'queued')
   const failed = await openDriver(databaseUrl)
@@ -194,13 +186,8 @@ test('the fifth retryable failure leaves the delivery failed', async () => {
       return { retry: true, errorCode: 'TEMPORARY' }
     },
   }
-  const { client, databaseUrl } = await createNotivoraForTests({ clock, transport })
-  const sent = await client.send({
-    idempotencyKey: 'fail-5',
-    to: { subjectId: 'user-1' },
-    category: 'transactional',
-    inline: { title: 'Fail' },
-  })
+  const { client, databaseUrl } = await createNotivoraForTests({ clock, transport, features: [...EMAIL] })
+  const sent = await client.send(emailSend('fail-5', 'Fail'))
   assert.equal(calls, 1)
 
   for (const wait of [60_000, 5 * 60_000, 30 * 60_000, 2 * 60 * 60_000]) {
@@ -245,7 +232,15 @@ test('sendAt one hour ahead stays out of the capture until the clock passes it',
 
   clock.advance(60 * 60_000)
   await client.dispatch()
-  assert.equal(capture.messages.length, 1)
+  assert.equal(capture.messages.length, 0)
+  const after = await client.send({
+    idempotencyKey: 'later-1',
+    to: { subjectId: 'user-1' },
+    category: 'transactional',
+    inline: { title: 'Later' },
+    sendAt,
+  })
+  assert.equal(after.status, 'sent')
 })
 
 test('a non-retryable failure is failed with attempts still 1', async () => {
@@ -254,13 +249,8 @@ test('a non-retryable failure is failed with attempts still 1', async () => {
       return { retry: false, errorCode: 'HTTP_400' }
     },
   }
-  const { client, databaseUrl } = await createNotivoraForTests({ transport })
-  const sent = await client.send({
-    idempotencyKey: 'no-retry',
-    to: { subjectId: 'user-1' },
-    category: 'transactional',
-    inline: { title: 'Stop' },
-  })
+  const { client, databaseUrl } = await createNotivoraForTests({ transport, features: [...EMAIL] })
+  const sent = await client.send(emailSend('no-retry', 'Stop'))
   assert.equal(sent.deliveries[0]?.status, 'failed')
 
   const driver = await openDriver(databaseUrl)

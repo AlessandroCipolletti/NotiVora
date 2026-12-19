@@ -17,13 +17,7 @@ test('first send returns one delivery and replay keeps the same notification', a
   assert.equal(first.deliveries[0]?.channel, 'in_app')
   assert.equal(first.status, 'sent')
   assert.equal(first.deliveries[0]?.status, 'sent')
-  assert.equal(capture.messages.length, 1)
-  assert.deepEqual(capture.messages[0], {
-    channel: 'in_app',
-    to: { subjectId: 'user-1' },
-    title: 'Invoice paid',
-    body: 'Thanks',
-  })
+  assert.equal(capture.messages.length, 0)
 
   const replay = await client.send({
     idempotencyKey: 'invoice-paid:inv_1',
@@ -33,7 +27,7 @@ test('first send returns one delivery and replay keeps the same notification', a
   })
   assert.equal(replay.notificationId, first.notificationId)
   assert.equal(replay.deliveries[0]?.id, first.deliveries[0]?.id)
-  assert.equal(capture.messages.length, 1)
+  assert.equal(capture.messages.length, 0)
 })
 
 test('a second idempotency key creates a second notification', async () => {
@@ -127,18 +121,45 @@ test('no channels and no in-app throws NO_ROUTE', async () => {
   )
 })
 
-test('production client without a transport leaves the delivery queued', async () => {
+test('production client without a transport leaves a provider delivery queued', async () => {
   const databaseUrl = sqliteMemoryUrl(`queued-${Date.now()}`)
-  const client = createNotivora({ databaseUrl, features: 'inbox' })
+  const client = createNotivora({ databaseUrl, features: ['in-app', 'resend'] })
   await client.migrate()
   const result = await client.send({
     idempotencyKey: 'queued-only',
-    to: { subjectId: 'user-1' },
+    to: { subjectId: 'user-1', email: 'a@example.com' },
     category: 'transactional',
+    channels: ['email'],
     inline: { title: 'Queued' },
   })
   assert.equal(result.status, 'queued')
   assert.equal(result.deliveries[0]?.status, 'queued')
+})
+
+test('in-app send is sent immediately and read_at stays null', async () => {
+  const databaseUrl = sqliteMemoryUrl(`in-app-sent-${Date.now()}`)
+  const client = createNotivora({ databaseUrl, features: 'inbox' })
+  await client.migrate()
+  const result = await client.send({
+    idempotencyKey: 'in-app-now',
+    to: { subjectId: 'user-1' },
+    category: 'transactional',
+    inline: { title: 'Hello', body: 'Inbox' },
+  })
+  assert.equal(result.status, 'sent')
+  assert.equal(result.deliveries[0]?.status, 'sent')
+  const driver = await openDriver(databaseUrl)
+  try {
+    const row = await driver.get<{ status: string; read_at: string | null; sent_at: string | null }>(
+      'SELECT status, read_at, sent_at FROM notivora_deliveries WHERE notification_id = ?',
+      [result.notificationId],
+    )
+    assert.equal(row?.status, 'sent')
+    assert.equal(row?.read_at, null)
+    assert.equal(typeof row?.sent_at, 'string')
+  } finally {
+    await driver.close()
+  }
 })
 
 test('sendAt is stored on next_attempt_at and a future row stays queued', async () => {
@@ -228,7 +249,7 @@ test('replay returns the original notification after the channel is disabled', a
     channels: ['in_app'],
   })
   assert.equal(replay.notificationId, first.notificationId)
-  assert.equal(capture.messages.length, 1)
+  assert.equal(capture.messages.length, 0)
 })
 
 test('a past sendAt is attempted immediately and data is stored', async () => {
@@ -242,7 +263,7 @@ test('a past sendAt is attempted immediately and data is stored', async () => {
     sendAt: '2020-01-01T00:00:00.000Z',
   })
   assert.equal(result.status, 'sent')
-  assert.equal(capture.messages.length, 1)
+  assert.equal(capture.messages.length, 0)
   const driver = await openDriver(databaseUrl)
   try {
     const notification = await driver.get<{ data_json: string }>(
@@ -296,7 +317,7 @@ test('replay returns the original notification even if the replay payload is inv
     channels: ['email'],
   })
   assert.equal(replay.notificationId, first.notificationId)
-  assert.equal(capture.messages.length, 1)
+  assert.equal(capture.messages.length, 0)
 })
 
 test('install runtime features decide the default route', async () => {
@@ -356,7 +377,7 @@ test('send still works when a stored secret cannot be read', async () => {
       category: 'transactional',
       inline: { title: 'Queued' },
     })
-    assert.equal(result.status, 'queued')
+    assert.equal(result.status, 'sent')
     await assert.rejects(
       () => client.config.get(),
       (error: unknown) => error instanceof Error && 'code' in error && error.code === 'CONFIG_SECRET_MISSING',
