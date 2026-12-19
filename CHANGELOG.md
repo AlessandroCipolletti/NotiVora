@@ -12,6 +12,7 @@
 - Add idempotent `send`, the log capture helper, and `GET /notivora/health`.
 - Keep notification and delivery inserts on one database connection for Postgres and MySQL.
 - Claim due deliveries, retry with backoff, and honor `sendAt`.
+- Bind stored provider secrets to their row and reject blank secret values.
 
 ## 0.0.0 - 2026-12-19
 

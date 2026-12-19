@@ -2,7 +2,7 @@ import { NotivoraError } from '../errors.js'
 import { tableExists } from '../storage/migrate.js'
 import type { SqlDriver } from '../storage/driver.js'
 import type { ConfigScope } from './config-store.js'
-import { decryptSecretRecord, encryptSecretRecord, readConfigSecret } from './secrets-crypto.js'
+import { decryptSecretRecord, encryptSecretRecord, readConfigSecret, secretAad } from './secrets-crypto.js'
 import { isProviderId, secretKeysFor, type ProviderId } from './providers.js'
 
 export interface ProviderSecretRow {
@@ -28,7 +28,7 @@ export function assertSecretValues(provider: string, values: unknown): asserts v
     if (!allowed.has(key)) {
       throw new NotivoraError('UNKNOWN_SECRET_KEY', `Unknown secret key "${key}" for provider "${provider}".`)
     }
-    if (typeof value !== 'string' || value.length === 0) {
+    if (typeof value !== 'string' || value.trim() === '') {
       throw new NotivoraError('INVALID_INPUT', `Secret "${key}" must be a non-empty string.`)
     }
   }
@@ -53,7 +53,7 @@ export async function readProviderSecret(
       'NOTIVORA_CONFIG_SECRET is required to read a stored provider secret.',
     )
   }
-  return decryptSecretRecord(row.ciphertext, secret)
+  return decryptSecretRecord(row.ciphertext, secret, secretAad(scope, tenantId, provider))
 }
 
 export async function writeProviderSecret(
@@ -64,7 +64,7 @@ export async function writeProviderSecret(
   values: Record<string, string>,
   configSecret: string,
 ): Promise<void> {
-  const ciphertext = encryptSecretRecord(values, configSecret)
+  const ciphertext = encryptSecretRecord(values, configSecret, secretAad(scope, tenantId, provider))
   const updatedAt = new Date().toISOString()
   const existing = await driver.get<{ provider: string }>(
     'SELECT provider FROM notivora_provider_secrets WHERE scope = ? AND tenant_id = ? AND provider = ?',

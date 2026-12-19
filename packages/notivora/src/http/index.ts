@@ -1,6 +1,6 @@
 import { PACKAGE_VERSION } from '../version.js'
 import { FeatureSelectionError } from '../features/selection.js'
-import { isNotivoraError } from '../errors.js'
+import { isNotivoraError, NotivoraError } from '../errors.js'
 import type { NotivoraClient } from '../server/create.js'
 import type { Authenticate, AuthenticateResult } from './auth.js'
 
@@ -30,8 +30,14 @@ async function readBody(request: Request): Promise<Record<string, unknown>> {
   if (request.method === 'GET' || request.method === 'HEAD' || request.method === 'DELETE') return {}
   const text = await request.text()
   if (!text) return {}
-  const parsed = JSON.parse(text) as unknown
-  return parsed !== null && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {}
+  try {
+    const parsed = JSON.parse(text) as unknown
+    return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : {}
+  } catch {
+    throw new NotivoraError('INVALID_INPUT', 'Request body must be JSON.')
+  }
 }
 
 function requireInstall(auth: AuthenticateResult): Response | null {
@@ -87,7 +93,12 @@ export function createNotivoraHandler(options: NotivoraHandlerOptions): (request
         return json(404, { code: 'NOT_FOUND' })
       }
 
-      const auth = await options.authenticate(request)
+      let auth: AuthenticateResult | null
+      try {
+        auth = await options.authenticate(request)
+      } catch {
+        return json(401, { code: 'UNAUTHENTICATED' })
+      }
       if (!auth) return json(401, { code: 'UNAUTHENTICATED' })
 
       if (isInstallGet) {

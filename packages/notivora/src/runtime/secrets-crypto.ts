@@ -23,21 +23,27 @@ export function requireConfigSecret(explicit?: string): string {
   return secret
 }
 
-export function encryptSecretRecord(record: Record<string, string>, secret: string): string {
+export function secretAad(scope: string, tenantId: string, provider: string): string {
+  return `${scope}\0${tenantId}\0${provider}`
+}
+
+export function encryptSecretRecord(record: Record<string, string>, secret: string, aad: string): string {
   const iv = randomBytes(12)
   const cipher = createCipheriv('aes-256-gcm', keyFromSecret(secret), iv)
+  cipher.setAAD(Buffer.from(aad, 'utf8'))
   const encrypted = Buffer.concat([cipher.update(JSON.stringify(record), 'utf8'), cipher.final()])
   const tag = cipher.getAuthTag()
   return `${VERSION}.${iv.toString('base64url')}.${tag.toString('base64url')}.${encrypted.toString('base64url')}`
 }
 
-export function decryptSecretRecord(ciphertext: string, secret: string): Record<string, string> {
+export function decryptSecretRecord(ciphertext: string, secret: string, aad: string): Record<string, string> {
   const [version, ivPart, tagPart, dataPart] = ciphertext.split('.')
   if (version !== VERSION || !ivPart || !tagPart || !dataPart) {
     throw new NotivoraError('CONFIG_SECRET_INVALID', 'Stored provider secret could not be read.')
   }
   try {
     const decipher = createDecipheriv('aes-256-gcm', keyFromSecret(secret), Buffer.from(ivPart, 'base64url'))
+    decipher.setAAD(Buffer.from(aad, 'utf8'))
     decipher.setAuthTag(Buffer.from(tagPart, 'base64url'))
     const decrypted = Buffer.concat([decipher.update(Buffer.from(dataPart, 'base64url')), decipher.final()])
     const parsed = JSON.parse(decrypted.toString('utf8')) as unknown

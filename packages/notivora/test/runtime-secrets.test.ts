@@ -400,6 +400,33 @@ test('HTTP tenant secret routes write and clear only that workspace', async () =
   )
 })
 
+test('HTTP rejects a thrown authenticate and invalid JSON', async () => {
+  const { notivora } = await ready('resend')
+  const throwing = createNotivoraHandler({
+    notivora,
+    authenticate: async () => {
+      throw new Error('auth down')
+    },
+  })
+  const unauthenticated = await throwing(new Request('http://notivora.local/notivora/config'))
+  assert.equal(unauthenticated.status, 401)
+  assert.equal(((await unauthenticated.json()) as { code: string }).code, 'UNAUTHENTICATED')
+
+  const handler = createNotivoraHandler({
+    notivora,
+    authenticate: async () => ({ subjectId: 'root', configureScope: 'install' }),
+  })
+  const invalid = await handler(
+    new Request('http://notivora.local/notivora/config/secrets/resend', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: '{',
+    }),
+  )
+  assert.equal(invalid.status, 400)
+  assert.equal(((await invalid.json()) as { code: string }).code, 'INVALID_INPUT')
+})
+
 test('HTTP setSecret without NOTIVORA_CONFIG_SECRET returns CONFIG_SECRET_MISSING', async () => {
   await withEnv({ NOTIVORA_CONFIG_SECRET: undefined }, async () => {
     const { databaseUrl, notivora } = await ready('resend')
@@ -452,6 +479,71 @@ test('CLI doctor JSON does not contain a planted stored key', async () => {
     assert.equal(result.status, 0)
     assert.equal(result.stdout.includes(PLANTED), false)
     assert.equal(result.stdout.includes(databaseUrl), false)
+  })
+})
+
+test('blank secret values are rejected and write nothing', async () => {
+  await withEnv({ NOTIVORA_CONFIG_SECRET: CONFIG_SECRET }, async () => {
+    const { databaseUrl, notivora } = await ready('resend')
+    await assert.rejects(
+      () =>
+        notivora.config.setSecret({
+          provider: 'resend',
+          values: { NOTIVORA_RESEND_API_KEY: '   ' },
+          actorSubjectId: 'admin-1',
+        }),
+      (error: unknown) => error instanceof Error && 'code' in error && error.code === 'INVALID_INPUT',
+    )
+    const driver = await openDriver(databaseUrl)
+    try {
+      assert.equal(await countProviderSecrets(driver), 0)
+    } finally {
+      await driver.close()
+    }
+  })
+})
+
+test('a copied ciphertext cannot be read as another workspace secret', async () => {
+  await withEnv({ NOTIVORA_CONFIG_SECRET: CONFIG_SECRET }, async () => {
+    const { databaseUrl, notivora } = await ready('resend')
+    await notivora.config.setSecret({
+      provider: 'resend',
+      values: {
+        NOTIVORA_RESEND_API_KEY: PLANTED,
+        NOTIVORA_EMAIL_FROM: 'noreply@example.com',
+      },
+      actorSubjectId: 'admin-1',
+    })
+    const driver = await openDriver(databaseUrl)
+    try {
+      const row = await driver.get<{ ciphertext: string }>(
+        'SELECT ciphertext FROM notivora_provider_secrets WHERE scope = ? AND tenant_id = ? AND provider = ?',
+        ['install', '', 'resend'],
+      )
+      assert.ok(row)
+      await driver.run(
+        'INSERT INTO notivora_provider_secrets (scope, tenant_id, provider, ciphertext, updated_at) VALUES (?, ?, ?, ?, ?)',
+        ['tenant', 'acme', 'resend', row.ciphertext, '2026-12-19T00:00:00.000Z'],
+      )
+    } finally {
+      await driver.close()
+    }
+    await assert.rejects(
+      () =>
+        resolveProviderCredentials({
+          databaseUrl,
+          installFeatures: ['resend'],
+          tenantId: 'acme',
+          provider: 'resend',
+        }),
+      (error: unknown) => error instanceof Error && 'code' in error && error.code === 'CONFIG_SECRET_INVALID',
+    )
+    const install = await resolveProviderCredentials({
+      databaseUrl,
+      installFeatures: ['resend'],
+      provider: 'resend',
+    })
+    assert.equal(install.NOTIVORA_RESEND_API_KEY, PLANTED)
   })
 })
 
