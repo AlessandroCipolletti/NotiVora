@@ -20,7 +20,7 @@ node packages/notivora/bin/notivora.js --help
 | `pnpm run ci` | Typecheck, ESLint, branding check, `manifest:check`. **No tests.** Husky pre-commit runs this. |
 | `pnpm run verify` | `ci` + package tests + `test:release` + `recipes`. Run before opening a PR. |
 | `pnpm test` | Package tests under `packages/notivora/test/`. |
-| `pnpm run recipes` | Runs `core-send`: one send, one replay, one captured message. |
+| `pnpm run recipes` | Runs `core-send`, `inbox-send`, and the express-minimal example check. |
 | `pnpm release` / `pnpm release:dry` | Maintainer publish flow (see [docs/releasing.md](docs/releasing.md)). |
 
 GitHub Actions: **`.github/workflows/ci.yml`** runs `pnpm run ci` on push/PR to `main` or `master`. **`.github/workflows/monthly.yml`** runs `pnpm run verify` on a schedule.
@@ -37,6 +37,7 @@ GitHub Actions: **`.github/workflows/ci.yml`** runs `pnpm run ci` on push/PR to 
 - Runtime provider secrets live encrypted in `notivora_provider_secrets`. Reads return only `configured`. Never log secret values.
 - `send` stores one notification per idempotency key. Replay returns the original notification and does not send again.
 - An `in_app` delivery is sent immediately. Inbox HTTP lists that subject and marks rows read. The body cannot choose the subject.
+- Preset `inbox` is tested. Host tests use `createNotivoraForTests` from `notivora/testing`. The inbox preset page is `docs/agents/presets/inbox.md`.
 - `dispatch` claims due queued rows with SQL, retries on a fixed backoff, and `notivora dispatch` runs one batch.
 - `docs/agents/capabilities.json` must match `packages/notivora/capabilities.json` (`pnpm manifest:check`).
 - `scripts/release-lib.ts` holds `VERSION_FILES`, `NPM_PACKAGE_NAME`, and tarball rules.

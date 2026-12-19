@@ -18,4 +18,4 @@ Runtime feature changes are described in [runtime config](runtime-config.md). Th
 
 Inbox routes are not mounted when `in-app` is not selected for that workspace.
 
-Nothing is tested yet. Do not send production mail with this package until a preset page says `tested`.
+Preset `inbox` is tested. See [inbox preset](presets/inbox.md). Other channels are not tested. Do not send production mail with this package until a preset page says `tested`.
