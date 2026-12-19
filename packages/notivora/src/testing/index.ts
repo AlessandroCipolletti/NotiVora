@@ -9,6 +9,7 @@ import { type FetchLike } from '../channels/resend.js'
 import { resolveFeatureSelection } from '../features/registry.js'
 import type { TransportAdapter, TransportMessage } from '../send/types.js'
 import type { TemplateRegistry } from '../templates.js'
+import type { RoutingConfig } from '../routing.js'
 import { createSmtpFakeSocket, type SmtpCapture } from './smtp-fake.js'
 
 export { createSmtpFakeSocket }
@@ -146,6 +147,7 @@ export async function createNotivoraForTests(options?: {
   transport?: TransportAdapter
   fetch?: FetchLike
   prefix?: string
+  routing?: RoutingConfig
 }): Promise<NotivoraTestHelper> {
   const capture = createLogCapture()
   const resend: ResendCapture = { requests: [] }
@@ -205,6 +207,7 @@ export async function createNotivoraForTests(options?: {
     unsubscribeSecret: 'test-unsubscribe-secret',
     unsubscribeBaseUrl: 'http://notivora.local',
     httpPrefix: options?.prefix,
+    routing: options?.routing,
   })
   await notifications.migrate()
   const handler = createNotivoraHandler({

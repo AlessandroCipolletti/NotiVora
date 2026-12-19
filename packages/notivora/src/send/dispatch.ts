@@ -145,13 +145,22 @@ export async function dispatchDue(options: {
   transport?: TransportAdapter
   clock?: Clock
   notificationId?: string
+  deliveryId?: string
 }): Promise<DispatchResult> {
   const clock = options.clock ?? systemClock
   const result: DispatchResult = { claimed: 0, sent: 0, retried: 0, failed: 0 }
 
   return withDriver(options.databaseUrl, async (driver) => {
     const now = isoNow(clock)
-    const due = options.notificationId
+    const due = options.deliveryId
+      ? await driver.all<DueDeliveryRow>(
+          `SELECT id, notification_id, subject_id, channel, address, status, attempts, next_attempt_at
+           FROM notivora_deliveries
+           WHERE id = ? AND status = 'queued' AND next_attempt_at <= ?
+           ORDER BY next_attempt_at, id`,
+          [options.deliveryId, now],
+        )
+      : options.notificationId
       ? await driver.all<DueDeliveryRow>(
           `SELECT id, notification_id, subject_id, channel, address, status, attempts, next_attempt_at
            FROM notivora_deliveries

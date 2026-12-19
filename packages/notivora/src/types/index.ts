@@ -36,3 +36,4 @@ export type {
   TransportResult,
 } from '../send/types.js'
 export type { PreferenceRow, PreferenceState } from '../preferences.js'
+export type { RoutingConfig, RoutingMode, RoutingRule } from '../routing.js'

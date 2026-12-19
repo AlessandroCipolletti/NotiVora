@@ -27,6 +27,10 @@
     "brevo": {
       "status": "present",
       "tested": true
+    },
+    "routing": {
+      "status": "present",
+      "tested": true
     }
   },
   "presets": {

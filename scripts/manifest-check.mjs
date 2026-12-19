@@ -55,9 +55,10 @@ const TESTED_ALLOWLIST = {
   resend: 'packages/notivora/test/resend.test.ts',
   smtp: 'packages/notivora/test/smtp.test.ts',
   brevo: 'packages/notivora/test/brevo.test.ts',
+  routing: 'packages/notivora/test/routing.test.ts',
 }
 
-const TESTED_FEATURES = ['in-app', 'templates', 'preferences', 'resend', 'smtp', 'brevo']
+const TESTED_FEATURES = ['in-app', 'templates', 'preferences', 'resend', 'smtp', 'brevo', 'routing']
 
 const REQUIRED_REPLACES = [
   'notifications',
@@ -178,6 +179,27 @@ const brevoPage = readFileSync(path.join(root, 'docs/agents/brevo.md'), 'utf8')
 for (const phrase of ['templateId', 'params', 'htmlContent', 'TEMPLATE_DATA_INVALID', 'send-only']) {
   if (!brevoPage.includes(phrase)) fail(`brevo page must contain: ${phrase}`)
 }
+const routingFeature = capabilitiesPkg.features?.routing
+if (routingFeature?.status !== 'present' || routingFeature?.tested !== true) {
+  fail('feature routing must be present and tested.')
+}
+if (!existsSync(path.join(root, 'docs/agents/routing.md'))) {
+  fail('docs/agents/routing.md is missing.')
+}
+const routingPage = readFileSync(path.join(root, 'docs/agents/routing.md'), 'utf8')
+for (const phrase of ['byTemplate', 'NO_ROUTE', "mode: 'fallback'", 'Leave the rest uncreated']) {
+  if (!routingPage.includes(phrase)) fail(`routing page must contain: ${phrase}`)
+}
+if (!existsSync(path.join(root, 'docs/agents/presets/product.md'))) {
+  fail('docs/agents/presets/product.md is missing.')
+}
+const productPage = readFileSync(path.join(root, 'docs/agents/presets/product.md'), 'utf8')
+if (!productPage.includes('web-push') || !productPage.includes('not tested')) {
+  fail('product preset page must say web-push is not tested.')
+}
+if (productPage.includes('Status: `tested`')) {
+  fail('product preset page must stay untested.')
+}
 const preferencesPage = readFileSync(path.join(root, 'docs/agents/preferences.md'), 'utf8')
 for (const phrase of [
   'PREFERENCE_LOCKED',
@@ -243,6 +265,9 @@ if (!integrationRoot.tested_features.includes('smtp')) {
 if (!integrationRoot.tested_features.includes('brevo')) {
   fail('integration tested_features must include brevo.')
 }
+if (!integrationRoot.tested_features.includes('routing')) {
+  fail('integration tested_features must include routing.')
+}
 if (
   integrationRoot.tested_features.some(
     (id) =>
@@ -251,11 +276,12 @@ if (
       id !== 'preferences' &&
       id !== 'resend' &&
       id !== 'smtp' &&
-      id !== 'brevo',
+      id !== 'brevo' &&
+      id !== 'routing',
   )
 ) {
   fail(
-    'integration tested_features must not include a feature other than in-app, templates, preferences, resend, smtp, or brevo.',
+    'integration tested_features must not include a feature other than in-app, templates, preferences, resend, smtp, brevo, or routing.',
   )
 }
 if (!integrationRoot.tested_presets?.includes('transactional-email')) {

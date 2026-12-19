@@ -29,6 +29,7 @@ import { createEmailTransport } from '../channels/email.js'
 import { type FetchLike, type ResendCredentials } from '../channels/resend.js'
 import type { SmtpCredentials, SmtpSocketFactory } from '../channels/smtp.js'
 import type { BrevoCredentials } from '../channels/brevo.js'
+import { normalizeRoutingConfig, type RoutingConfig } from '../routing.js'
 import { DEFAULT_AUTO_MIGRATE } from './defaults.js'
 
 export interface CreateNotivoraConfig<
@@ -42,6 +43,7 @@ export interface CreateNotivoraConfig<
   httpPrefix?: string
   fetch?: FetchLike
   smtpSocketFactory?: SmtpSocketFactory
+  routing?: RoutingConfig
   autoMigrate?: boolean
   runtimeConfig?: boolean
 }
@@ -176,6 +178,7 @@ export function createNotivoraWithOptions<
   assertEmailGroup(features)
   const templates: TemplateRegistry = { ...(config.templates ?? {}) }
   if (config.templates) defineTemplates(config.templates)
+  const routing = normalizeRoutingConfig(config.routing)
   const transport = defaultTransport(config, features)
   const autoMigrate = config.autoMigrate ?? DEFAULT_AUTO_MIGRATE
   const runtimeConfig = config.runtimeConfig ?? true
@@ -263,6 +266,7 @@ export function createNotivoraWithOptions<
         smtpIncludeEnv: config.smtpIncludeEnv,
         brevoFallback: config.brevoFallback,
         brevoIncludeEnv: config.brevoIncludeEnv,
+        routing,
       })
     },
     async dispatch() {

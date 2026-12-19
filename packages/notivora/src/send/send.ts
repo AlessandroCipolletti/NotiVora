@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { isoNow, systemClock, type Clock } from '../clock.js'
-import { NotivoraError } from '../errors.js'
+import { isNotivoraError, NotivoraError } from '../errors.js'
 import type { FeatureId } from '../features/ids.js'
 import { withDriver } from '../runtime/config-store.js'
 import type { SqlDriver } from '../storage/driver.js'
@@ -9,6 +9,7 @@ import { requireSmtpCredentials, type SmtpCredentials } from '../channels/smtp.j
 import { parseBrevoTemplateId, requireBrevoCredentials, type BrevoCredentials } from '../channels/brevo.js'
 import { optedOutChannels, unsubscribeHeaders } from '../preferences.js'
 import { renderTemplate, type RenderedChannels, type TemplateRegistry } from '../templates.js'
+import { resolveRoutingRule, type RoutingConfig, type RoutingMode } from '../routing.js'
 import { addressFor, featureEnablesChannel, isSendChannel } from './channels.js'
 import { dispatchDue } from './dispatch.js'
 import {
@@ -79,6 +80,9 @@ function requireSendInput(input: SendInput): void {
     throw new NotivoraError('INVALID_INPUT', 'Pass template or inline, not both.')
   }
   if (input.channels) {
+    if (input.channels.length === 0) {
+      throw new NotivoraError('NO_ROUTE', 'No channel is available. Enable in-app or pass an enabled channel.')
+    }
     for (const channel of input.channels) {
       if (!isSendChannel(channel)) {
         throw new NotivoraError('CHANNEL_NOT_ENABLED', `Channel "${String(channel)}" is not enabled.`)
@@ -114,17 +118,182 @@ async function loadResult(driver: SqlDriver, notificationId: string): Promise<Se
   }
 }
 
-function resolveChannels(input: SendInput, features: readonly FeatureId[]): SendChannel[] {
+function resolveChannels(
+  input: SendInput,
+  features: readonly FeatureId[],
+  routing: RoutingConfig | undefined,
+  templateId: string | null,
+): { channels: SendChannel[]; mode: RoutingMode | 'explicit' | 'default' } {
   if (input.channels && input.channels.length > 0) {
     for (const channel of input.channels) {
       if (!featureEnablesChannel(features, channel)) {
         throw new NotivoraError('CHANNEL_NOT_ENABLED', `Channel "${channel}" is not enabled.`)
       }
     }
-    return [...new Set(input.channels)]
+    return { channels: [...new Set(input.channels)], mode: 'explicit' }
   }
-  if (features.includes('in-app')) return ['in_app']
+  if (features.includes('routing')) {
+    const rule = resolveRoutingRule({ routing, category: input.category, templateId })
+    if (!rule) {
+      throw new NotivoraError('NO_ROUTE', 'No channel is available. Enable in-app or pass an enabled channel.')
+    }
+    const channels = rule.channels.filter((channel) => featureEnablesChannel(features, channel))
+    if (channels.length === 0) {
+      throw new NotivoraError('NO_ROUTE', 'No channel is available. Enable in-app or pass an enabled channel.')
+    }
+    return { channels, mode: rule.mode }
+  }
+  if (features.includes('in-app')) return { channels: ['in_app'], mode: 'default' }
   throw new NotivoraError('NO_ROUTE', 'No channel is available. Enable in-app or pass an enabled channel.')
+}
+
+async function insertDelivery(options: {
+  databaseUrl: string
+  notificationId: string
+  input: SendInput
+  channel: SendChannel
+  nextAttemptAt: string
+  createdAt: string
+}): Promise<string> {
+  const id = randomUUID()
+  await withDriver(options.databaseUrl, (driver) =>
+    driver.run(
+      `INSERT INTO notivora_deliveries
+        (id, notification_id, subject_id, channel, address, status, attempts, next_attempt_at, created_at)
+       VALUES (?, ?, ?, ?, ?, 'queued', 0, ?, ?)`,
+      [
+        id,
+        options.notificationId,
+        options.input.to.subjectId,
+        options.channel,
+        addressFor(options.channel, options.input.to),
+        options.nextAttemptAt,
+        options.createdAt,
+      ],
+    ),
+  )
+  return id
+}
+
+async function deliveryStatus(databaseUrl: string, deliveryId: string): Promise<string | undefined> {
+  return withDriver(databaseUrl, async (driver) => {
+    const row = await driver.get<{ status: string }>('SELECT status FROM notivora_deliveries WHERE id = ?', [deliveryId])
+    return row?.status
+  })
+}
+
+async function deleteDelivery(databaseUrl: string, deliveryId: string): Promise<void> {
+  await withDriver(databaseUrl, (driver) => driver.run('DELETE FROM notivora_deliveries WHERE id = ?', [deliveryId]))
+}
+
+function emailUnready(error: unknown): boolean {
+  return (
+    isNotivoraError(error) &&
+    (error.code === 'PROVIDER_NOT_CONFIGURED' ||
+      error.code === 'TEMPLATE_DATA_INVALID' ||
+      error.code === 'INVALID_INPUT')
+  )
+}
+
+async function requireEmailReady(options: {
+  databaseUrl: string
+  features: readonly FeatureId[]
+  installFeatures: readonly FeatureId[]
+  tenantId?: string
+  rendered?: RenderedChannels
+  resendFallback?: Partial<ResendCredentials>
+  resendIncludeEnv?: boolean
+  smtpFallback?: Partial<SmtpCredentials>
+  smtpIncludeEnv?: boolean
+  brevoFallback?: Partial<BrevoCredentials>
+  brevoIncludeEnv?: boolean
+}): Promise<void> {
+  if (options.features.includes('resend')) {
+    if (options.rendered?.email && 'providerTemplateId' in options.rendered.email) {
+      throw new NotivoraError('INVALID_INPUT', 'Resend sends inline subject, text, and html.')
+    }
+    await requireResendCredentials({
+      databaseUrl: options.databaseUrl,
+      installFeatures: [...options.installFeatures],
+      tenantId: options.tenantId,
+      fallback: options.resendFallback,
+      includeEnv: options.resendIncludeEnv,
+    })
+  }
+  if (options.features.includes('smtp')) {
+    if (options.rendered?.email && 'providerTemplateId' in options.rendered.email) {
+      throw new NotivoraError('INVALID_INPUT', 'SMTP sends inline subject, text, and html.')
+    }
+    await requireSmtpCredentials({
+      databaseUrl: options.databaseUrl,
+      installFeatures: [...options.installFeatures],
+      tenantId: options.tenantId,
+      fallback: options.smtpFallback,
+      includeEnv: options.smtpIncludeEnv,
+    })
+  }
+  if (options.features.includes('brevo')) {
+    const providerId =
+      options.rendered?.email && 'providerTemplateId' in options.rendered.email
+        ? options.rendered.email.providerTemplateId
+        : undefined
+    if (!parseBrevoTemplateId(providerId)) {
+      throw new NotivoraError('TEMPLATE_DATA_INVALID', 'Brevo sends a numeric template id and params.')
+    }
+    await requireBrevoCredentials({
+      databaseUrl: options.databaseUrl,
+      installFeatures: [...options.installFeatures],
+      tenantId: options.tenantId,
+      fallback: options.brevoFallback,
+      includeEnv: options.brevoIncludeEnv,
+    })
+  }
+}
+
+async function walkFallback(options: {
+  databaseUrl: string
+  notificationId: string
+  channels: SendChannel[]
+  input: SendInput
+  nextAttemptAt: string
+  createdAt: string
+  firstDeliveryId?: string
+  transport?: TransportAdapter
+  clock: Clock
+}): Promise<void> {
+  const scheduled = options.nextAttemptAt > isoNow(options.clock)
+  let keptRetryableId: string | null = null
+  let usedFirst = false
+  for (const channel of options.channels) {
+    const deliveryId =
+      !usedFirst && options.firstDeliveryId
+        ? options.firstDeliveryId
+        : await insertDelivery({
+            databaseUrl: options.databaseUrl,
+            notificationId: options.notificationId,
+            input: options.input,
+            channel,
+            nextAttemptAt: options.nextAttemptAt,
+            createdAt: options.createdAt,
+          })
+    usedFirst = true
+    if (scheduled) return
+    await dispatchDue({
+      databaseUrl: options.databaseUrl,
+      transport: options.transport,
+      clock: options.clock,
+      deliveryId,
+    })
+    const status = await deliveryStatus(options.databaseUrl, deliveryId)
+    if (status === 'sent') {
+      if (keptRetryableId) await deleteDelivery(options.databaseUrl, keptRetryableId)
+      return
+    }
+    if (status === 'queued') {
+      if (!keptRetryableId) keptRetryableId = deliveryId
+      else await deleteDelivery(options.databaseUrl, deliveryId)
+    }
+  }
 }
 
 function renderedInline(channels: RenderedChannels, fallback: SendInline | undefined): SendInline {
@@ -153,6 +322,7 @@ export async function sendNotification(options: {
   smtpIncludeEnv?: boolean
   brevoFallback?: Partial<BrevoCredentials>
   brevoIncludeEnv?: boolean
+  routing?: RoutingConfig
 }): Promise<SendResult> {
   const clock = options.clock ?? systemClock
   const idempotencyKey = requireIdempotencyKey(options.input)
@@ -163,7 +333,7 @@ export async function sendNotification(options: {
       'SELECT id, idempotency_key FROM notivora_notifications WHERE idempotency_key = ?',
       [idempotencyKey],
     )
-    if (existing) return { notificationId: existing.id, replay: true }
+    if (existing) return { notificationId: existing.id, replay: true as const }
 
     requireSendInput(options.input)
     let inline = options.input.inline ?? {}
@@ -184,52 +354,40 @@ export async function sendNotification(options: {
       templateId = options.input.template.trim()
     }
     const nextAttemptAt = options.input.sendAt ? new Date(options.input.sendAt).toISOString() : createdAt
-    const planned = resolveChannels(options.input, options.features)
-    const channels = await optedOutChannels({
+    const planned = resolveChannels(options.input, options.features, options.routing, templateId)
+    let channels = await optedOutChannels({
       driver,
       features: options.features,
       subjectId: options.input.to.subjectId,
       tenantId: options.input.tenantId,
       category: options.input.category,
-      channels: planned,
+      channels: planned.channels,
     })
-    if (channels.includes('email') && options.features.includes('resend')) {
-      if (rendered?.email && 'providerTemplateId' in rendered.email) {
-        throw new NotivoraError('INVALID_INPUT', 'Resend sends inline subject, text, and html.')
+    let fallback = planned.mode === 'fallback' && channels.length > 0
+    if (channels.includes('email')) {
+      const emailOnly = channels.every((channel) => channel === 'email')
+      try {
+        await requireEmailReady({
+          databaseUrl: options.databaseUrl,
+          features: options.features,
+          installFeatures: options.installFeatures ?? options.features,
+          tenantId: options.input.tenantId,
+          rendered,
+          resendFallback: options.resendFallback,
+          resendIncludeEnv: options.resendIncludeEnv,
+          smtpFallback: options.smtpFallback,
+          smtpIncludeEnv: options.smtpIncludeEnv,
+          brevoFallback: options.brevoFallback,
+          brevoIncludeEnv: options.brevoIncludeEnv,
+        })
+      } catch (error) {
+        if (!(fallback && !emailOnly && emailUnready(error))) throw error
+        channels = channels.filter((channel) => channel !== 'email')
+        if (channels.length === 0) {
+          throw new NotivoraError('NO_ROUTE', 'No channel is available. Enable in-app or pass an enabled channel.')
+        }
+        fallback = true
       }
-      await requireResendCredentials({
-        databaseUrl: options.databaseUrl,
-        installFeatures: [...(options.installFeatures ?? options.features)],
-        tenantId: options.input.tenantId,
-        fallback: options.resendFallback,
-        includeEnv: options.resendIncludeEnv,
-      })
-    }
-    if (channels.includes('email') && options.features.includes('smtp')) {
-      if (rendered?.email && 'providerTemplateId' in rendered.email) {
-        throw new NotivoraError('INVALID_INPUT', 'SMTP sends inline subject, text, and html.')
-      }
-      await requireSmtpCredentials({
-        databaseUrl: options.databaseUrl,
-        installFeatures: [...(options.installFeatures ?? options.features)],
-        tenantId: options.input.tenantId,
-        fallback: options.smtpFallback,
-        includeEnv: options.smtpIncludeEnv,
-      })
-    }
-    if (channels.includes('email') && options.features.includes('brevo')) {
-      const providerId =
-        rendered?.email && 'providerTemplateId' in rendered.email ? rendered.email.providerTemplateId : undefined
-      if (!parseBrevoTemplateId(providerId)) {
-        throw new NotivoraError('TEMPLATE_DATA_INVALID', 'Brevo sends a numeric template id and params.')
-      }
-      await requireBrevoCredentials({
-        databaseUrl: options.databaseUrl,
-        installFeatures: [...(options.installFeatures ?? options.features)],
-        tenantId: options.input.tenantId,
-        fallback: options.brevoFallback,
-        includeEnv: options.brevoIncludeEnv,
-      })
     }
     const headers =
       options.features.includes('preferences') && channels.includes('email')
@@ -244,6 +402,7 @@ export async function sendNotification(options: {
           })
         : undefined
     const notificationId = randomUUID()
+    const firstDeliveryId = fallback ? randomUUID() : undefined
     try {
       await driver.transaction(async (tx) => {
         await tx.run(
@@ -272,17 +431,34 @@ export async function sendNotification(options: {
             createdAt,
           ],
         )
-        for (const channel of channels) {
+        if (!fallback) {
+          for (const channel of channels) {
+            await tx.run(
+              `INSERT INTO notivora_deliveries
+                (id, notification_id, subject_id, channel, address, status, attempts, next_attempt_at, created_at)
+               VALUES (?, ?, ?, ?, ?, 'queued', 0, ?, ?)`,
+              [
+                randomUUID(),
+                notificationId,
+                options.input.to.subjectId,
+                channel,
+                addressFor(channel, options.input.to),
+                nextAttemptAt,
+                createdAt,
+              ],
+            )
+          }
+        } else if (firstDeliveryId && channels[0]) {
           await tx.run(
             `INSERT INTO notivora_deliveries
               (id, notification_id, subject_id, channel, address, status, attempts, next_attempt_at, created_at)
              VALUES (?, ?, ?, ?, ?, 'queued', 0, ?, ?)`,
             [
-              randomUUID(),
+              firstDeliveryId,
               notificationId,
               options.input.to.subjectId,
-              channel,
-              addressFor(channel, options.input.to),
+              channels[0],
+              addressFor(channels[0], options.input.to),
               nextAttemptAt,
               createdAt,
             ],
@@ -294,13 +470,25 @@ export async function sendNotification(options: {
         'SELECT id, idempotency_key FROM notivora_notifications WHERE idempotency_key = ?',
         [idempotencyKey],
       )
-      if (replay) return { notificationId: replay.id, replay: true }
+      if (replay) return { notificationId: replay.id, replay: true as const }
       throw error
     }
-    return { notificationId, replay: false }
+    return { notificationId, replay: false as const, fallback, channels, nextAttemptAt, createdAt, firstDeliveryId }
   })
 
-  if (!stored.replay) {
+  if (!stored.replay && stored.fallback) {
+    await walkFallback({
+      databaseUrl: options.databaseUrl,
+      notificationId: stored.notificationId,
+      channels: stored.channels,
+      input: options.input,
+      nextAttemptAt: stored.nextAttemptAt,
+      createdAt: stored.createdAt,
+      firstDeliveryId: stored.firstDeliveryId,
+      transport: options.transport,
+      clock,
+    })
+  } else if (!stored.replay) {
     await dispatchDue({
       databaseUrl: options.databaseUrl,
       transport: options.transport,

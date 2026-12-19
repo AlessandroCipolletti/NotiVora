@@ -43,6 +43,7 @@ GitHub Actions: **`.github/workflows/ci.yml`** runs `pnpm run ci` on push/PR to 
 - Feature `resend` posts to Resend with `fetch`. Tests use a fake `fetch`.
 - Feature `smtp` sends through an injected socket factory. Tests use a fake socket. SMTP is send-only and cannot be selected with Resend.
 - Feature `brevo` posts a numeric template id and params with `fetch`. Tests use a fake `fetch`. Brevo is send-only and cannot be selected with Resend, SMTP, or SES.
+- Feature `routing` picks channels when `send` omits them. Fallback stops after the first accepted send. Routing adds no table. Preset `product` stays untested.
 - `createAuthvoraSendMail` maps AuthVora mail onto `send`. The package does not import `authvora`. Preset `transactional-email` is tested.
 - `dispatch` claims due queued rows with SQL, retries on a fixed backoff, and `notivora dispatch` runs one batch.
 - `docs/agents/capabilities.json` must match `packages/notivora/capabilities.json` (`pnpm manifest:check`).

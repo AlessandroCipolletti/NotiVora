@@ -7,7 +7,7 @@ description: Use NotiVora for inbox, email, SMS, WhatsApp, web push, Telegram, S
 
 Presets `inbox` and `transactional-email` are tested. Other channels are not tested. Do not claim that an untested channel works. Do not send production mail with this package until a preset page says `tested`.
 
-Read [llms.txt](../../llms.txt), then [host integration](../../docs/agents/host-integration.md), then the [inbox preset](../../docs/agents/presets/inbox.md) or the [transactional-email preset](../../docs/agents/presets/transactional-email.md). Templates and preferences are described in [templates](../../docs/agents/templates.md) and [preferences](../../docs/agents/preferences.md). AuthVora mail uses [coexistence-authvora](../../docs/agents/coexistence-authvora.md). SMTP is described in [smtp](../../docs/agents/smtp.md). Brevo is described in [brevo](../../docs/agents/brevo.md). Other channels are not tested.
+Read [llms.txt](../../llms.txt), then [host integration](../../docs/agents/host-integration.md), then the [inbox preset](../../docs/agents/presets/inbox.md) or the [transactional-email preset](../../docs/agents/presets/transactional-email.md). Templates and preferences are described in [templates](../../docs/agents/templates.md) and [preferences](../../docs/agents/preferences.md). AuthVora mail uses [coexistence-authvora](../../docs/agents/coexistence-authvora.md). SMTP is described in [smtp](../../docs/agents/smtp.md). Brevo is described in [brevo](../../docs/agents/brevo.md). Routing is described in [routing](../../docs/agents/routing.md). The [product preset](../../docs/agents/presets/product.md) is untested, and `web-push` is not tested. Other channels are not tested.
 
 | Need | Preset | Status |
 |------|--------|--------|

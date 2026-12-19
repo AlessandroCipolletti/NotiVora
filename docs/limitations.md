@@ -14,3 +14,5 @@ NotiVora is a library inside the host application. These are non-goals:
 - Replacing the host's live websocket stream
 - Receiving mail over SMTP. SMTP is send-only. Email replies require `resend` or `ses`.
 - Receiving mail over Brevo. Brevo is send-only. Email replies require `resend` or `ses`.
+- Continuing fallback after a later dispatch. The first attempt walks the list once.
+- Web Push delivery. Preset `product` includes `web-push`, and that channel is not tested.

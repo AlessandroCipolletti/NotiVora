@@ -44,7 +44,7 @@ export const PRODUCT_FEATURES = {
     env: [],
     tasks: [],
     liveState: 'No live state blocks disable.',
-    docs: 'docs/agents/features/routing.md',
+    docs: 'docs/agents/routing.md',
     inbound: false,
     providerGroup: null,
     endpointScope: null,

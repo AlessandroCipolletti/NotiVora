@@ -31,6 +31,8 @@
 - Honor STARTTLS, strip SMTP header injection, retry a 450 after backoff, and keep a failed SMTP URL out of delivery errors.
 - Send email through Brevo with a numeric template id and params, and mark `brevo` tested.
 - Keep Brevo List-Unsubscribe headers, optional sender name, and a 4xx body that echoes the API key out of stored errors.
+- Pick channels from a routing policy when send omits them, stop fallback after the first accepted send, and mark `routing` tested. Preset `product` stays untested.
+- Keep fallback walking when email is unconfigured or opted out, store the first fallback delivery with the notification, and treat a due `sendAt` as ready to dispatch.
 
 ## 0.0.0 - 2026-12-19
 
