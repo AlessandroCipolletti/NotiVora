@@ -301,13 +301,13 @@ export async function applyUnsubscribe(options: {
   token: string
   clock?: Clock
 }): Promise<PreferenceRow> {
-  const parsed = readUnsubscribeToken({ secret: options.secret, token: options.token, clock: options.clock })
-  if (parsed.category === 'security') {
-    throw new NotivoraError('PREFERENCE_LOCKED', 'Security notifications cannot be opted out.')
-  }
   const clock = options.clock ?? systemClock
   return withDriver(options.databaseUrl, async (driver) => {
     await requirePreferencesTable(driver)
+    const parsed = readUnsubscribeToken({ secret: options.secret, token: options.token, clock })
+    if (parsed.category === 'security') {
+      throw new NotivoraError('PREFERENCE_LOCKED', 'Security notifications cannot be opted out.')
+    }
     return writePreference(driver, {
       subjectId: parsed.subjectId,
       tenantId: DEFAULT_TENANT,

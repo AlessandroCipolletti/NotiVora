@@ -14,7 +14,7 @@ export const INBOX_FEATURES = {
     env: [],
     tasks: [],
     liveState: 'No live state blocks disable. Unread rows stay.',
-    docs: 'docs/agents/features/in-app.md',
+    docs: 'docs/agents/presets/inbox.md',
     inbound: false,
     providerGroup: null,
     endpointScope: null,

@@ -120,7 +120,9 @@ function assertChannels(channels: unknown, path: string): void {
     if (
       !isRecord(channels.whatsapp) ||
       typeof channels.whatsapp.providerTemplate !== 'string' ||
-      typeof channels.whatsapp.language !== 'string'
+      channels.whatsapp.providerTemplate.trim() === '' ||
+      typeof channels.whatsapp.language !== 'string' ||
+      channels.whatsapp.language.trim() === ''
     ) {
       throw new NotivoraError('TEMPLATE_DATA_INVALID', `${path}.whatsapp needs providerTemplate and language.`)
     }
@@ -132,6 +134,9 @@ export function defineTemplates<const T extends TemplateRegistry>(templates: T):
     throw new NotivoraError('TEMPLATE_DATA_INVALID', 'templates must be an object.')
   }
   for (const [id, definition] of Object.entries(templates)) {
+    if (id.trim() === '') {
+      throw new NotivoraError('TEMPLATE_DATA_INVALID', 'Template ids must be non-empty.')
+    }
     if (!isRecord(definition) || typeof definition.defaultLocale !== 'string' || definition.defaultLocale.trim() === '') {
       throw new NotivoraError('TEMPLATE_DATA_INVALID', `Template "${id}" needs defaultLocale.`)
     }
@@ -153,16 +158,16 @@ export function defineTemplates<const T extends TemplateRegistry>(templates: T):
 }
 
 function interpolate(source: string, data: Record<string, string>, html: boolean): string {
-  const rendered = source.replace(PLACEHOLDER, (_match, name: string) => {
+  const leftover = source.replace(PLACEHOLDER, '')
+  if (/\{\{|\}\}/.test(leftover)) {
+    throw new NotivoraError('TEMPLATE_DATA_INVALID', 'Unknown placeholders are not left in the output.')
+  }
+  return source.replace(PLACEHOLDER, (_match, name: string) => {
     if (!hasOwn(data, name) || typeof data[name] !== 'string') {
       throw new NotivoraError('TEMPLATE_DATA_INVALID', `Missing template variable "${name}".`)
     }
     return html ? escapeHtml(data[name]) : data[name]
   })
-  if (/\{\{/.test(rendered)) {
-    throw new NotivoraError('TEMPLATE_DATA_INVALID', 'Unknown placeholders are not left in the output.')
-  }
-  return rendered
 }
 
 function renderEmail(channel: TemplateEmail, data: Record<string, string>): TemplateEmail {

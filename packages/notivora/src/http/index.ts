@@ -96,7 +96,8 @@ export function createNotivoraHandler(options: NotivoraHandlerOptions): (request
       const isInboxRead = request.method === 'POST' && Boolean(inboxReadMatch)
       const isPreferencesGet = request.method === 'GET' && path === `${prefix}/preferences`
       const isPreferencesPut = request.method === 'PUT' && path === `${prefix}/preferences`
-      const isUnsubscribe = request.method === 'POST' && Boolean(unsubscribeMatch)
+      const isUnsubscribe =
+        (request.method === 'POST' || request.method === 'GET') && Boolean(unsubscribeMatch)
       const tenantSecretMatch = path.match(new RegExp(`^${prefixPattern}/config/tenants/([^/]+)/secrets/([^/]+)$`))
       const installSecretMatch = path.match(new RegExp(`^${prefixPattern}/config/secrets/([^/]+)$`))
       const tenantMatch = path.match(new RegExp(`^${prefixPattern}/config/tenants/([^/]+)(?:/features)?$`))
@@ -112,11 +113,15 @@ export function createNotivoraHandler(options: NotivoraHandlerOptions): (request
       const isPreferences = isPreferencesGet || isPreferencesPut
 
       if (isUnsubscribe) {
-        if (!(await notifications.preferencesEnabled())) {
-          return json(404, { code: 'NOT_FOUND' })
-        }
         const token = decodeURIComponent(unsubscribeMatch?.[1] ?? '')
-        return json(200, await notifications.unsubscribe(token))
+        try {
+          return json(200, await notifications.unsubscribe(token))
+        } catch (error) {
+          if (isNotivoraError(error) && error.code === 'FEATURE_NOT_ENABLED') {
+            return json(404, { code: 'NOT_FOUND' })
+          }
+          throw error
+        }
       }
 
       if (

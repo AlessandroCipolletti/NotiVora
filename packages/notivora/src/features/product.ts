@@ -24,6 +24,7 @@ export const PRODUCT_FEATURES = {
     routes: [
       'GET /notivora/preferences',
       'PUT /notivora/preferences',
+      'GET /notivora/unsubscribe/:token',
       'POST /notivora/unsubscribe/:token',
     ],
     env: ['NOTIVORA_UNSUBSCRIBE_SECRET', 'NOTIVORA_UNSUBSCRIBE_BASE_URL'],
