@@ -91,9 +91,9 @@ test('a tested preset cannot contain an untested feature', () => {
   }
 })
 
-test('product and workspace are tested only when every member is tested', () => {
+test('product, workspace, and interactive are tested only when every member is tested', () => {
   const capabilities = readCapabilities('docs/agents/capabilities.json')
-  for (const preset of ['product', 'workspace'] as const) {
+  for (const preset of ['product', 'workspace', 'interactive'] as const) {
     for (const member of FEATURE_PRESETS[preset]) {
       assert.equal(capabilities.features[member]?.tested, true)
     }
@@ -101,8 +101,8 @@ test('product and workspace are tested only when every member is tested', () => 
   }
 })
 
-test('product and workspace pages list the same tables, routes, and env as the registry', async () => {
-  for (const preset of ['product', 'workspace'] as const) {
+test('product, workspace, and interactive pages list the same tables, routes, and env as the registry', async () => {
+  for (const preset of ['product', 'workspace', 'interactive'] as const) {
     const page = readFileSync(path.join(root, 'docs/agents/presets', `${preset}.md`), 'utf8')
     const features = resolveFeatureSelection(preset)
     for (const table of tablesFor(features)) assert.equal(page.includes(`- \`${table}\``), true)
@@ -193,6 +193,108 @@ test('workspace send fans out to owners and members and skips the actor', async 
   assert.equal(webPush.requests.length, 2)
 })
 
+test('interactive members match the plan and omit extra inbound adapters', () => {
+  assert.deepEqual([...FEATURE_PRESETS.interactive], [
+    'in-app',
+    'resend',
+    'templates',
+    'preferences',
+    'web-push',
+    'routing',
+    'audiences',
+    'actions',
+    'replies',
+  ])
+  const selected = resolveFeatureSelection('interactive')
+  for (const extra of ['telegram', 'twilio-sms', 'twilio-whatsapp', 'ses', 'smtp', 'slack', 'discord']) {
+    assert.equal(selected.includes(extra as (typeof selected)[number]), false)
+  }
+  assert.equal(resolveFeatureSelection('interactive,telegram').includes('telegram'), true)
+})
+
+test('interactive send fans an action out to owners and accepts one expectsReply', async () => {
+  const owners: TenantRecipient[] = [
+    { subjectId: 'user-owner', role: 'owner', email: 'owner@example.com' },
+    { subjectId: 'user-owner-2', role: 'owner', email: 'owner2@example.com' },
+    { subjectId: 'user-member-1', role: 'member', email: 'member1@example.com' },
+  ]
+  const { notifications, handler, actions, replies } = await createNotivoraForTests({
+    features: 'interactive',
+    routing: ROUTING,
+    resolveTenantRecipients: async () => owners,
+  })
+  const approved = await notifications.send({
+    idempotencyKey: 'invoice-approve:inv_1',
+    actorSubjectId: 'user-member-1',
+    tenantId: 'acme',
+    audience: { roles: ['owner'] },
+    category: 'transactional',
+    channels: ['in_app', 'email'],
+    inline: { title: 'Approve invoice', body: 'Approve invoice inv_1.' },
+    actions: [{ id: 'approve', label: 'Approve' }],
+  })
+  assert.deepEqual(
+    [...new Set(approved.deliveries.map((delivery) => delivery.subjectId))].sort(),
+    ['user-owner', 'user-owner-2'],
+  )
+  const firstInbox = await notifications.inbox.list({ subjectId: 'user-owner' })
+  const secondInbox = await notifications.inbox.list({ subjectId: 'user-owner-2' })
+  const firstToken = firstInbox.items[0]?.body?.match(/\/notivora\/actions\/([A-Za-z0-9_-]+)/)?.[1]
+  const secondToken = secondInbox.items[0]?.body?.match(/\/notivora\/actions\/([A-Za-z0-9_-]+)/)?.[1]
+  assert.ok(firstToken)
+  assert.ok(secondToken)
+  const consumed = await handler(new Request(`http://notivora.local/notivora/actions/${firstToken}`))
+  assert.equal(consumed.status, 200)
+  assert.equal(actions.calls.length, 1)
+  assert.equal(actions.calls[0]?.actionId, 'approve')
+  assert.equal(actions.calls[0]?.subjectId, 'user-owner')
+  const second = await handler(new Request(`http://notivora.local/notivora/actions/${secondToken}`, { method: 'POST' }))
+  assert.equal(second.status, 409)
+  assert.equal(((await second.json()) as { code: string }).code, 'ACTION_ALREADY_TAKEN')
+  assert.equal(actions.calls.length, 1)
+
+  await assert.rejects(
+    () =>
+      notifications.send({
+        idempotencyKey: 'confirm:audience',
+        actorSubjectId: 'user-member-1',
+        tenantId: 'acme',
+        audience: { roles: ['owner'] },
+        category: 'transactional',
+        channels: ['in_app'],
+        inline: { title: 'Confirm', body: 'Can you confirm?' },
+        expectsReply: true,
+      }),
+    (error: unknown) => {
+      assert.equal((error as { code?: string }).code, 'REPLY_REQUIRES_SINGLE_RECIPIENT')
+      return true
+    },
+  )
+
+  const asked = await notifications.send({
+    idempotencyKey: 'confirm:file_1',
+    to: { subjectId: 'user-1', email: 'a@example.com' },
+    category: 'transactional',
+    channels: ['in_app', 'email'],
+    inline: { title: 'Confirm', body: 'Can you confirm file_1?' },
+    expectsReply: true,
+  })
+  assert.equal(asked.deliveries.some((delivery) => delivery.channel === 'in_app' && delivery.status === 'sent'), true)
+  const askedInbox = await notifications.inbox.list({ subjectId: 'user-1' })
+  const deliveryId = askedInbox.items[0]?.id
+  assert.ok(deliveryId)
+  const replied = await handler(
+    new Request(`http://notivora.local/notivora/inbox/${deliveryId}/reply`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-subject-id': 'user-1' },
+      body: JSON.stringify({ text: 'Confirmed.' }),
+    }),
+  )
+  assert.equal(replied.status, 200)
+  assert.equal(replies.calls.length, 1)
+  assert.equal(replies.calls[0]?.text, 'Confirmed.')
+})
+
 test('init for product writes a routing policy and init for workspace writes the member hook', () => {
   const product = planInit({ cwd: root, preset: 'product' })
   assert.equal(product.module.includes("features: 'product'"), true)
@@ -204,4 +306,14 @@ test('init for product writes a routing policy and init for workspace writes the
   assert.equal(workspace.module.includes("channels: ['in_app', 'email', 'web_push']"), true)
   assert.equal(workspace.module.includes('async () => []'), false)
   assert.equal(workspace.module.includes('Return tenant members from resolveTenantRecipients.'), true)
+  assert.equal(workspace.module.includes(',,'), false)
+  const interactive = planInit({ cwd: root, preset: 'interactive' })
+  assert.equal(interactive.module.includes("features: 'interactive'"), true)
+  assert.equal(interactive.module.includes('resolveTenantRecipients'), true)
+  assert.equal(interactive.module.includes('NOTIVORA_PUBLIC_BASE_URL'), true)
+  assert.equal(interactive.module.includes('onAction:'), true)
+  assert.equal(interactive.module.includes('onReply:'), true)
+  assert.equal(interactive.module.includes(',,'), false)
+  assert.equal(interactive.env.includes('NOTIVORA_ACTION_SECRET='), true)
+  assert.equal(interactive.env.includes('NOTIVORA_PUBLIC_BASE_URL='), true)
 })

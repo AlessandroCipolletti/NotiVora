@@ -15,6 +15,7 @@ const REQUIRED_LLMS_LINKS = [
   'docs/agents/presets/transactional-email.md',
   'docs/agents/presets/product.md',
   'docs/agents/presets/workspace.md',
+  'docs/agents/presets/interactive.md',
   'docs/agents/coexistence-authvora.md',
   'docs/agents/coexistence-payvora.md',
   'docs/agents/coexistence-filevora.md',
@@ -45,7 +46,7 @@ const REQUIRED_LLMS_PHRASES = [
   'GenVora is generation',
   'NotiVora is delivery',
   'Packages do not import each other.',
-  'Presets inbox, transactional-email, product, and workspace are tested',
+  'Presets inbox, transactional-email, product, workspace, and interactive are tested',
   'features list --json',
   'inspect --json',
   'init --preset <name> --dry-run',
@@ -99,8 +100,8 @@ const REQUIRED_PRESET_PAGE_PHRASES = [
   '## Configure',
 ]
 
-const UNTESTED_PRESETS = ['interactive', 'all']
-const TESTED_PRESETS = ['inbox', 'transactional-email', 'product', 'workspace']
+const UNTESTED_PRESETS = ['all']
+const TESTED_PRESETS = ['inbox', 'transactional-email', 'product', 'workspace', 'interactive']
 
 const REQUIRED_TRANSACTIONAL_PAGE_PHRASES = [
   'transactional-email',
@@ -453,6 +454,32 @@ if (!productPage.includes('PUT /notivora/push-subscriptions') || !productPage.in
 if (!workspacePage.includes('resolveTenantRecipients')) {
   fail('workspace preset page must pass resolveTenantRecipients.')
 }
+if (!existsSync(path.join(root, 'docs/agents/presets/interactive.md'))) {
+  fail('docs/agents/presets/interactive.md is missing.')
+}
+const interactivePage = readFileSync(path.join(root, 'docs/agents/presets/interactive.md'), 'utf8')
+for (const phrase of [
+  'Status: `tested`',
+  'notivora_actions',
+  'notivora_reply_windows',
+  'notivora_inbound_messages',
+  'GET /notivora/actions/:token',
+  'POST /notivora/actions/:token',
+  'POST /notivora/inbox/:deliveryId/reply',
+  'NOTIVORA_ACTION_SECRET',
+  'NOTIVORA_PUBLIC_BASE_URL',
+  "actions: [{ id: 'approve', label: 'Approve' }]",
+  'expectsReply: true',
+  'A question to one person uses `expectsReply`',
+  'A button any owner may press uses `actions`',
+  'Do not loop `send` per member',
+  'In-app replies work with this preset immediately',
+  'Email, SMS, Telegram, and WhatsApp replies need that extra feature and its webhook secret',
+  'REPLY_REQUIRES_SINGLE_RECIPIENT',
+  'Selecting `telegram`, `twilio-sms`, `twilio-whatsapp`, or `ses` is optional',
+]) {
+  if (!interactivePage.includes(phrase)) fail(`interactive preset page must contain: ${phrase}`)
+}
 const preferencesPage = readFileSync(path.join(root, 'docs/agents/preferences.md'), 'utf8')
 for (const phrase of [
   'PREFERENCE_LOCKED',
@@ -500,7 +527,7 @@ for (const preset of UNTESTED_PRESETS) {
 {
   const { readFileSync: readPage } = await import('node:fs')
   const { renderPresetPage, presetPagePath } = await import('./preset-pages.mjs')
-  for (const preset of ['product', 'workspace']) {
+  for (const preset of ['product', 'workspace', 'interactive']) {
     const page = readPage(presetPagePath(preset), 'utf8')
     if (page !== renderPresetPage(preset)) {
       fail(`${preset} preset page must match the registry generator.`)
@@ -607,6 +634,9 @@ if (!integrationRoot.tested_presets?.includes('product')) {
 if (!integrationRoot.tested_presets?.includes('workspace')) {
   fail('integration tested_presets must include workspace.')
 }
+if (!integrationRoot.tested_presets?.includes('interactive')) {
+  fail('integration tested_presets must include interactive.')
+}
 if (!integrationRoot.presets?.inbox) fail('integration file must include preset inbox.')
 if (!Array.isArray(integrationRoot.presets.inbox.routes) || integrationRoot.presets.inbox.routes.length === 0) {
   fail('integration preset inbox must list its routes.')
@@ -695,6 +725,9 @@ if (!integrationRoot.recipes.includes('product-send')) {
 if (!integrationRoot.recipes.includes('workspace-preset')) {
   fail('integration recipes must include workspace-preset.')
 }
+if (!integrationRoot.recipes.includes('interactive-preset')) {
+  fail('integration recipes must include interactive-preset.')
+}
 
 const llmsPath = path.join(root, 'llms.txt')
 if (!existsSync(llmsPath)) fail('llms.txt is missing.')
@@ -717,8 +750,8 @@ if (!skill.includes('An in-app inbox') || !skill.includes('`inbox`') || !skill.i
 if (!skill.includes('transactional-email') || !skill.includes('tested')) {
   fail('the skill must name transactional-email as tested.')
 }
-if (!skill.includes('`product`') || !skill.includes('`workspace`')) {
-  fail('the skill must name product and workspace.')
+if (!skill.includes('`product`') || !skill.includes('`workspace`') || !skill.includes('`interactive`')) {
+  fail('the skill must name product, workspace, and interactive.')
 }
 if (!skill.includes('Other channels are not tested')) {
   fail('the skill must say that other channels are not tested.')

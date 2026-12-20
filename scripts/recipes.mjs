@@ -30,6 +30,7 @@ const recipes = [
   'ses-inbound-fake',
   'product-send',
   'workspace-preset',
+  'interactive-preset',
 ]
 
 for (const recipe of recipes) {

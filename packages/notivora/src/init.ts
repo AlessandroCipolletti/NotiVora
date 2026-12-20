@@ -90,14 +90,30 @@ export const sendMail = createAuthvoraSendMail({
     ? `,
   resolveTenantRecipients: async () => {
     throw new Error('Return tenant members from resolveTenantRecipients.')
-  },`
+  }`
+    : ''
+  const publicBaseUrlBlock = selected.includes('actions')
+    ? `,
+  publicBaseUrl: process.env.NOTIVORA_PUBLIC_BASE_URL ?? ''`
+    : ''
+  const onActionBlock = selected.includes('actions')
+    ? `,
+  onAction: async () => {
+    throw new Error('Apply the action once. This callback must be idempotent.')
+  }`
+    : ''
+  const onReplyBlock = selected.includes('replies')
+    ? `,
+  onReply: async () => {
+    throw new Error('Handle the reply once. This callback must be idempotent.')
+  }`
     : ''
   const module = `${recipeNote}${serverImport}
 import { createNotivoraHandler } from 'notivora/http'
 
 export const notivora = createNotivora({
   databaseUrl: process.env.NOTIVORA_DATABASE_URL ?? '',
-  features: ${featuresLiteral(options.preset, options.features)}${routingBlock}${audiencesBlock},
+  features: ${featuresLiteral(options.preset, options.features)}${routingBlock}${audiencesBlock}${publicBaseUrlBlock}${onActionBlock}${onReplyBlock},
 })
 ${sendMailExport}
 export const notivoraHandler = createNotivoraHandler({

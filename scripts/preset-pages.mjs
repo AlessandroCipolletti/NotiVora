@@ -16,6 +16,8 @@ const STOP_LIST = [
   'Do not publish the package.',
 ]
 
+const GENERATED_PRESETS = ['product', 'workspace', 'interactive']
+
 const ROUTING_POLICY = `routing: {
     security: { mode: 'all', channels: ['email', 'in_app'] },
     transactional: { mode: 'fallback', channels: ['email', 'in_app'] },
@@ -53,6 +55,35 @@ export function assertPageMatchesRegistry(preset, page) {
 }
 
 function sendExample(preset) {
+  if (preset === 'interactive') {
+    return `Pass \`resolveTenantRecipients\`, a \`routing\` policy, \`onAction\`, and \`onReply\` on \`createNotivora\`. See [audiences](../audiences.md). See [actions](../actions.md). See [replies](../replies.md). A question to one person uses \`expectsReply\`. A button any owner may press uses \`actions\`. Do not loop \`send\` per member.
+
+In-app replies work with this preset immediately. Email, SMS, Telegram, and WhatsApp replies need that extra feature and its webhook secret. This preset already includes Resend, so email replies work when \`NOTIVORA_RESEND_WEBHOOK_SECRET\` and \`NOTIVORA_REPLY_DOMAIN\` are set. \`expectsReply\` with an audience throws \`REPLY_REQUIRES_SINGLE_RECIPIENT\`. Selecting \`telegram\`, \`twilio-sms\`, \`twilio-whatsapp\`, or \`ses\` is optional.
+
+\`\`\`ts
+await notifications.send({
+  idempotencyKey: 'invoice-approve:inv_1',
+  actorSubjectId: 'user-owner',
+  tenantId: 'acme',
+  audience: { roles: ['owner'] },
+  category: 'transactional',
+  channels: ['in_app', 'email'],
+  inline: { title: 'Approve invoice', body: 'Approve invoice inv_1.' },
+  actions: [{ id: 'approve', label: 'Approve' }],
+})
+\`\`\`
+
+\`\`\`ts
+await notifications.send({
+  idempotencyKey: 'confirm:file_1',
+  to: { subjectId: 'user-1', email: 'a@example.com' },
+  category: 'transactional',
+  channels: ['in_app', 'email'],
+  inline: { title: 'Confirm', body: 'Can you confirm file_1?' },
+  expectsReply: true,
+})
+\`\`\``
+  }
   if (preset === 'workspace') {
     return `Pass \`resolveTenantRecipients\` and a \`routing\` policy on \`createNotivora\`. See [audiences](../audiences.md). See [routing](../routing.md). Store a browser subscription with \`PUT /notivora/push-subscriptions\` before a \`web_push\` send. A missing subscription skips that channel with \`ADDRESS_MISSING\`.
 
@@ -82,6 +113,30 @@ await notifications.send({
 }
 
 function helperExample(preset) {
+  if (preset === 'interactive') {
+    return `\`\`\`ts
+import { createNotivoraForTests } from 'notivora/testing'
+
+const { notifications, handler } = await createNotivoraForTests({
+  features: 'interactive',
+  ${ROUTING_POLICY},
+  resolveTenantRecipients: async () => [
+    { subjectId: 'user-owner', role: 'owner', email: 'owner@example.com' },
+    { subjectId: 'user-member-1', role: 'member', email: 'member1@example.com' },
+  ],
+  onAction: async ({ notificationId, actionId, subjectId }) => {
+    void notificationId
+    void actionId
+    void subjectId
+  },
+  onReply: async ({ notificationId, subjectId, text }) => {
+    void notificationId
+    void subjectId
+    void text
+  },
+})
+\`\`\``
+  }
   if (preset === 'workspace') {
     return `\`\`\`ts
 import { createNotivoraForTests } from 'notivora/testing'
@@ -110,13 +165,21 @@ export function renderPresetPage(preset) {
   const lists = catalog(preset)
   if (!lists.features) throw new Error(`Unknown preset ${preset}.`)
   const extra =
-    preset === 'workspace'
-      ? 'This preset adds `audiences` to `product`. Templates stay code objects from `defineTemplates`.'
-      : 'This preset adds Resend mail, templates, preferences, web push, and routing to the inbox. Templates stay code objects from `defineTemplates`.'
+    preset === 'interactive'
+      ? 'This preset adds `actions` and `replies` to `workspace`. Templates stay code objects from `defineTemplates`. A question to one person uses `expectsReply`. A button any owner may press uses `actions`. Do not loop `send` per member.'
+      : preset === 'workspace'
+        ? 'This preset adds `audiences` to `product`. Templates stay code objects from `defineTemplates`.'
+        : 'This preset adds Resend mail, templates, preferences, web push, and routing to the inbox. Templates stay code objects from `defineTemplates`.'
   const stop =
-    preset === 'workspace'
-      ? [...STOP_LIST, 'Do not loop `send` per member. Use `audience` when `audiences` is selected.']
-      : STOP_LIST
+    preset === 'interactive'
+      ? [
+          ...STOP_LIST,
+          'Do not loop `send` per member. Use `audience` when `audiences` is selected.',
+          'A question to one person uses `expectsReply`. A button any owner may press uses `actions`.',
+        ]
+      : preset === 'workspace'
+        ? [...STOP_LIST, 'Do not loop `send` per member. Use `audience` when `audiences` is selected.']
+        : STOP_LIST
   return `# Preset ${preset}
 
 Status: \`tested\`.
@@ -136,7 +199,7 @@ Migrate creates these tables:
 
 ${bullets(lists.tables)}
 
-\`routing\` adds no table.${preset === 'workspace' ? ' `audiences` adds no table.' : ''}
+\`routing\` adds no table.${preset === 'workspace' || preset === 'interactive' ? ' `audiences` adds no table.' : ''}
 
 ## Host tables not to create
 
@@ -168,7 +231,11 @@ ${stop.map((line) => `- ${line}`).join('\n')}
 
 ## Configure
 
-\`${preset}\` is enabled by \`NOTIVORA_FEATURES=${preset}\`. An admin may later change a workspace through the runtime config API.
+\`${preset}\` is enabled by \`NOTIVORA_FEATURES=${preset}\`. An admin may later change a workspace through the runtime config API.${
+    preset === 'interactive'
+      ? ' Set `NOTIVORA_ACTION_SECRET` and `NOTIVORA_PUBLIC_BASE_URL`. Pass `onAction` and `onReply` on `createNotivora`.'
+      : ''
+  }
 `
 }
 
@@ -177,14 +244,14 @@ export function presetPagePath(preset) {
 }
 
 export function writePresetPages() {
-  for (const preset of ['product', 'workspace']) {
+  for (const preset of GENERATED_PRESETS) {
     writeFileSync(presetPagePath(preset), renderPresetPage(preset))
   }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   if (process.argv.includes('--check')) {
-    for (const preset of ['product', 'workspace']) {
+    for (const preset of GENERATED_PRESETS) {
       const page = readFileSync(presetPagePath(preset), 'utf8')
       assertPageMatchesRegistry(preset, page)
       if (page !== renderPresetPage(preset)) {
