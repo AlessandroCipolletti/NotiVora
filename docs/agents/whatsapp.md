@@ -4,7 +4,7 @@ Feature `twilio-whatsapp` sends WhatsApp through Twilio's Messages API with `fet
 
 The account SID is `NOTIVORA_TWILIO_ACCOUNT_SID`. The auth token is `NOTIVORA_TWILIO_AUTH_TOKEN`. `From` is `NOTIVORA_TWILIO_WHATSAPP_FROM` and looks like `whatsapp:+...`. Read each value from the workspace secret, then the install secret, then the environment. Never log the token. Doctor reports `whatsappConfigured` and never includes the token. `NOTIVORA_TWILIO_SMS_FROM` is not required.
 
-Selecting `twilio-whatsapp` migrates `notivora_suppressions`, `notivora_provider_events`, and `notivora_endpoints`. `POST /notivora/webhooks/twilio` is mounted when `twilio-sms` or `twilio-whatsapp` is selected.
+Selecting `twilio-whatsapp` migrates `notivora_suppressions`, `notivora_provider_events`, and `notivora_endpoints`. `POST /notivora/webhooks/twilio` is mounted when `twilio-sms` or `twilio-whatsapp` is selected. `POST /notivora/webhooks/twilio/:tenantId` is the workspace path and checks only that workspace's token.
 
 ## Outbound
 
@@ -27,7 +27,7 @@ await notifications.send({
 
 ## Inbound
 
-Verify `X-Twilio-Signature` the same way as Twilio SMS. A `From` that starts with `whatsapp:` is a WhatsApp event when `twilio-whatsapp` is selected. Dedup on `notivora_provider_events` with provider `twilio-whatsapp` and `event_id` = `MessageSid`.
+Verify `X-Twilio-Signature` the same way as Twilio SMS. The install path reads the install token, then the environment. The workspace path reads only that workspace's token. A `From` that starts with `whatsapp:` is a WhatsApp event when `twilio-whatsapp` is selected. Dedup on `notivora_provider_events` with provider `twilio-whatsapp` and `event_id` = `MessageSid`.
 
 A signed inbound sets `session_expires_at` to now plus 24 hours on that subject's WhatsApp endpoint, even when `replies` is off. When `replies` is also selected, correlation matches SMS: one open window attaches as `latest_open_window`, otherwise the row is `ambiguous`. A window accepts audio only when `accept` includes `audio`. Text is capped at 8192. If `NumMedia` is 1 and the content type is audio, store `media_json` as `{ kind: 'audio', contentType, providerMediaId, byteLength }`. Do not download during the webhook. Audio bytes are not stored.
 

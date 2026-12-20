@@ -47,7 +47,11 @@ async function postTelegram(
   )
 }
 
-async function bindChat(handler: (request: Request) => Promise<Response>, subjectId = 'user-1') {
+async function bindChat(
+  handler: (request: Request) => Promise<Response>,
+  subjectId = 'user-1',
+  secret = WEBHOOK_SECRET,
+) {
   const created = await handler(
     new Request('http://notivora.local/notivora/links/telegram', {
       method: 'POST',
@@ -56,10 +60,14 @@ async function bindChat(handler: (request: Request) => Promise<Response>, subjec
   )
   assert.equal(created.status, 200)
   const link = (await created.json()) as { url: string }
-  const started = await postTelegram(handler, {
-    update_id: 1,
-    message: { message_id: 1, chat: { id: Number(CHAT_ID) }, text: `/start ${startCodeFromUrl(link.url)}` },
-  })
+  const started = await postTelegram(
+    handler,
+    {
+      update_id: 1,
+      message: { message_id: 1, chat: { id: Number(CHAT_ID) }, text: `/start ${startCodeFromUrl(link.url)}` },
+    },
+    secret,
+  )
   assert.equal(started.status, 200)
 }
 
@@ -188,6 +196,38 @@ test('a reply_to of a known message id calls onReply with provider_thread', asyn
   }
 })
 
+test('reply_to_message_id of a known message id calls onReply with provider_thread', async () => {
+  const { notifications, handler, replies, databaseUrl } = await createNotivoraForTests({
+    features: [...FEATURES_ON],
+  })
+  await bindChat(handler)
+  const sent = await sendAsk(notifications, 'reply-telegram-thread-id')
+  const driver = await openDriver(databaseUrl)
+  let messageId = ''
+  try {
+    const delivery = await driver.get<{ provider_message_id: string | null }>(
+      'SELECT provider_message_id FROM notivora_deliveries WHERE notification_id = ?',
+      [sent.notificationId],
+    )
+    messageId = delivery?.provider_message_id ?? ''
+  } finally {
+    await driver.close()
+  }
+  const response = await postTelegram(handler, {
+    update_id: 11,
+    message: {
+      message_id: 11,
+      chat: { id: Number(CHAT_ID) },
+      text: 'Yes, confirmed.',
+      reply_to_message_id: Number(messageId),
+    },
+  })
+  assert.equal(response.status, 200)
+  assert.equal(replies.calls.length, 1)
+  assert.equal(replies.calls[0]?.correlation, 'provider_thread')
+  assert.equal(replies.calls[0]?.notificationId, sent.notificationId)
+})
+
 test('one open window and no reply_to stores latest_open_window', async () => {
   const { notifications, handler, replies } = await createNotivoraForTests({
     features: [...FEATURES_ON],
@@ -250,7 +290,7 @@ test('two open windows and no reply_to store ambiguous', async () => {
 
 test('a voice message stores file_id and the row has no audio bytes', async () => {
   const { notifications, handler, replies, databaseUrl } = await createNotivoraForTests({
-    features: [...FEATURES_ON],
+    features: [...FEATURES_ON, 'twilio-whatsapp'],
   })
   await bindChat(handler)
   await notifications.send({
@@ -279,8 +319,8 @@ test('a voice message stores file_id and the row has no audio bytes', async () =
   assert.equal(replies.calls[0]?.media?.kind, 'audio')
   const driver = await openDriver(databaseUrl)
   try {
-    const inbound = await driver.get<{ text: string | null; media_json: string | null }>(
-      'SELECT text, media_json FROM notivora_inbound_messages',
+    const inbound = await driver.get<{ id: string; text: string | null; media_json: string | null }>(
+      'SELECT id, text, media_json FROM notivora_inbound_messages',
     )
     assert.equal(inbound?.text, null)
     assert.equal(JSON.stringify(inbound).includes(PLANTED_BYTES), false)
@@ -288,6 +328,10 @@ test('a voice message stores file_id and the row has no audio bytes', async () =
     const media = JSON.parse(inbound?.media_json ?? 'null') as { providerMediaId?: string; kind?: string }
     assert.equal(media.providerMediaId, 'voice-file-1')
     assert.equal(media.kind, 'audio')
+    await assert.rejects(
+      () => notifications.media.fetch(inbound?.id ?? ''),
+      (error: unknown) => error instanceof Error && 'code' in error && error.code === 'FEATURE_NOT_ENABLED',
+    )
   } finally {
     await driver.close()
   }
@@ -694,5 +738,90 @@ test('bare /start does not create an inbound reply', async () => {
     assert.equal(inbound?.count, 0)
   } finally {
     await driver.close()
+  }
+})
+
+test('a workspace Telegram path stores a reply with that workspace secret only', async () => {
+  const previous = process.env.NOTIVORA_CONFIG_SECRET
+  process.env.NOTIVORA_CONFIG_SECRET = 'notivora-config-secret-for-tests'
+  const installSecret = 'telegram-install-webhook-path'
+  const workspaceSecret = 'telegram-workspace-webhook-path'
+  try {
+    const fake = createTelegramFakeFetch()
+    const databaseUrl = sqliteMemoryUrl(`telegram-reply-workspace-path-${Date.now()}`)
+    const client = createNotivoraWithOptions({
+      databaseUrl,
+      features: [...FEATURES_ON],
+      fetch: fake.fetch,
+      telegramFallback: {
+        botToken: 'telegram_test_helper_token',
+        webhookSecret: installSecret,
+        botUsername: 'notivora_test_bot',
+      },
+      telegramIncludeEnv: false,
+    })
+    await client.migrate()
+    await client.config.setSecret({
+      tenantId: 'acme',
+      provider: 'telegram',
+      values: {
+        NOTIVORA_TELEGRAM_BOT_TOKEN: 'telegram_acme_token',
+        NOTIVORA_TELEGRAM_WEBHOOK_SECRET: workspaceSecret,
+        NOTIVORA_TELEGRAM_BOT_USERNAME: 'notivora_acme_bot',
+      },
+      actorSubjectId: 'admin-1',
+    })
+    const handler = createNotivoraHandler({
+      notifications: client,
+      authenticate: async () => ({ subjectId: 'user-1' }),
+    })
+    await bindChat(handler, 'user-1', installSecret)
+    const sent = await client.send({
+      idempotencyKey: 'reply-telegram-workspace-path',
+      tenantId: 'acme',
+      to: { subjectId: 'user-1' },
+      category: 'transactional',
+      channels: ['telegram'],
+      inline: { body: 'Confirm?' },
+      expectsReply: true,
+    })
+    const payload = {
+      update_id: 30,
+      message: { message_id: 30, chat: { id: Number(CHAT_ID) }, text: 'Yes.' },
+    }
+    const denied = await handler(
+      new Request('http://notivora.local/notivora/webhooks/telegram/acme', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-telegram-bot-api-secret-token': installSecret,
+        },
+        body: JSON.stringify(payload),
+      }),
+    )
+    assert.equal(denied.status, 401)
+    const accepted = await handler(
+      new Request('http://notivora.local/notivora/webhooks/telegram/acme', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-telegram-bot-api-secret-token': workspaceSecret,
+        },
+        body: JSON.stringify(payload),
+      }),
+    )
+    assert.equal(accepted.status, 200)
+    const driver = await openDriver(databaseUrl)
+    try {
+      const inbound = await driver.get<{ notification_id: string | null }>(
+        'SELECT notification_id FROM notivora_inbound_messages',
+      )
+      assert.equal(inbound?.notification_id, sent.notificationId)
+    } finally {
+      await driver.close()
+    }
+  } finally {
+    if (previous === undefined) delete process.env.NOTIVORA_CONFIG_SECRET
+    else process.env.NOTIVORA_CONFIG_SECRET = previous
   }
 })

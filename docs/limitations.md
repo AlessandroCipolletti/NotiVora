@@ -14,7 +14,7 @@ NotiVora is a library inside the host application. These are non-goals:
 - Replacing the host's live websocket stream
 - Receiving mail over SMTP. SMTP is send-only. Email replies use `resend` or `ses`.
 - Receiving mail over Brevo. Brevo is send-only. Email replies use `resend` or `ses`.
-- Configuring SES receipt rules in AWS. The host points the receipt rule at `POST /notivora/webhooks/ses`.
+- Configuring SES receipt rules in AWS. The host points the receipt rule at `POST /notivora/webhooks/ses` or the workspace path `POST /notivora/webhooks/ses/:tenantId`.
 - Continuing fallback after a later dispatch. The first attempt walks the list once.
 - A Web Push permission page or service worker. The host obtains the subscription.
 - Telegram file download. Reply correlation stores a `file_id` pointer. The host fetches bytes from Telegram if needed.

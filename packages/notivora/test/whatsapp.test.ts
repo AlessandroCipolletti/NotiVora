@@ -946,3 +946,295 @@ test('media.fetch rejects a media URL that is not a Twilio host', async () => {
   )
   assert.equal(gets, 0)
 })
+
+test('a workspace WhatsApp path accepts only that workspace token and opens the session', async () => {
+  const installToken = 'twilio_install_whatsapp_path'
+  const workspaceToken = 'twilio_workspace_whatsapp_path'
+  const previous = process.env.NOTIVORA_CONFIG_SECRET
+  process.env.NOTIVORA_CONFIG_SECRET = 'notivora-config-secret-for-tests'
+  const databaseUrl = sqliteMemoryUrl(`whatsapp-workspace-path-${Date.now()}`)
+  try {
+    const client = createNotivoraWithOptions({
+      databaseUrl,
+      features: ['twilio-whatsapp', 'templates', 'replies'],
+      templates: TEMPLATES,
+      fetch: async () =>
+        new Response(JSON.stringify({ sid: 'SM_1' }), {
+          status: 201,
+          headers: { 'content-type': 'application/json' },
+        }),
+      whatsappFallback: {
+        accountSid: 'ACinstall',
+        authToken: installToken,
+        from: FROM,
+      },
+      whatsappIncludeEnv: false,
+    })
+    await client.migrate()
+    await client.config.setSecret({
+      provider: 'twilio-whatsapp',
+      tenantId: 'acme',
+      values: {
+        NOTIVORA_TWILIO_ACCOUNT_SID: 'ACacme',
+        NOTIVORA_TWILIO_AUTH_TOKEN: workspaceToken,
+        NOTIVORA_TWILIO_WHATSAPP_FROM: FROM,
+      },
+      actorSubjectId: 'admin-1',
+    })
+    await client.send({
+      idempotencyKey: 'whatsapp-workspace-path',
+      tenantId: 'acme',
+      to: { subjectId: 'user-1', phone: PHONE },
+      category: 'transactional',
+      channels: ['whatsapp'],
+      template: 'invoice-paid',
+      data: {},
+      expectsReply: true,
+    })
+    const url = 'http://notivora.local/notivora/webhooks/twilio/acme'
+    const fields = {
+      MessageSid: 'SM_whatsapp_workspace_path',
+      From: `whatsapp:${PHONE}`,
+      To: FROM,
+      Body: 'Paid.',
+    }
+    const denied = await client.handleTwilioWebhook({
+      url,
+      rawBody: new URLSearchParams(fields).toString(),
+      headers: new Headers({
+        'x-twilio-signature': signTwilioRequest({ authToken: installToken, url, params: fields }),
+      }),
+      tenantId: 'acme',
+    })
+    assert.equal(denied.status, 401)
+    const accepted = await client.handleTwilioWebhook({
+      url,
+      rawBody: new URLSearchParams(fields).toString(),
+      headers: new Headers({
+        'x-twilio-signature': signTwilioRequest({ authToken: workspaceToken, url, params: fields }),
+      }),
+      tenantId: 'acme',
+    })
+    assert.equal(accepted.status, 200)
+    const driver = await openDriver(databaseUrl)
+    try {
+      const endpoint = await driver.get<{ session_expires_at: string | null }>(
+        'SELECT session_expires_at FROM notivora_endpoints WHERE channel = ?',
+        ['whatsapp'],
+      )
+      assert.ok(endpoint?.session_expires_at)
+    } finally {
+      await driver.close()
+    }
+  } finally {
+    if (previous === undefined) delete process.env.NOTIVORA_CONFIG_SECRET
+    else process.env.NOTIVORA_CONFIG_SECRET = previous
+  }
+})
+
+test('media.fetch does not use another workspace token when the inbound tenant is ambiguous', async () => {
+  const installToken = 'twilio_install_media_ambiguous'
+  const tokenA = 'twilio_workspace_media_a'
+  const tokenB = 'twilio_workspace_media_b'
+  const previous = process.env.NOTIVORA_CONFIG_SECRET
+  process.env.NOTIVORA_CONFIG_SECRET = 'notivora-config-secret-for-tests'
+  const authorizations: string[] = []
+  const databaseUrl = sqliteMemoryUrl(`whatsapp-media-ambiguous-${Date.now()}`)
+  try {
+    const client = createNotivoraWithOptions({
+      databaseUrl,
+      features: ['twilio-whatsapp', 'templates', 'replies'],
+      templates: TEMPLATES,
+      fetch: async (_url, init) => {
+        const method = (init?.method ?? 'GET').toUpperCase()
+        if (method === 'GET') {
+          authorizations.push(new Headers(init?.headers).get('authorization') ?? '')
+          return new Response(MEDIA_MARKER, { status: 200, headers: { 'content-type': 'audio/ogg' } })
+        }
+        return new Response(JSON.stringify({ sid: 'SM_1' }), {
+          status: 201,
+          headers: { 'content-type': 'application/json' },
+        })
+      },
+      whatsappFallback: {
+        accountSid: 'ACinstall',
+        authToken: installToken,
+        from: FROM,
+      },
+      whatsappIncludeEnv: false,
+    })
+    await client.migrate()
+    await client.config.setSecret({
+      provider: 'twilio-whatsapp',
+      tenantId: 'ten_a',
+      values: {
+        NOTIVORA_TWILIO_ACCOUNT_SID: 'ACworkspacea',
+        NOTIVORA_TWILIO_AUTH_TOKEN: tokenA,
+        NOTIVORA_TWILIO_WHATSAPP_FROM: FROM,
+      },
+      actorSubjectId: 'admin-1',
+    })
+    await client.config.setSecret({
+      provider: 'twilio-whatsapp',
+      tenantId: 'ten_b',
+      values: {
+        NOTIVORA_TWILIO_ACCOUNT_SID: 'ACworkspaceb',
+        NOTIVORA_TWILIO_AUTH_TOKEN: tokenB,
+        NOTIVORA_TWILIO_WHATSAPP_FROM: FROM,
+      },
+      actorSubjectId: 'admin-1',
+    })
+    await client.send({
+      idempotencyKey: 'whatsapp-media-ambiguous-a',
+      tenantId: 'ten_a',
+      to: { subjectId: 'user-1', phone: PHONE },
+      category: 'transactional',
+      channels: ['whatsapp'],
+      template: 'invoice-paid',
+      data: {},
+      expectsReply: { accept: ['text', 'audio'] },
+    })
+    await client.send({
+      idempotencyKey: 'whatsapp-media-ambiguous-b',
+      tenantId: 'ten_b',
+      to: { subjectId: 'user-1', phone: PHONE },
+      category: 'transactional',
+      channels: ['whatsapp'],
+      template: 'invoice-paid',
+      data: {},
+      expectsReply: { accept: ['text', 'audio'] },
+    })
+    const fields = {
+      MessageSid: 'SM_media_ambiguous',
+      From: `whatsapp:${PHONE}`,
+      To: FROM,
+      Body: '',
+      NumMedia: '1',
+      MediaContentType0: 'audio/ogg',
+      MediaUrl0: MEDIA_URL,
+    }
+    const inbound = await client.handleTwilioWebhook({
+      url: WEBHOOK_URL,
+      rawBody: new URLSearchParams(fields).toString(),
+      headers: new Headers({
+        'x-twilio-signature': signTwilioRequest({ authToken: installToken, url: WEBHOOK_URL, params: fields }),
+      }),
+    })
+    assert.equal(inbound.status, 200)
+    const driver = await openDriver(databaseUrl)
+    let inboundId = ''
+    try {
+      const row = await driver.get<{ id: string; correlation: string; notification_id: string | null }>(
+        'SELECT id, correlation, notification_id FROM notivora_inbound_messages',
+      )
+      inboundId = row?.id ?? ''
+      assert.equal(row?.correlation, 'ambiguous')
+      assert.equal(row?.notification_id, null)
+    } finally {
+      await driver.close()
+    }
+    assert.ok(inboundId)
+    const fetched = await client.media.fetch(inboundId)
+    assert.equal(new TextDecoder().decode(fetched.bytes), MEDIA_MARKER)
+    assert.equal(authorizations.length, 1)
+    assert.equal(
+      authorizations[0],
+      `Basic ${Buffer.from(`ACinstall:${installToken}`).toString('base64')}`,
+    )
+    assert.equal(authorizations[0]?.includes(tokenA), false)
+    assert.equal(authorizations[0]?.includes(tokenB), false)
+  } finally {
+    if (previous === undefined) delete process.env.NOTIVORA_CONFIG_SECRET
+    else process.env.NOTIVORA_CONFIG_SECRET = previous
+  }
+})
+
+test('media.fetch works when only a workspace enabled WhatsApp replies', async () => {
+  const workspaceToken = 'twilio_workspace_media_runtime'
+  const previous = process.env.NOTIVORA_CONFIG_SECRET
+  process.env.NOTIVORA_CONFIG_SECRET = 'notivora-config-secret-for-tests'
+  const authorizations: string[] = []
+  const databaseUrl = sqliteMemoryUrl(`whatsapp-media-runtime-${Date.now()}`)
+  try {
+    const client = createNotivoraWithOptions({
+      databaseUrl,
+      features: ['in-app', 'templates'],
+      templates: TEMPLATES,
+      fetch: async (_url, init) => {
+        const method = (init?.method ?? 'GET').toUpperCase()
+        if (method === 'GET') {
+          authorizations.push(new Headers(init?.headers).get('authorization') ?? '')
+          return new Response(MEDIA_MARKER, { status: 200, headers: { 'content-type': 'audio/ogg' } })
+        }
+        return new Response(JSON.stringify({ sid: 'SM_1' }), {
+          status: 201,
+          headers: { 'content-type': 'application/json' },
+        })
+      },
+      whatsappIncludeEnv: false,
+    })
+    await client.migrate()
+    await client.config.setFeatures({
+      tenantId: 'acme',
+      features: ['in-app', 'templates', 'twilio-whatsapp', 'replies'],
+      actorSubjectId: 'admin-1',
+    })
+    await client.config.setSecret({
+      provider: 'twilio-whatsapp',
+      tenantId: 'acme',
+      values: {
+        NOTIVORA_TWILIO_ACCOUNT_SID: 'ACacme',
+        NOTIVORA_TWILIO_AUTH_TOKEN: workspaceToken,
+        NOTIVORA_TWILIO_WHATSAPP_FROM: FROM,
+      },
+      actorSubjectId: 'admin-1',
+    })
+    await client.send({
+      idempotencyKey: 'whatsapp-media-runtime',
+      tenantId: 'acme',
+      to: { subjectId: 'user-1', phone: PHONE },
+      category: 'transactional',
+      channels: ['whatsapp'],
+      template: 'invoice-paid',
+      data: {},
+      expectsReply: { accept: ['text', 'audio'] },
+    })
+    const url = 'http://notivora.local/notivora/webhooks/twilio/acme'
+    const fields = {
+      MessageSid: 'SM_media_runtime',
+      From: `whatsapp:${PHONE}`,
+      To: FROM,
+      Body: '',
+      NumMedia: '1',
+      MediaContentType0: 'audio/ogg',
+      MediaUrl0: MEDIA_URL,
+    }
+    const inbound = await client.handleTwilioWebhook({
+      url,
+      rawBody: new URLSearchParams(fields).toString(),
+      headers: new Headers({
+        'x-twilio-signature': signTwilioRequest({ authToken: workspaceToken, url, params: fields }),
+      }),
+      tenantId: 'acme',
+    })
+    assert.equal(inbound.status, 200)
+    const driver = await openDriver(databaseUrl)
+    let inboundId = ''
+    try {
+      const row = await driver.get<{ id: string }>('SELECT id FROM notivora_inbound_messages')
+      inboundId = row?.id ?? ''
+    } finally {
+      await driver.close()
+    }
+    assert.ok(inboundId)
+    const fetched = await client.media.fetch(inboundId)
+    assert.equal(new TextDecoder().decode(fetched.bytes), MEDIA_MARKER)
+    assert.equal(
+      authorizations[0],
+      `Basic ${Buffer.from(`ACacme:${workspaceToken}`).toString('base64')}`,
+    )
+  } finally {
+    if (previous === undefined) delete process.env.NOTIVORA_CONFIG_SECRET
+    else process.env.NOTIVORA_CONFIG_SECRET = previous
+  }
+})

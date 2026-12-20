@@ -2,7 +2,7 @@
 
 The host keeps the database, auth, and UI. NotiVora keeps delivery.
 
-Mount `createNotivoraHandler({ notifications, authenticate, prefix })` on the host HTTP server. Default `prefix` is `/notivora`. Pass the same prefix as `httpPrefix` on `createNotivora` so List-Unsubscribe URLs match. Call `migrate()` yourself. `autoMigrate` defaults to false. Importing the package does not migrate.
+Mount `createNotivoraHandler({ notifications, authenticate, prefix })` on the host HTTP server. Default `prefix` is `/notivora`. Pass the same prefix as `httpPrefix` on `createNotivora` so List-Unsubscribe URLs and workspace webhook URLs match. Call `migrate()` yourself. `autoMigrate` defaults to false. Importing the package does not migrate.
 
 Start with `notivora inspect --json`, then `notivora init --preset <name> --dry-run`, `notivora features list --json`, `notivora migrate`, and `notivora doctor --json`. `features list --json` is the route and env catalog.
 

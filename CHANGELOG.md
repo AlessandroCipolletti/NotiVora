@@ -84,6 +84,7 @@
 - Mount workspace webhook paths, verify each path with that workspace secret only, and return those URLs from `config.get`.
 - Keep a workspace webhook path from using the install secret or the environment, and keep a workspace WhatsApp session update on that workspace.
 - Reject a malformed workspace webhook tenant id, keep a workspace bounce and inbound reply off another workspace, and return workspace webhook URLs from the tenant config HTTP route.
+- Fetch WhatsApp media with the inbound workspace when that workspace is unique, allow fetch when only a workspace enabled WhatsApp replies, and keep a Telegram `reply_to_message_id` match on `provider_thread`.
 
 ## 0.0.0 - 2026-12-19
 

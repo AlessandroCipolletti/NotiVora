@@ -606,13 +606,6 @@ export function createNotivoraWithOptions<
     media: {
       async fetch(inboundId: string) {
         if (autoMigrate) await migrate({ databaseUrl: config.databaseUrl, features })
-        const resolved = await resolveEffectiveFeatures({
-          databaseUrl: config.databaseUrl,
-          installFeatures: features,
-        })
-        if (!resolved.features.includes('twilio-whatsapp') || !resolved.features.includes('replies')) {
-          throw new NotivoraError('FEATURE_NOT_ENABLED', 'Feature "twilio-whatsapp" is not enabled.')
-        }
         return fetchInboundMedia({
           databaseUrl: config.databaseUrl,
           installFeatures: features,

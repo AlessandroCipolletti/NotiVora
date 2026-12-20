@@ -628,3 +628,77 @@ test('missing peer returns PEER_MISSING and leaves the notification count unchan
     await after.close()
   }
 })
+
+test('a workspace SES inbound path does not attach another workspace window', async () => {
+  const previous = process.env.NOTIVORA_CONFIG_SECRET
+  process.env.NOTIVORA_CONFIG_SECRET = 'notivora-config-secret-for-tests'
+  const databaseUrl = sqliteMemoryUrl(`ses-workspace-inbound-${Date.now()}`)
+  try {
+    const ses = createSesFakeClient()
+    const client = createNotivoraWithOptions({
+      databaseUrl,
+      features: [...FEATURES_REPLIES],
+      sesClient: ses.client,
+      snsVerifier: () => true,
+      sesIncludeEnv: false,
+      clock: createClock(),
+    })
+    await client.migrate()
+    await client.config.setSecret({
+      tenantId: 'ten_a',
+      provider: 'ses',
+      values: {
+        NOTIVORA_SES_REGION: 'eu-west-1',
+        NOTIVORA_SES_ACCESS_KEY_ID: 'ses_a_key',
+        NOTIVORA_SES_SECRET_ACCESS_KEY: 'ses_a_secret',
+        NOTIVORA_EMAIL_FROM: 'a@example.com',
+        NOTIVORA_REPLY_DOMAIN: 'reply-a.example.com',
+      },
+      actorSubjectId: 'admin-1',
+    })
+    await client.config.setSecret({
+      tenantId: 'ten_b',
+      provider: 'ses',
+      values: {
+        NOTIVORA_SES_REGION: 'eu-west-1',
+        NOTIVORA_SES_ACCESS_KEY_ID: 'ses_b_key',
+        NOTIVORA_SES_SECRET_ACCESS_KEY: 'ses_b_secret',
+        NOTIVORA_EMAIL_FROM: 'b@example.com',
+        NOTIVORA_REPLY_DOMAIN: 'reply-b.example.com',
+      },
+      actorSubjectId: 'admin-1',
+    })
+    const sentA = await client.send({
+      idempotencyKey: 'ses-workspace-inbound-a',
+      tenantId: 'ten_a',
+      to: { subjectId: 'user-a', email: 'a@example.com' },
+      category: 'transactional',
+      channels: ['email'],
+      inline: { title: 'Confirm', body: 'Can you confirm?' },
+      expectsReply: true,
+    })
+    const missing = await client.handleSesWebhook({
+      rawBody: JSON.stringify(loadFixture('received-thread.json')),
+      headers: new Headers(),
+      tenantId: 'ten_b',
+    })
+    assert.equal(missing.status, 200)
+    const driver = await openDriver(databaseUrl)
+    try {
+      const window = await driver.get<{ status: string }>(
+        'SELECT status FROM notivora_reply_windows WHERE notification_id = ?',
+        [sentA.notificationId],
+      )
+      const inbound = await driver.get<{ notification_id: string | null }>(
+        'SELECT notification_id FROM notivora_inbound_messages',
+      )
+      assert.equal(window?.status, 'open')
+      assert.equal(inbound?.notification_id === sentA.notificationId, false)
+    } finally {
+      await driver.close()
+    }
+  } finally {
+    if (previous === undefined) delete process.env.NOTIVORA_CONFIG_SECRET
+    else process.env.NOTIVORA_CONFIG_SECRET = previous
+  }
+})

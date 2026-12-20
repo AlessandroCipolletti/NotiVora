@@ -1,6 +1,7 @@
 import { NotivoraError } from './errors.js'
 import type { FeatureId } from './features/ids.js'
-import { withDriver } from './runtime/config-store.js'
+import { listTenantOverrides, withDriver } from './runtime/config-store.js'
+import { resolveEffectiveFeatures } from './runtime/secrets.js'
 import { tableExists } from './storage/migrate.js'
 import type { FetchLike } from './channels/resend.js'
 import {
@@ -24,6 +25,41 @@ function parseMedia(value: string | null): ReplyMedia | null {
   } catch {
     return null
   }
+}
+
+async function mediaFetchEnabled(options: {
+  databaseUrl: string
+  installFeatures: FeatureId[]
+  tenantId?: string
+}): Promise<boolean> {
+  const enabled = (features: readonly FeatureId[]) =>
+    features.includes('twilio-whatsapp') && features.includes('replies')
+  if (options.tenantId) {
+    const resolved = await resolveEffectiveFeatures({
+      databaseUrl: options.databaseUrl,
+      installFeatures: options.installFeatures,
+      tenantId: options.tenantId,
+    })
+    return enabled(resolved.features)
+  }
+  const install = await resolveEffectiveFeatures({
+    databaseUrl: options.databaseUrl,
+    installFeatures: options.installFeatures,
+  })
+  if (enabled(install.features)) return true
+  return withDriver(options.databaseUrl, async (driver) => {
+    if (!(await tableExists(driver, 'notivora_feature_config'))) return false
+    const tenants = await listTenantOverrides(driver)
+    for (const tenantId of tenants) {
+      const resolved = await resolveEffectiveFeatures({
+        databaseUrl: options.databaseUrl,
+        installFeatures: options.installFeatures,
+        tenantId,
+      })
+      if (enabled(resolved.features)) return true
+    }
+    return false
+  })
 }
 
 function isTwilioMediaUrl(value: string): boolean {
@@ -61,18 +97,24 @@ export async function fetchInboundMedia(options: {
     )
     if (!inbound) return null
     if (inbound.tenant_id || !inbound.subject_id) return inbound
-    const latest = await driver.get<{ tenant_id: string | null }>(
-      `SELECT n.tenant_id
+    const tenants = await driver.all<{ tenant_id: string | null }>(
+      `SELECT DISTINCT n.tenant_id
        FROM notivora_deliveries d
        JOIN notivora_notifications n ON n.id = d.notification_id
-       WHERE d.channel = 'whatsapp' AND d.subject_id = ?
-       ORDER BY d.created_at DESC
-       LIMIT 1`,
+       WHERE d.channel = 'whatsapp' AND d.subject_id = ?`,
       [inbound.subject_id],
     )
-    return { ...inbound, tenant_id: latest?.tenant_id ?? null }
+    const unique = [...new Set(tenants.map((item) => item.tenant_id).filter((value): value is string => Boolean(value)))]
+    return { ...inbound, tenant_id: unique.length === 1 ? unique[0] ?? null : null }
   })
   if (!row) throw new NotivoraError('NOT_FOUND', 'Inbound message was not found.')
+  if (!(await mediaFetchEnabled({
+    databaseUrl: options.databaseUrl,
+    installFeatures: options.installFeatures,
+    tenantId: row.tenant_id ?? undefined,
+  }))) {
+    throw new NotivoraError('FEATURE_NOT_ENABLED', 'Feature "twilio-whatsapp" is not enabled.')
+  }
   const media = parseMedia(row.media_json)
   if (!media) throw new NotivoraError('NOT_FOUND', 'Inbound media was not found.')
   if (row.provider !== 'twilio-whatsapp') {
