@@ -22,7 +22,7 @@ await notivora.config.setFeatures({
 })
 ```
 
-`config.get` returns `{ features, source: 'tenant' | 'install' | 'env', providers: [{ id, configured }] }`.
+`config.get` returns `{ features, source: 'tenant' | 'install' | 'env', providers: [{ id, configured }] }`. `config.get({ tenantId })` also returns `webhookUrls` for the inbound providers that workspace has enabled. Those URLs contain the tenant id and no secret.
 
 ## HTTP
 
@@ -87,6 +87,28 @@ A later `setSecret` merges the new keys into the stored record for that provider
 - `actions`: `NOTIVORA_ACTION_SECRET`. `NOTIVORA_PUBLIC_BASE_URL` is the host origin for action links and is not a stored secret.
 
 Fallback order: workspace secret, install secret, environment. `config.get` returns `configured: true` or `false` and never the value. `NOTIVORA_CONFIG_SECRET` is required only when a secret is stored through the API. An install that only uses environment credentials does not need this key. `send` resolves features without reading stored secrets.
+
+## Webhooks
+
+Install callback paths stay unchanged:
+
+- `POST /notivora/webhooks/resend`
+- `POST /notivora/webhooks/ses`
+- `POST /notivora/webhooks/twilio`
+- `POST /notivora/webhooks/telegram`
+
+Workspace callback paths add the tenant id:
+
+- `POST /notivora/webhooks/resend/:tenantId`
+- `POST /notivora/webhooks/ses/:tenantId`
+- `POST /notivora/webhooks/twilio/:tenantId`
+- `POST /notivora/webhooks/telegram/:tenantId`
+
+A workspace path uses only that workspace's secret. It does not fall back to the install secret or the environment. A missing workspace secret is 401 `INBOUND_SIGNATURE_INVALID` and writes nothing. The install path still reads the install secret, then the environment.
+
+A valid workspace event applies only to that workspace's deliveries and reply windows. An event whose provider message id belongs to another workspace is stored as unmatched and does not change the other workspace.
+
+`config.get({ tenantId })` returns `webhookUrls` and no secret. Those URLs use `publicBaseUrl` and `httpPrefix`. The host pastes those URLs into the provider dashboard. NotiVora does not open the provider dashboard. Slack, Discord, and Vonage have no inbound check yet, so this step does not add those paths.
 
 ## Errors
 

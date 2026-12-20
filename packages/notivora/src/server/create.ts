@@ -130,14 +130,14 @@ export interface NotivoraClient {
   preferencesEnabled(tenantId?: string): Promise<boolean>
   unsubscribe(token: string): Promise<PreferenceRow>
   resendWebhookEnabled(): Promise<boolean>
-  handleResendWebhook(input: { rawBody: string; headers: Headers }): Promise<ResendWebhookResult>
+  handleResendWebhook(input: { rawBody: string; headers: Headers; tenantId?: string }): Promise<ResendWebhookResult>
   sesWebhookEnabled(): Promise<boolean>
-  handleSesWebhook(input: { rawBody: string; headers: Headers }): Promise<SesWebhookResult>
+  handleSesWebhook(input: { rawBody: string; headers: Headers; tenantId?: string }): Promise<SesWebhookResult>
   twilioWebhookEnabled(): Promise<boolean>
-  handleTwilioWebhook(input: { url: string; rawBody: string; headers: Headers }): Promise<TwilioWebhookResult>
+  handleTwilioWebhook(input: { url: string; rawBody: string; headers: Headers; tenantId?: string }): Promise<TwilioWebhookResult>
   links: LinksApi
   telegramWebhookEnabled(): Promise<boolean>
-  handleTelegramWebhook(input: { rawBody: string; headers: Headers }): Promise<TelegramWebhookResult>
+  handleTelegramWebhook(input: { rawBody: string; headers: Headers; tenantId?: string }): Promise<TelegramWebhookResult>
   consumeAction(token: string): Promise<ActionEvent>
   actionsEnabled(tenantId?: string): Promise<boolean>
   replyInbox(input: {
@@ -274,7 +274,14 @@ export function createNotivoraWithOptions<
   const transport = defaultTransport(config, features)
   const autoMigrate = config.autoMigrate ?? DEFAULT_AUTO_MIGRATE
   const runtimeConfig = config.runtimeConfig ?? true
-  const runtime = createRuntimeConfig({ databaseUrl: config.databaseUrl, installFeatures: features })
+  const publicBaseUrl = config.publicBaseUrl ?? process.env.NOTIVORA_PUBLIC_BASE_URL
+  const httpPrefix = config.httpPrefix
+  const runtime = createRuntimeConfig({
+    databaseUrl: config.databaseUrl,
+    installFeatures: features,
+    publicBaseUrl,
+    httpPrefix,
+  })
   const inbox = createInbox({ databaseUrl: config.databaseUrl, clock: config.clock })
   const endpoints = createEndpoints({
     databaseUrl: config.databaseUrl,
@@ -296,9 +303,6 @@ export function createNotivoraWithOptions<
   const preferences = createPreferences({ databaseUrl: config.databaseUrl, clock: config.clock })
   const unsubscribeSecret = config.unsubscribeSecret ?? process.env.NOTIVORA_UNSUBSCRIBE_SECRET
   const unsubscribeBaseUrl = config.unsubscribeBaseUrl ?? process.env.NOTIVORA_UNSUBSCRIBE_BASE_URL
-  const publicBaseUrl = config.publicBaseUrl ?? process.env.NOTIVORA_PUBLIC_BASE_URL
-  const httpPrefix = config.httpPrefix
-
   const client: NotivoraClient = {
     features,
     config: runtime,
@@ -391,6 +395,7 @@ export function createNotivoraWithOptions<
         includeEnv: config.resendIncludeEnv,
         fetch: config.fetch,
         onReply: config.onReply,
+        tenantId: input.tenantId,
       })
     },
     async sesWebhookEnabled() {
@@ -410,6 +415,7 @@ export function createNotivoraWithOptions<
         verifier: config.snsVerifier,
         sesClient: config.sesClient,
         onReply: config.onReply,
+        tenantId: input.tenantId,
       })
     },
     async twilioWebhookEnabled() {
@@ -431,6 +437,7 @@ export function createNotivoraWithOptions<
         whatsappFallback: config.whatsappFallback,
         includeEnv: config.twilioIncludeEnv ?? config.whatsappIncludeEnv,
         onReply: config.onReply,
+        tenantId: input.tenantId,
       })
     },
     async telegramWebhookEnabled() {
@@ -450,6 +457,7 @@ export function createNotivoraWithOptions<
         fallback: config.telegramFallback,
         includeEnv: config.telegramIncludeEnv,
         onReply: config.onReply,
+        tenantId: input.tenantId,
       })
     },
     async consumeAction(token: string) {

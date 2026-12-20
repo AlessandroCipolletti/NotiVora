@@ -81,6 +81,9 @@
 - Verify SNS signatures on `POST /notivora/webhooks/ses`, apply SES delivery and bounce events, and correlate inbound SES mail when replies are on.
 - Confirm SNS subscriptions only on an SNS host, keep a workspace SES reply domain off another workspace, and ignore inbound SES mail when replies are off.
 - Read SES `In-Reply-To` from raw message content when receipt headers are omitted, and reject SNS certificate URLs with credentials or a non-default port.
+- Mount workspace webhook paths, verify each path with that workspace secret only, and return those URLs from `config.get`.
+- Keep a workspace webhook path from using the install secret or the environment, and keep a workspace WhatsApp session update on that workspace.
+- Reject a malformed workspace webhook tenant id, keep a workspace bounce and inbound reply off another workspace, and return workspace webhook URLs from the tenant config HTTP route.
 
 ## 0.0.0 - 2026-12-19
 

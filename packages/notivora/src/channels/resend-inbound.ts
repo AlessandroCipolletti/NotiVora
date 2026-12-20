@@ -13,6 +13,7 @@ import type { SqlDriver } from '../storage/driver.js'
 import { tableExists } from '../storage/migrate.js'
 import { normalizeEmailAddress } from '../suppressions.js'
 import { RESEND_RECEIVING_URL, resolveResendApiKey, type FetchLike, type ResendCredentials } from './resend.js'
+import { tenantNotificationSql } from './tenant-webhook.js'
 
 interface OpenWindow extends ReplyWindowRow {
   address: string | null
@@ -130,6 +131,7 @@ export async function enrichResendInboundPayload(options: {
   fallback?: Partial<ResendCredentials>
   includeEnv?: boolean
   fetch?: FetchLike
+  tenantId?: string
 }): Promise<unknown> {
   if (payloadHasText(options.payload) && payloadHasThreadHeaders(options.payload)) return options.payload
   const emailId = emailIdOf(options.payload)
@@ -137,8 +139,10 @@ export async function enrichResendInboundPayload(options: {
   const apiKey = await resolveResendApiKey({
     databaseUrl: options.databaseUrl,
     installFeatures: options.installFeatures,
-    fallback: options.fallback?.apiKey,
-    includeEnv: options.includeEnv,
+    tenantId: options.tenantId,
+    tenantOnly: options.tenantId !== undefined,
+    fallback: options.tenantId !== undefined ? undefined : options.fallback?.apiKey,
+    includeEnv: options.tenantId !== undefined ? false : options.includeEnv,
   })
   if (!apiKey) return options.payload
   const fetchImpl = options.fetch ?? fetch
@@ -235,13 +239,15 @@ async function matchProviderThread(
   driver: SqlDriver,
   payload: unknown,
   now: string,
+  tenantId?: string,
 ): Promise<OpenWindow | undefined> {
+  const tenant = tenantNotificationSql('notification_id', tenantId)
   for (const id of threadIds(payload)) {
     const delivery = await driver.get<{ notification_id: string; provider_message_id: string }>(
       `SELECT notification_id, provider_message_id FROM notivora_deliveries
        WHERE channel = 'email' AND provider_message_id IS NOT NULL
-         AND (provider_message_id = ? OR ? LIKE provider_message_id || '@%')`,
-      [id, id],
+         AND (provider_message_id = ? OR ? LIKE provider_message_id || '@%')${tenant.sql}`,
+      [id, id, ...tenant.params],
     )
     if (delivery && !threadMatches(delivery.provider_message_id, id)) continue
     if (!delivery) continue
@@ -255,23 +261,25 @@ async function matchReplyAddress(
   driver: SqlDriver,
   payload: unknown,
   now: string,
+  tenantId?: string,
 ): Promise<OpenWindow | undefined> {
   const token = replyTokenFromRecipients(inboundRecipients(payload))
   if (!token) return undefined
   const hash = hashReplyToken(token)
+  const tenant = tenantNotificationSql('notification_id', tenantId)
   const windows = await driver.all<OpenWindow>(
     `SELECT id, notification_id, subject_id, policy, accept, status, expires_at, address, reply_token
      FROM notivora_reply_windows
-     WHERE reply_token = ? AND status = 'open' AND expires_at > ?`,
-    [hash, now],
+     WHERE reply_token = ? AND status = 'open' AND expires_at > ?${tenant.sql}`,
+    [hash, now, ...tenant.params],
   )
   if (windows.length === 1) return windows[0]
   if (windows.length === 0) {
     const closed = await driver.all<OpenWindow>(
       `SELECT id, notification_id, subject_id, policy, accept, status, expires_at, address, reply_token
        FROM notivora_reply_windows
-       WHERE reply_token = ? AND status = 'open' AND expires_at <= ?`,
-      [hash, now],
+       WHERE reply_token = ? AND status = 'open' AND expires_at <= ?${tenant.sql}`,
+      [hash, now, ...tenant.params],
     )
     for (const window of closed) await markExpired(driver, window, now)
   }
@@ -282,33 +290,36 @@ async function matchLatestOpenWindow(
   driver: SqlDriver,
   sender: string,
   now: string,
+  tenantId?: string,
 ): Promise<OpenWindow | undefined> {
   if (!sender) return undefined
+  const tenant = tenantNotificationSql('notification_id', tenantId)
   const windows = await driver.all<OpenWindow>(
     `SELECT id, notification_id, subject_id, policy, accept, status, expires_at, address, reply_token
      FROM notivora_reply_windows
-     WHERE status = 'open' AND expires_at > ? AND lower(address) = ?`,
-    [now, sender],
+     WHERE status = 'open' AND expires_at > ? AND lower(address) = ?${tenant.sql}`,
+    [now, sender, ...tenant.params],
   )
   if (windows.length === 1) return windows[0]
   if (windows.length === 0 && sender) {
     const expired = await driver.all<OpenWindow>(
       `SELECT id, notification_id, subject_id, policy, accept, status, expires_at, address, reply_token
        FROM notivora_reply_windows
-       WHERE status = 'open' AND expires_at <= ? AND lower(address) = ?`,
-      [now, sender],
+       WHERE status = 'open' AND expires_at <= ? AND lower(address) = ?${tenant.sql}`,
+      [now, sender, ...tenant.params],
     )
     for (const window of expired) await markExpired(driver, window, now)
   }
   return undefined
 }
 
-async function subjectForSender(driver: SqlDriver, sender: string): Promise<string> {
+async function subjectForSender(driver: SqlDriver, sender: string, tenantId?: string): Promise<string> {
   if (!sender) return ''
+  const tenant = tenantNotificationSql('notification_id', tenantId)
   const rows = await driver.all<{ subject_id: string }>(
     `SELECT DISTINCT subject_id FROM notivora_deliveries
-     WHERE channel = 'email' AND lower(address) = ?`,
-    [sender],
+     WHERE channel = 'email' AND lower(address) = ?${tenant.sql}`,
+    [sender, ...tenant.params],
   )
   return rows.length === 1 ? (rows[0]?.subject_id ?? '') : ''
 }
@@ -317,10 +328,11 @@ export async function correlateResendInbound(options: {
   driver: SqlDriver
   payload: unknown
   now: string
+  tenantId?: string
 }): Promise<CorrelatedReply> {
   const sender = inboundFrom(options.payload)
   const text = inboundText(options.payload)
-  const threaded = await matchProviderThread(options.driver, options.payload, options.now)
+  const threaded = await matchProviderThread(options.driver, options.payload, options.now, options.tenantId)
   if (threaded) {
     return {
       window: threaded,
@@ -330,7 +342,7 @@ export async function correlateResendInbound(options: {
       text,
     }
   }
-  const addressed = await matchReplyAddress(options.driver, options.payload, options.now)
+  const addressed = await matchReplyAddress(options.driver, options.payload, options.now, options.tenantId)
   if (addressed) {
     return {
       window: addressed,
@@ -340,7 +352,7 @@ export async function correlateResendInbound(options: {
       text,
     }
   }
-  const latest = await matchLatestOpenWindow(options.driver, sender, options.now)
+  const latest = await matchLatestOpenWindow(options.driver, sender, options.now, options.tenantId)
   if (latest) {
     return {
       window: latest,
@@ -353,7 +365,7 @@ export async function correlateResendInbound(options: {
   return {
     window: null,
     correlation: 'ambiguous',
-    subjectId: await subjectForSender(options.driver, sender),
+    subjectId: await subjectForSender(options.driver, sender, options.tenantId),
     notificationId: null,
     text,
   }
@@ -364,6 +376,7 @@ export async function storeResendInbound(options: {
   payload: unknown
   eventId: string
   now: string
+  tenantId?: string
 }): Promise<{ event: ReplyEvent; notify: boolean }> {
   if (!(await tableExists(options.driver, 'notivora_inbound_messages'))) {
     throw new NotivoraError('FEATURE_NOT_ENABLED', 'Feature "replies" is not enabled.')
@@ -372,6 +385,7 @@ export async function storeResendInbound(options: {
     driver: options.driver,
     payload: options.payload,
     now: options.now,
+    tenantId: options.tenantId,
   })
   await options.driver.run(
     `INSERT INTO notivora_inbound_messages

@@ -1,6 +1,7 @@
 import { NotivoraError } from '../errors.js'
 import type { FeatureId } from '../features/ids.js'
 import { resolveEffectiveFeatures, resolveProviderCredentials } from '../runtime/secrets.js'
+import { readTenantOnlySecrets } from './tenant-webhook.js'
 import { withDriver } from '../runtime/config-store.js'
 import { tableExists } from '../storage/migrate.js'
 import type { TransportAdapter, TransportMessage, TransportResult } from '../send/types.js'
@@ -48,9 +49,21 @@ export async function resolveTelegramCredentials(options: {
 export async function resolveTelegramInstallWebhookSecret(options: {
   databaseUrl: string
   installFeatures: FeatureId[]
+  tenantId?: string
+  tenantOnly?: boolean
   fallback?: string
   includeEnv?: boolean
 }): Promise<string | null> {
+  if (options.tenantOnly) {
+    if (!options.tenantId) return null
+    const stored = await readTenantOnlySecrets({
+      databaseUrl: options.databaseUrl,
+      tenantId: options.tenantId,
+      provider: 'telegram',
+    })
+    const secret = trim(stored.NOTIVORA_TELEGRAM_WEBHOOK_SECRET)
+    return secret || null
+  }
   const stored = await resolveProviderCredentials({
     databaseUrl: options.databaseUrl,
     installFeatures: options.installFeatures,

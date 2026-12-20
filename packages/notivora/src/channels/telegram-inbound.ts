@@ -9,6 +9,7 @@ import {
 } from '../replies.js'
 import type { SqlDriver } from '../storage/driver.js'
 import { tableExists } from '../storage/migrate.js'
+import { tenantNotificationSql } from './tenant-webhook.js'
 
 interface OpenWindow extends ReplyWindowRow {
   address: string | null
@@ -150,25 +151,33 @@ async function matchProviderThread(
   payload: unknown,
   subjectId: string,
   now: string,
+  tenantId?: string,
 ): Promise<OpenWindow | undefined> {
   const messageId = replyToMessageId(payload)
   if (!messageId) return undefined
+  const tenant = tenantNotificationSql('notification_id', tenantId)
   const delivery = await driver.get<{ notification_id: string }>(
     `SELECT notification_id FROM notivora_deliveries
-     WHERE channel = 'telegram' AND provider_message_id = ? AND subject_id = ?
+     WHERE channel = 'telegram' AND provider_message_id = ? AND subject_id = ?${tenant.sql}
      ORDER BY created_at DESC, id DESC`,
-    [messageId, subjectId],
+    [messageId, subjectId, ...tenant.params],
   )
   if (!delivery) return undefined
   return loadOpenWindow(driver, delivery.notification_id, now)
 }
 
-async function openWindowsForSubject(driver: SqlDriver, subjectId: string, now: string): Promise<OpenWindow[]> {
+async function openWindowsForSubject(
+  driver: SqlDriver,
+  subjectId: string,
+  now: string,
+  tenantId?: string,
+): Promise<OpenWindow[]> {
+  const tenant = tenantNotificationSql('notification_id', tenantId)
   const windows = await driver.all<OpenWindow>(
     `SELECT id, notification_id, subject_id, policy, accept, status, expires_at, address
      FROM notivora_reply_windows
-     WHERE subject_id = ? AND status = 'open'`,
-    [subjectId],
+     WHERE subject_id = ? AND status = 'open'${tenant.sql}`,
+    [subjectId, ...tenant.params],
   )
   const open: OpenWindow[] = []
   for (const window of windows) {
@@ -187,6 +196,7 @@ export async function storeTelegramInbound(options: {
   chatId: string
   eventId: string
   now: string
+  tenantId?: string
 }): Promise<{ event: ReplyEvent; notify: boolean } | null> {
   if (!(await tableExists(options.driver, 'notivora_inbound_messages'))) {
     throw new NotivoraError('FEATURE_NOT_ENABLED', 'Feature "replies" is not enabled.')
@@ -196,8 +206,8 @@ export async function storeTelegramInbound(options: {
   const subjectId = await lookupTelegramSubject(options.driver, options.chatId)
   if (!subjectId) return null
 
-  const threaded = await matchProviderThread(options.driver, options.payload, subjectId, options.now)
-  const windows = await openWindowsForSubject(options.driver, subjectId, options.now)
+  const threaded = await matchProviderThread(options.driver, options.payload, subjectId, options.now, options.tenantId)
+  const windows = await openWindowsForSubject(options.driver, subjectId, options.now, options.tenantId)
   const threadedOk = threaded && windowAccepts(threaded, content) ? threaded : undefined
   const eligible = windows.filter((window) => windowAccepts(window, content))
   const chosen = threadedOk ?? (!threaded && eligible.length === 1 ? eligible[0] : undefined)

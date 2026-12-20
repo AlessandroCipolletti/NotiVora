@@ -5,6 +5,7 @@ import type { SqlDriver } from '../storage/driver.js'
 import { tableExists } from '../storage/migrate.js'
 import { phonesMatch, usablePhone } from '../send/channels.js'
 import { whatsappPhone } from './twilio-whatsapp.js'
+import { tenantNotificationSql } from './tenant-webhook.js'
 
 interface OpenWhatsAppWindow extends ReplyWindowRow {
   address: string | null
@@ -54,15 +55,22 @@ async function markExpired(driver: SqlDriver, window: OpenWhatsAppWindow, now: s
   }
 }
 
-async function findOpenWhatsAppWindows(driver: SqlDriver, from: string, now: string): Promise<OpenWhatsAppWindow[]> {
+async function findOpenWhatsAppWindows(
+  driver: SqlDriver,
+  from: string,
+  now: string,
+  tenantId?: string,
+): Promise<OpenWhatsAppWindow[]> {
   const phone = whatsappPhone(from)
   if (!phone) return []
+  const tenant = tenantNotificationSql('w.notification_id', tenantId)
   const windows = await driver.all<OpenWhatsAppWindow & { delivery_address: string | null }>(
     `SELECT w.id, w.notification_id, w.subject_id, w.policy, w.accept, w.status, w.expires_at, w.address,
             d.address AS delivery_address
      FROM notivora_reply_windows w
      JOIN notivora_deliveries d ON d.notification_id = w.notification_id
-     WHERE w.status = 'open' AND d.channel = 'whatsapp'`,
+     WHERE w.status = 'open' AND d.channel = 'whatsapp'${tenant.sql}`,
+    tenant.params,
   )
   const open: OpenWhatsAppWindow[] = []
   const seen = new Set<string>()
@@ -79,8 +87,8 @@ async function findOpenWhatsAppWindows(driver: SqlDriver, from: string, now: str
   return open
 }
 
-async function subjectForWhatsApp(driver: SqlDriver, phone: string): Promise<string> {
-  if (await tableExists(driver, 'notivora_endpoints')) {
+async function subjectForWhatsApp(driver: SqlDriver, phone: string, tenantId?: string): Promise<string> {
+  if (!tenantId && (await tableExists(driver, 'notivora_endpoints'))) {
     const endpoints = await driver.all<{ subject_id: string; address: string }>(
       `SELECT subject_id, address FROM notivora_endpoints
        WHERE scope = 'subject' AND channel = 'whatsapp' AND revoked_at IS NULL`,
@@ -90,8 +98,10 @@ async function subjectForWhatsApp(driver: SqlDriver, phone: string): Promise<str
     ]
     if (subjects.length === 1) return subjects[0] ?? ''
   }
+  const tenant = tenantNotificationSql('notification_id', tenantId)
   const rows = await driver.all<{ subject_id: string; address: string | null }>(
-    `SELECT DISTINCT subject_id, address FROM notivora_deliveries WHERE channel = 'whatsapp'`,
+    `SELECT DISTINCT subject_id, address FROM notivora_deliveries WHERE channel = 'whatsapp'${tenant.sql}`,
+    tenant.params,
   )
   const subjects = [
     ...new Set(rows.filter((row) => phonesMatch(row.address ?? undefined, phone)).map((row) => row.subject_id)),
@@ -103,10 +113,11 @@ export async function touchWhatsAppSession(options: {
   driver: SqlDriver
   from: string
   now: string
+  tenantId?: string
 }): Promise<string> {
   const phone = whatsappPhone(options.from)
   if (!phone) return ''
-  const subjectId = await subjectForWhatsApp(options.driver, phone)
+  const subjectId = await subjectForWhatsApp(options.driver, phone, options.tenantId)
   if (!subjectId || !(await tableExists(options.driver, 'notivora_endpoints'))) return subjectId
   const expires = new Date(Date.parse(options.now) + 24 * 60 * 60 * 1000).toISOString()
   const existing = await options.driver.get<{ id: string }>(
@@ -138,18 +149,19 @@ export async function storeWhatsAppInbound(options: {
   params: Record<string, string>
   eventId: string
   now: string
+  tenantId?: string
 }): Promise<{ event: ReplyEvent; notify: boolean }> {
   if (!(await tableExists(options.driver, 'notivora_inbound_messages'))) {
     throw new NotivoraError('FEATURE_NOT_ENABLED', 'Feature "replies" is not enabled.')
   }
   const phone = whatsappPhone(options.from) ?? usablePhone(options.from) ?? ''
-  const windows = await findOpenWhatsAppWindows(options.driver, options.from, options.now)
+  const windows = await findOpenWhatsAppWindows(options.driver, options.from, options.now, options.tenantId)
   const text = inboundText(options.body)
   const media = audioMedia(options.params)
   const eligible = windows.filter((window) => windowAccepts(window, { text, media }))
   const chosen = eligible.length === 1 && windows.length === 1 ? eligible[0] : undefined
   const correlation = chosen ? 'latest_open_window' : 'ambiguous'
-  const subjectId = chosen?.subject_id ?? (await subjectForWhatsApp(options.driver, phone))
+  const subjectId = chosen?.subject_id ?? (await subjectForWhatsApp(options.driver, phone, options.tenantId))
   await options.driver.run(
     `INSERT INTO notivora_inbound_messages
       (id, window_id, notification_id, subject_id, channel, correlation, text, media_json, provider, provider_event_id, created_at)

@@ -44,6 +44,15 @@ function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
+function decodePathSegment(value: string): string | null {
+  try {
+    const decoded = decodeURIComponent(value)
+    return decoded.trim() === '' ? null : decoded
+  } catch {
+    return null
+  }
+}
+
 async function readBody(request: Request): Promise<Record<string, unknown>> {
   if (request.method === 'GET' || request.method === 'HEAD' || request.method === 'DELETE') return {}
   const text = await request.text()
@@ -131,6 +140,71 @@ export function createNotivoraHandler(options: NotivoraHandlerOptions): (request
         }
         const rawBody = await request.text()
         const result = await notifications.handleTelegramWebhook({ rawBody, headers: request.headers })
+        return json(result.status, result.body)
+      }
+
+      const resendTenantMatch = path.match(new RegExp(`^${prefixPattern}/webhooks/resend/([^/]+)$`))
+      if (request.method === 'POST' && resendTenantMatch) {
+        if (!(await notifications.resendWebhookEnabled())) {
+          return json(404, { code: 'NOT_FOUND' })
+        }
+        const tenantId = decodePathSegment(resendTenantMatch[1] ?? '')
+        if (!tenantId) return json(401, { code: 'INBOUND_SIGNATURE_INVALID' })
+        const rawBody = await request.text()
+        const result = await notifications.handleResendWebhook({
+          rawBody,
+          headers: request.headers,
+          tenantId,
+        })
+        return json(result.status, result.body)
+      }
+
+      const sesTenantMatch = path.match(new RegExp(`^${prefixPattern}/webhooks/ses/([^/]+)$`))
+      if (request.method === 'POST' && sesTenantMatch) {
+        if (!(await notifications.sesWebhookEnabled())) {
+          return json(404, { code: 'NOT_FOUND' })
+        }
+        const tenantId = decodePathSegment(sesTenantMatch[1] ?? '')
+        if (!tenantId) return json(401, { code: 'INBOUND_SIGNATURE_INVALID' })
+        const rawBody = await request.text()
+        const result = await notifications.handleSesWebhook({
+          rawBody,
+          headers: request.headers,
+          tenantId,
+        })
+        return json(result.status, result.body)
+      }
+
+      const twilioTenantMatch = path.match(new RegExp(`^${prefixPattern}/webhooks/twilio/([^/]+)$`))
+      if (request.method === 'POST' && twilioTenantMatch) {
+        if (!(await notifications.twilioWebhookEnabled())) {
+          return json(404, { code: 'NOT_FOUND' })
+        }
+        const tenantId = decodePathSegment(twilioTenantMatch[1] ?? '')
+        if (!tenantId) return json(401, { code: 'INBOUND_SIGNATURE_INVALID' })
+        const rawBody = await request.text()
+        const result = await notifications.handleTwilioWebhook({
+          url: request.url,
+          rawBody,
+          headers: request.headers,
+          tenantId,
+        })
+        return json(result.status, result.body)
+      }
+
+      const telegramTenantMatch = path.match(new RegExp(`^${prefixPattern}/webhooks/telegram/([^/]+)$`))
+      if (request.method === 'POST' && telegramTenantMatch) {
+        if (!(await notifications.telegramWebhookEnabled())) {
+          return json(404, { code: 'NOT_FOUND' })
+        }
+        const tenantId = decodePathSegment(telegramTenantMatch[1] ?? '')
+        if (!tenantId) return json(401, { code: 'INBOUND_SIGNATURE_INVALID' })
+        const rawBody = await request.text()
+        const result = await notifications.handleTelegramWebhook({
+          rawBody,
+          headers: request.headers,
+          tenantId,
+        })
         return json(result.status, result.body)
       }
 

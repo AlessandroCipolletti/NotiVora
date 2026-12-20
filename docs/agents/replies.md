@@ -36,7 +36,7 @@ Policy `until_expiry` keeps the window `open` until `expires_at` and calls `onRe
 
 ## Resend inbound
 
-`POST /notivora/webhooks/resend` correlates inbound mail only when both `resend` and `replies` are selected. If `replies` is off, inbound events are ignored and delivery events still apply.
+`POST /notivora/webhooks/resend` correlates inbound mail only when both `resend` and `replies` are selected. The workspace path is `POST /notivora/webhooks/resend/:tenantId`. If `replies` is off, inbound events are ignored and delivery events still apply.
 
 A Resend `email.received` webhook carries metadata. When the text or thread headers are missing, NotiVora loads the received email with the install Resend key. Tests pass those fields on the fixture and do not open a socket.
 
@@ -53,11 +53,11 @@ Text is truncated to 8192. The body is not logged. Policy `first` closes the cho
 
 ## SES inbound
 
-`POST /notivora/webhooks/ses` correlates inbound mail only when both `ses` and `replies` are selected. If `replies` is off, inbound events are ignored and delivery events still apply. Verify the SNS signature first. Correlation matches Resend. See [SES](ses.md).
+`POST /notivora/webhooks/ses` correlates inbound mail only when both `ses` and `replies` are selected. The workspace path is `POST /notivora/webhooks/ses/:tenantId`. If `replies` is off, inbound events are ignored and delivery events still apply. Verify the SNS signature first. Correlation matches Resend. See [SES](ses.md).
 
 ## Twilio inbound
 
-`POST /notivora/webhooks/twilio` correlates inbound SMS only when both `twilio-sms` and `replies` are selected. If `replies` is off, the webhook returns 200 after the signature check and writes only the provider event.
+`POST /notivora/webhooks/twilio` correlates inbound SMS only when both `twilio-sms` and `replies` are selected. The workspace path is `POST /notivora/webhooks/twilio/:tenantId`. If `replies` is off, the webhook returns 200 after the signature check and writes only the provider event.
 
 Find open windows whose notification has an SMS delivery to this `From` phone. Match the digits, so spaces, dashes, and a missing leading `+` still match.
 
@@ -68,7 +68,7 @@ A later SMS with a new `MessageSid` after the window is closed stores `ambiguous
 
 ## Telegram inbound
 
-`POST /notivora/webhooks/telegram` still binds `/start`. Any other text, audio, or voice message looks up the chat endpoint. No endpoint returns 200 and writes nothing.
+`POST /notivora/webhooks/telegram` still binds `/start`. The workspace path is `POST /notivora/webhooks/telegram/:tenantId`. Any other text, audio, or voice message looks up the chat endpoint. No endpoint returns 200 and writes nothing.
 
 - `reply_to_message.message_id` matches a Telegram `provider_message_id` → `provider_thread`
 - Else exactly one open window for that subject → `latest_open_window`

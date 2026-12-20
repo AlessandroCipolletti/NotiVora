@@ -204,12 +204,15 @@ export async function handleTelegramWebhook(options: {
   fallback?: Partial<TelegramCredentials>
   includeEnv?: boolean
   onReply?: OnReply
+  tenantId?: string
 }): Promise<TelegramWebhookResult> {
   const expected = await resolveTelegramInstallWebhookSecret({
     databaseUrl: options.databaseUrl,
     installFeatures: options.installFeatures,
-    fallback: options.fallback?.webhookSecret,
-    includeEnv: options.includeEnv,
+    tenantId: options.tenantId,
+    tenantOnly: options.tenantId !== undefined,
+    fallback: options.tenantId !== undefined ? undefined : options.fallback?.webhookSecret,
+    includeEnv: options.tenantId !== undefined ? false : options.includeEnv,
   })
   const provided = options.headers.get('x-telegram-bot-api-secret-token')?.trim() ?? ''
   if (!expected || !provided || !secretsEqual(provided, expected)) {
@@ -289,6 +292,7 @@ export async function handleTelegramWebhook(options: {
           chatId,
           eventId,
           now,
+          tenantId: options.tenantId,
         })
         if (!stored) return
         reply = stored.event

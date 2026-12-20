@@ -18,6 +18,7 @@ import {
   storeSesInbound,
 } from './ses-inbound.js'
 import { isAllowedSnsCertUrl, verifySnsSignature, type SnsVerifier } from './sns-signature.js'
+import { readTenantOnlySecrets, tenantNotificationSql } from './tenant-webhook.js'
 
 export interface SesWebhookResult {
   status: number
@@ -55,14 +56,16 @@ async function applyDeliveryEvent(options: {
   driver: SqlDriver
   payload: unknown
   receivedAt: string
+  tenantId?: string
 }): Promise<void> {
   const type = sesNotificationType(options.payload)
   const messageId = sesMailMessageId(options.payload)
   if (!messageId) return
+  const tenant = tenantNotificationSql('notification_id', options.tenantId)
   const delivery = await options.driver.get<DeliveryMatch>(
     `SELECT id, address, status FROM notivora_deliveries
-     WHERE provider_message_id = ? AND channel = 'email'`,
-    [messageId],
+     WHERE provider_message_id = ? AND channel = 'email'${tenant.sql}`,
+    [messageId, ...tenant.params],
   )
   if (!delivery) return
   if (type === 'Delivery') {
@@ -86,8 +89,8 @@ async function applyDeliveryEvent(options: {
   await options.driver.run(
     `UPDATE notivora_deliveries
      SET status = 'cancelled'
-     WHERE status = 'queued' AND channel = 'email' AND lower(address) = ? AND id != ?`,
-    [address, delivery.id],
+     WHERE status = 'queued' AND channel = 'email' AND lower(address) = ? AND id != ?${tenant.sql}`,
+    [address, delivery.id, ...tenant.params],
   )
 }
 
@@ -148,6 +151,7 @@ export async function handleSesWebhook(options: {
   verifier?: SnsVerifier
   sesClient?: SesSendClient
   onReply?: OnReply
+  tenantId?: string
 }): Promise<SesWebhookResult> {
   const clock = options.clock ?? systemClock
   const enabled = await isSesWebhookEnabled({
@@ -175,6 +179,20 @@ export async function handleSesWebhook(options: {
   })
   if (!valid) {
     return { status: 401, body: { code: 'INBOUND_SIGNATURE_INVALID' } }
+  }
+
+  if (options.tenantId !== undefined) {
+    if (!options.tenantId) {
+      return { status: 401, body: { code: 'INBOUND_SIGNATURE_INVALID' } }
+    }
+    const stored = await readTenantOnlySecrets({
+      databaseUrl: options.databaseUrl,
+      tenantId: options.tenantId,
+      provider: 'ses',
+    })
+    if (Object.keys(stored).length === 0) {
+      return { status: 401, body: { code: 'INBOUND_SIGNATURE_INVALID' } }
+    }
   }
 
   if (!options.sesClient && !(await sesPeerInstalled())) {
@@ -220,12 +238,18 @@ export async function handleSesWebhook(options: {
           [eventId, receivedAt],
         )
         if (correlate) {
-          const stored = await storeSesInbound({ driver: tx, payload, eventId, now: receivedAt })
+          const stored = await storeSesInbound({
+            driver: tx,
+            payload,
+            eventId,
+            now: receivedAt,
+            tenantId: options.tenantId,
+          })
           reply = stored.event
           notify = stored.notify
           return
         }
-        if (!inbound) await applyDeliveryEvent({ driver: tx, payload, receivedAt })
+        if (!inbound) await applyDeliveryEvent({ driver: tx, payload, receivedAt, tenantId: options.tenantId })
       })
     } catch (error) {
       if (!isUniqueConflict(error)) throw error

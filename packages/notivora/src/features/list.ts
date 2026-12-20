@@ -17,6 +17,8 @@ export interface FeatureListEntry {
   runtimeConfigurable: true
   configRoutes: readonly string[]
   secretKeys: readonly string[]
+  webhookPath: string | null
+  tenantWebhookPath: string | null
 }
 
 export interface FeaturePresetEntry {
@@ -54,6 +56,22 @@ export function envFor(features: readonly FeatureId[]): string[] {
   return [...new Set(env)]
 }
 
+function webhookPaths(id: FeatureId, inbound: boolean): { webhookPath: string | null; tenantWebhookPath: string | null } {
+  if (!inbound) return { webhookPath: null, tenantWebhookPath: null }
+  const install =
+    id === 'resend'
+      ? 'POST /notivora/webhooks/resend'
+      : id === 'ses'
+        ? 'POST /notivora/webhooks/ses'
+        : id === 'twilio-sms' || id === 'twilio-whatsapp'
+          ? 'POST /notivora/webhooks/twilio'
+          : id === 'telegram'
+            ? 'POST /notivora/webhooks/telegram'
+            : null
+  if (!install) return { webhookPath: null, tenantWebhookPath: null }
+  return { webhookPath: install, tenantWebhookPath: `${install}/:tenantId` }
+}
+
 export function featureListReport(selection?: string | readonly string[] | null): FeatureListReport {
   let selected = new Set<FeatureId>()
   if (selection !== undefined && selection !== null && !(typeof selection === 'string' && selection.trim() === '')) {
@@ -75,6 +93,7 @@ export function featureListReport(selection?: string | readonly string[] | null)
         selected: selected.has(id),
         runtimeConfigurable: true,
         secretKeys: secretKeysFor(id),
+        ...webhookPaths(id, feature.inbound),
         configRoutes: [
           'GET /notivora/config',
           'GET /notivora/config/tenants/:tenantId',

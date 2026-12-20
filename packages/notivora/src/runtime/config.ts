@@ -19,11 +19,13 @@ import {
   setProviderSecret,
   type ProviderStatus,
 } from './secrets.js'
+import { workspaceWebhookUrl } from '../channels/tenant-webhook.js'
 
 export interface ConfigGetResult {
   features: FeatureId[]
   source: ConfigSource
   providers: ProviderStatus[]
+  webhookUrls?: Record<string, string>
 }
 
 export interface RuntimeConfigApi {
@@ -45,9 +47,31 @@ function requireProvider(provider: string): ProviderId {
   return provider
 }
 
+function webhookUrlsFor(features: readonly FeatureId[], tenantId: string, options: {
+  publicBaseUrl?: string
+  httpPrefix?: string
+}): Record<string, string> {
+  const urls: Record<string, string> = {}
+  const add = (provider: string) => {
+    urls[provider] = workspaceWebhookUrl({
+      publicBaseUrl: options.publicBaseUrl,
+      prefix: options.httpPrefix,
+      provider,
+      tenantId,
+    })
+  }
+  if (features.includes('resend')) add('resend')
+  if (features.includes('ses')) add('ses')
+  if (features.includes('twilio-sms') || features.includes('twilio-whatsapp')) add('twilio')
+  if (features.includes('telegram')) add('telegram')
+  return urls
+}
+
 export function createRuntimeConfig(options: {
   databaseUrl: string
   installFeatures: FeatureId[]
+  publicBaseUrl?: string
+  httpPrefix?: string
 }): RuntimeConfigApi {
   async function resolve(tenantId?: string): Promise<ConfigGetResult> {
     const resolved = await resolveEffectiveFeatures({
@@ -63,6 +87,7 @@ export function createRuntimeConfig(options: {
         tenantId,
         features: resolved.features,
       }),
+      ...(tenantId ? { webhookUrls: webhookUrlsFor(resolved.features, tenantId, options) } : {}),
     }
   }
 

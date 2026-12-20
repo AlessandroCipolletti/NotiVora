@@ -10,6 +10,7 @@ import { normalizeEmailAddress } from '../suppressions.js'
 import { enrichResendInboundPayload, finishResendInbound, storeResendInbound } from './resend-inbound.js'
 import { resolveResendWebhookSecret, type FetchLike, type ResendCredentials } from './resend.js'
 import { verifySvixSignature } from './svix.js'
+import { tenantNotificationSql } from './tenant-webhook.js'
 
 export interface ResendWebhookResult {
   status: number
@@ -71,14 +72,16 @@ async function applyEvent(options: {
   driver: SqlDriver
   payload: unknown
   receivedAt: string
+  tenantId?: string
 }): Promise<void> {
   const type = eventType(options.payload)
   const messageId = emailId(options.payload)
   if (!messageId) return
+  const tenant = tenantNotificationSql('notification_id', options.tenantId)
   const delivery = await options.driver.get<DeliveryMatch>(
     `SELECT id, address, status FROM notivora_deliveries
-     WHERE provider_message_id = ? AND channel = 'email'`,
-    [messageId],
+     WHERE provider_message_id = ? AND channel = 'email'${tenant.sql}`,
+    [messageId, ...tenant.params],
   )
   if (!delivery) return
   if (type === 'email.delivered') {
@@ -101,8 +104,8 @@ async function applyEvent(options: {
   await options.driver.run(
     `UPDATE notivora_deliveries
      SET status = 'cancelled'
-     WHERE status = 'queued' AND channel = 'email' AND lower(address) = ? AND id != ?`,
-    [address, delivery.id],
+     WHERE status = 'queued' AND channel = 'email' AND lower(address) = ? AND id != ?${tenant.sql}`,
+    [address, delivery.id, ...tenant.params],
   )
 }
 
@@ -164,6 +167,7 @@ export async function handleResendWebhook(options: {
   includeEnv?: boolean
   fetch?: FetchLike
   onReply?: OnReply
+  tenantId?: string
 }): Promise<ResendWebhookResult> {
   const clock = options.clock ?? systemClock
   const enabled = await isResendWebhookEnabled({
@@ -176,8 +180,10 @@ export async function handleResendWebhook(options: {
   const secret = await resolveResendWebhookSecret({
     databaseUrl: options.databaseUrl,
     installFeatures: options.installFeatures,
-    fallback: options.fallback?.webhookSecret,
-    includeEnv: options.includeEnv,
+    tenantId: options.tenantId,
+    tenantOnly: options.tenantId !== undefined,
+    fallback: options.tenantId !== undefined ? undefined : options.fallback?.webhookSecret,
+    includeEnv: options.tenantId !== undefined ? false : options.includeEnv,
   })
   const valid =
     Boolean(secret) &&
@@ -222,6 +228,7 @@ export async function handleResendWebhook(options: {
       fallback: options.fallback,
       includeEnv: options.includeEnv,
       fetch: options.fetch,
+      tenantId: options.tenantId,
     })
   }
   let reply: ReplyEvent | undefined
@@ -235,12 +242,18 @@ export async function handleResendWebhook(options: {
           [eventId, receivedAt],
         )
         if (correlate) {
-          const stored = await storeResendInbound({ driver: tx, payload, eventId, now: receivedAt })
+          const stored = await storeResendInbound({
+            driver: tx,
+            payload,
+            eventId,
+            now: receivedAt,
+            tenantId: options.tenantId,
+          })
           reply = stored.event
           notify = stored.notify
           return
         }
-        if (!inbound) await applyEvent({ driver: tx, payload, receivedAt })
+        if (!inbound) await applyEvent({ driver: tx, payload, receivedAt, tenantId: options.tenantId })
       })
     } catch (error) {
       if (!isUniqueConflict(error)) throw error

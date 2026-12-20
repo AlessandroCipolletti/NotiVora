@@ -1,6 +1,7 @@
 import { NotivoraError } from '../errors.js'
 import type { FeatureId } from '../features/ids.js'
 import { resolveEffectiveFeatures, resolveProviderCredentials } from '../runtime/secrets.js'
+import { readTenantOnlySecrets } from './tenant-webhook.js'
 import type { TransportAdapter, TransportMessage, TransportResult } from '../send/types.js'
 
 export const RESEND_EMAILS_URL = 'https://api.resend.com/emails'
@@ -56,9 +57,21 @@ export async function requireResendCredentials(options: {
 export async function resolveResendWebhookSecret(options: {
   databaseUrl: string
   installFeatures: FeatureId[]
+  tenantId?: string
+  tenantOnly?: boolean
   fallback?: string
   includeEnv?: boolean
 }): Promise<string | null> {
+  if (options.tenantOnly) {
+    if (!options.tenantId) return null
+    const stored = await readTenantOnlySecrets({
+      databaseUrl: options.databaseUrl,
+      tenantId: options.tenantId,
+      provider: 'resend',
+    })
+    const secret = trim(stored.NOTIVORA_RESEND_WEBHOOK_SECRET)
+    return secret || null
+  }
   const stored = await resolveProviderCredentials({
     databaseUrl: options.databaseUrl,
     installFeatures: options.installFeatures,
@@ -73,9 +86,20 @@ export async function resolveResendApiKey(options: {
   databaseUrl: string
   installFeatures: FeatureId[]
   tenantId?: string
+  tenantOnly?: boolean
   fallback?: string
   includeEnv?: boolean
 }): Promise<string | null> {
+  if (options.tenantOnly) {
+    if (!options.tenantId) return null
+    const stored = await readTenantOnlySecrets({
+      databaseUrl: options.databaseUrl,
+      tenantId: options.tenantId,
+      provider: 'resend',
+    })
+    const apiKey = trim(stored.NOTIVORA_RESEND_API_KEY)
+    return apiKey || null
+  }
   const stored = await resolveProviderCredentials({
     databaseUrl: options.databaseUrl,
     installFeatures: options.installFeatures,

@@ -292,6 +292,8 @@ test('runtime-config doc and features list JSON agree', async () => {
         [...feature.env].filter((key) => key !== 'NOTIVORA_PUBLIC_BASE_URL'),
       )
     }
+    if (feature.webhookPath) assert.equal(doc.includes(feature.webhookPath), true)
+    if (feature.tenantWebhookPath) assert.equal(doc.includes(feature.tenantWebhookPath), true)
   }
   assert.match(doc, /workspace secret, install secret, environment/)
   assert.match(doc, /configured: true/)

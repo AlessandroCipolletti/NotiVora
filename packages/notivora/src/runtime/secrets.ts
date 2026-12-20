@@ -16,6 +16,7 @@ export interface ResolveSecretOptions {
   tenantId?: string
   provider: ProviderId
   includeEnv?: boolean
+  tenantOnly?: boolean
 }
 
 export async function resolveEffectiveFeatures(options: {
@@ -53,6 +54,7 @@ export async function resolveProviderCredentials(options: ResolveSecretOptions):
       const tenant = await readProviderSecret(driver, 'tenant', options.tenantId, options.provider)
       if (tenant) Object.assign(merged, tenant)
     }
+    if (options.tenantOnly) return merged
     const install = await readProviderSecret(driver, 'install', INSTALL_TENANT, options.provider)
     if (install) {
       for (const [key, value] of Object.entries(install)) {

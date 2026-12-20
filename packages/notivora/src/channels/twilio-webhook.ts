@@ -12,6 +12,7 @@ import { parseTwilioForm, verifyTwilioSignature } from './twilio-signature.js'
 import type { TwilioSmsCredentials } from './twilio-sms.js'
 import { storeWhatsAppInbound, touchWhatsAppSession } from './whatsapp-inbound.js'
 import type { TwilioWhatsAppCredentials } from './twilio-whatsapp.js'
+import { readTenantOnlySecrets, tenantNotificationSql } from './tenant-webhook.js'
 
 export interface TwilioWebhookResult {
   status: number
@@ -44,9 +45,26 @@ function inboundText(body: string): string | null {
 export async function resolveTwilioAuthToken(options: {
   databaseUrl: string
   installFeatures: FeatureId[]
+  tenantId?: string
+  tenantOnly?: boolean
   fallback?: string
   includeEnv?: boolean
 }): Promise<string | null> {
+  if (options.tenantOnly) {
+    if (!options.tenantId) return null
+    const sms = await readTenantOnlySecrets({
+      databaseUrl: options.databaseUrl,
+      tenantId: options.tenantId,
+      provider: 'twilio-sms',
+    })
+    const whatsapp = await readTenantOnlySecrets({
+      databaseUrl: options.databaseUrl,
+      tenantId: options.tenantId,
+      provider: 'twilio-whatsapp',
+    })
+    const token = sms.NOTIVORA_TWILIO_AUTH_TOKEN?.trim() || whatsapp.NOTIVORA_TWILIO_AUTH_TOKEN?.trim() || ''
+    return token || null
+  }
   const sms = await resolveProviderCredentials({
     databaseUrl: options.databaseUrl,
     installFeatures: options.installFeatures,
@@ -149,15 +167,18 @@ export async function findOpenSmsWindows(options: {
   driver: SqlDriver
   from: string
   now: string
+  tenantId?: string
 }): Promise<OpenSmsWindow[]> {
   const phone = usablePhone(options.from)
   if (!phone) return []
+  const tenant = tenantNotificationSql('w.notification_id', options.tenantId)
   const windows = await options.driver.all<OpenSmsWindow & { delivery_address: string | null }>(
     `SELECT w.id, w.notification_id, w.subject_id, w.policy, w.accept, w.status, w.expires_at, w.address,
             d.address AS delivery_address
      FROM notivora_reply_windows w
      JOIN notivora_deliveries d ON d.notification_id = w.notification_id
-     WHERE w.status = 'open' AND d.channel = 'sms'`,
+     WHERE w.status = 'open' AND d.channel = 'sms'${tenant.sql}`,
+    tenant.params,
   )
   const open: OpenSmsWindow[] = []
   const seen = new Set<string>()
@@ -174,9 +195,11 @@ export async function findOpenSmsWindows(options: {
   return open
 }
 
-async function subjectForPhone(driver: SqlDriver, phone: string): Promise<string> {
+async function subjectForPhone(driver: SqlDriver, phone: string, tenantId?: string): Promise<string> {
+  const tenant = tenantNotificationSql('notification_id', tenantId)
   const rows = await driver.all<{ subject_id: string; address: string | null }>(
-    `SELECT DISTINCT subject_id, address FROM notivora_deliveries WHERE channel = 'sms'`,
+    `SELECT DISTINCT subject_id, address FROM notivora_deliveries WHERE channel = 'sms'${tenant.sql}`,
+    tenant.params,
   )
   const subjects = [
     ...new Set(
@@ -192,16 +215,22 @@ async function storeTwilioInbound(options: {
   body: string
   eventId: string
   now: string
+  tenantId?: string
 }): Promise<{ event: ReplyEvent; notify: boolean }> {
   if (!(await tableExists(options.driver, 'notivora_inbound_messages'))) {
     throw new NotivoraError('FEATURE_NOT_ENABLED', 'Feature "replies" is not enabled.')
   }
   const phone = normalizePhone(options.from) ?? usablePhone(options.from) ?? ''
-  const windows = await findOpenSmsWindows({ driver: options.driver, from: options.from, now: options.now })
+  const windows = await findOpenSmsWindows({
+    driver: options.driver,
+    from: options.from,
+    now: options.now,
+    tenantId: options.tenantId,
+  })
   const chosen = windows.length === 1 ? windows[0] : undefined
   const correlation = chosen ? 'latest_open_window' : 'ambiguous'
   const text = inboundText(options.body)
-  const subjectId = chosen?.subject_id ?? (await subjectForPhone(options.driver, phone))
+  const subjectId = chosen?.subject_id ?? (await subjectForPhone(options.driver, phone, options.tenantId))
   await options.driver.run(
     `INSERT INTO notivora_inbound_messages
       (id, window_id, notification_id, subject_id, channel, correlation, text, media_json, provider, provider_event_id, created_at)
@@ -248,6 +277,7 @@ export async function handleTwilioWebhook(options: {
   whatsappFallback?: Partial<TwilioWhatsAppCredentials>
   includeEnv?: boolean
   onReply?: OnReply
+  tenantId?: string
 }): Promise<TwilioWebhookResult> {
   const clock = options.clock ?? systemClock
   const enabled = await isTwilioWebhookEnabled({
@@ -261,8 +291,10 @@ export async function handleTwilioWebhook(options: {
   const token = await resolveTwilioAuthToken({
     databaseUrl: options.databaseUrl,
     installFeatures: options.installFeatures,
-    fallback: options.fallback?.authToken || options.whatsappFallback?.authToken,
-    includeEnv: options.includeEnv,
+    tenantId: options.tenantId,
+    tenantOnly: options.tenantId !== undefined,
+    fallback: options.tenantId !== undefined ? undefined : options.fallback?.authToken || options.whatsappFallback?.authToken,
+    includeEnv: options.tenantId !== undefined ? false : options.includeEnv,
   })
   const valid =
     Boolean(token) &&
@@ -309,7 +341,7 @@ export async function handleTwilioWebhook(options: {
           [whatsappFrom ? 'twilio-whatsapp' : 'twilio', eventId, receivedAt],
         )
         if (whatsappFrom) {
-          await touchWhatsAppSession({ driver: tx, from, now: receivedAt })
+          await touchWhatsAppSession({ driver: tx, from, now: receivedAt, tenantId: options.tenantId })
           if (!correlate) return
           const stored = await storeWhatsAppInbound({
             driver: tx,
@@ -318,6 +350,7 @@ export async function handleTwilioWebhook(options: {
             params,
             eventId,
             now: receivedAt,
+            tenantId: options.tenantId,
           })
           reply = stored.event
           notify = stored.notify
@@ -330,6 +363,7 @@ export async function handleTwilioWebhook(options: {
           body: params.Body ?? '',
           eventId,
           now: receivedAt,
+          tenantId: options.tenantId,
         })
         reply = stored.event
         notify = stored.notify

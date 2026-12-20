@@ -142,6 +142,7 @@ export async function storeSesInbound(options: {
   payload: unknown
   eventId: string
   now: string
+  tenantId?: string
 }): Promise<{ event: ReplyEvent; notify: boolean }> {
   if (!(await tableExists(options.driver, 'notivora_inbound_messages'))) {
     throw new NotivoraError('FEATURE_NOT_ENABLED', 'Feature "replies" is not enabled.')
@@ -150,6 +151,7 @@ export async function storeSesInbound(options: {
     driver: options.driver,
     payload: sesInboundPayload(options.payload),
     now: options.now,
+    tenantId: options.tenantId,
   })
   await options.driver.run(
     `INSERT INTO notivora_inbound_messages

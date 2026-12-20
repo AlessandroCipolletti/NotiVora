@@ -1,6 +1,6 @@
 # Twilio SMS
 
-Feature `twilio-sms` sends SMS with `fetch` to `POST https://api.twilio.com/2010-04-01/Accounts/<sid>/Messages.json`. Do not add the `twilio` npm package. `POST /notivora/webhooks/twilio` is mounted when `twilio-sms` is selected. It does not use `authenticate`.
+Feature `twilio-sms` sends SMS with `fetch` to `POST https://api.twilio.com/2010-04-01/Accounts/<sid>/Messages.json`. Do not add the `twilio` npm package. `POST /notivora/webhooks/twilio` is mounted when `twilio-sms` is selected. `POST /notivora/webhooks/twilio/:tenantId` is the workspace path. The routes do not use `authenticate`.
 
 The account SID is `NOTIVORA_TWILIO_ACCOUNT_SID`. The auth token is `NOTIVORA_TWILIO_AUTH_TOKEN`. `From` is `NOTIVORA_TWILIO_SMS_FROM`. Read each value from the workspace secret, then the install secret, then the environment. The send input cannot override `From`. Never log the token. Doctor reports `twilioConfigured` and never includes the token.
 
@@ -14,7 +14,7 @@ Selecting `twilio-sms` migrates `notivora_suppressions` and `notivora_provider_e
 
 ## Webhooks
 
-Verify `X-Twilio-Signature` over the full URL plus the form parameters with `NOTIVORA_TWILIO_AUTH_TOKEN`. The URL is the public URL Twilio posted to, including the query string. Read that token from the install secret, then the environment. A workspace token does not validate this install path. A missing or bad signature returns 401 `{ code: 'INBOUND_SIGNATURE_INVALID' }` and writes no row. Never log the token or `Body`.
+Verify `X-Twilio-Signature` over the full URL plus the form parameters with `NOTIVORA_TWILIO_AUTH_TOKEN`. The URL is the public URL Twilio posted to, including the query string. The install path reads that token from the install secret, then the environment. A workspace token does not validate this install path. The workspace path reads only that workspace's token. A missing or bad signature returns 401 `{ code: 'INBOUND_SIGNATURE_INVALID' }` and writes no row. Never log the token or `Body`.
 
 Read `MessageSid`, `From`, `To`, and `Body`. Dedup on `notivora_provider_events` with provider `twilio` and `event_id` = `MessageSid`. A duplicate returns 200 and does not call `onReply` again.
 

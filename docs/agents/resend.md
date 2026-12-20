@@ -12,7 +12,7 @@ Selecting `resend` migrates `notivora_suppressions` and `notivora_provider_event
 
 ## Webhooks
 
-`POST /notivora/webhooks/resend` is mounted when `resend` is selected for the install or for any workspace. The route does not use `authenticate`. Verify `svix-id`, `svix-timestamp`, and `svix-signature` against `NOTIVORA_RESEND_WEBHOOK_SECRET`. Read that secret from the install secret, then the environment. A workspace secret does not validate this install path. A missing or bad signature returns 401 `{ code: 'INBOUND_SIGNATURE_INVALID' }` and writes no row. A timestamp more than 5 minutes away from now is rejected.
+`POST /notivora/webhooks/resend` is mounted when `resend` is selected for the install or for any workspace. `POST /notivora/webhooks/resend/:tenantId` is the workspace path. The routes do not use `authenticate`. Verify `svix-id`, `svix-timestamp`, and `svix-signature` against `NOTIVORA_RESEND_WEBHOOK_SECRET`. The install path reads that secret from the install secret, then the environment. A workspace secret does not validate the install path. The workspace path reads only that workspace's secret. A missing or bad signature returns 401 `{ code: 'INBOUND_SIGNATURE_INVALID' }` and writes no row. A timestamp more than 5 minutes away from now is rejected.
 
 The event id is `svix-id`, or the payload id when that header is absent. Insert `notivora_provider_events` with `provider = 'resend'`. A duplicate event id returns 200 and does not apply the event again.
 
