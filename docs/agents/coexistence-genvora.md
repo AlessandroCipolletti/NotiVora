@@ -1,6 +1,6 @@
 # GenVora coexistence
 
-GenVora is generation. NotiVora is delivery. NotiVora does not import `genvora` and does not subscribe to GenVora events. The host calls `send` from the GenVora job result handler it already has.
+GenVora is generation. NotiVora is delivery. NotiVora does not import `genvora` and does not subscribe to GenVora events. The host calls `send` from the GenVora job result handler it already has. GenVora does not depend on NotiVora.
 
 The same database URL is allowed. Table prefixes differ. Env prefixes differ. HTTP mounts differ.
 

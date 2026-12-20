@@ -39,19 +39,26 @@ const REQUIRED_ADRS = [
 ]
 
 const REQUIRED_LLMS_PHRASES = [
-  'Headless notification SDK, no account, no control plane.',
-  'AuthVora is identity',
-  'Payvora is money',
-  'Filevora is files',
-  'GenVora is generation',
-  'NotiVora is delivery',
-  'Packages do not import each other.',
+  'Self-hosted notifications.',
+  'No NotiVora account and no hosted control plane.',
+  'Subject id is the host user id.',
+  'Tenant id is the host tenant id.',
+  'Payvora `accountId` is that tenant id when the host uses that mapping.',
+  'No package imports the others.',
   'Presets inbox, transactional-email, product, workspace, and interactive are tested',
+  '`all` is not the suggested install.',
+  'At most one email provider and at most one SMS provider per workspace.',
+  'Zero of either is valid.',
+  'docs/agents/runtime-config.md',
   'features list --json',
   'inspect --json',
   'init --preset <name> --dry-run',
   'migrate',
   'doctor --json',
+  'Do not create notification tables.',
+  'Do not call a provider from the host.',
+  'Do not loop `send` for members.',
+  'Do not mark a feature tested in the host app.',
 ]
 
 const TESTED_ALLOWLIST = {
@@ -526,12 +533,41 @@ for (const preset of UNTESTED_PRESETS) {
 }
 {
   const { readFileSync: readPage } = await import('node:fs')
-  const { renderPresetPage, presetPagePath } = await import('./preset-pages.mjs')
-  for (const preset of ['product', 'workspace', 'interactive']) {
+  const { renderPresetPage, presetPagePath, GENERATED_PRESETS, assertPageMatchesRegistry, renderPresetIndex, presetIndexPath } =
+    await import('./preset-pages.mjs')
+  for (const preset of GENERATED_PRESETS) {
     const page = readPage(presetPagePath(preset), 'utf8')
+    try {
+      assertPageMatchesRegistry(preset, page)
+    } catch (error) {
+      fail(error instanceof Error ? error.message : String(error))
+    }
     if (page !== renderPresetPage(preset)) {
       fail(`${preset} preset page must match the registry generator.`)
     }
+  }
+  if (!existsSync(presetIndexPath())) fail('docs/agents/presets/README.md is missing.')
+  if (readPage(presetIndexPath(), 'utf8') !== renderPresetIndex()) {
+    fail('preset index must match the registry generator.')
+  }
+}
+{
+  const { FEATURE_IDS } = await import('../packages/notivora/dist/features/registry.js')
+  const { featureListReport } = await import('../packages/notivora/dist/features/list.js')
+  const { FEATURES } = await import('../packages/notivora/dist/features/registry.js')
+  const { assertFeatureConfigure, featureDocsPath } = await import('./feature-configure.mjs')
+  const report = featureListReport()
+  for (const featureId of FEATURE_IDS) {
+    const docs = FEATURES[featureId].docs
+    if (!existsSync(path.join(root, docs))) fail(`${docs} is missing.`)
+    const page = readFileSync(featureDocsPath(featureId), 'utf8')
+    try {
+      assertFeatureConfigure(featureId, page)
+    } catch (error) {
+      fail(error instanceof Error ? error.message : String(error))
+    }
+    const feature = report.features.find((entry) => entry.id === featureId)
+    if (!feature) fail(`features list is missing ${featureId}.`)
   }
 }
 
@@ -756,6 +792,25 @@ if (!skill.includes('`product`') || !skill.includes('`workspace`') || !skill.inc
 if (!skill.includes('Other channels are not tested')) {
   fail('the skill must say that other channels are not tested.')
 }
+if (!skill.includes('## Present and not tested')) {
+  fail('the skill must keep untested combinations under Present and not tested.')
+}
+if (!skill.includes('## Configure')) {
+  fail('the skill must contain a Configure section.')
+}
+for (const phrase of [
+  'config.setFeatures',
+  'config.setSecret',
+  'configureScope',
+  'does not import AuthVora',
+  'docs/agents/runtime-config.md',
+  'Do not build that page inside NotiVora.',
+]) {
+  if (!skill.includes(phrase)) fail(`the skill Configure section must contain: ${phrase}`)
+}
+if (skill.includes('| `all` | tested |')) {
+  fail('the skill must not list preset all as tested.')
+}
 if (/resend[^\n]*tested|tested[^\n]*resend/i.test(skill)) {
   fail('the skill must not name Resend as tested.')
 }
@@ -850,6 +905,82 @@ for (const name of ENTRY_POINTS) {
 
 for (const relativePath of REQUIRED_LLMS_LINKS) {
   if (!existsSync(path.join(root, relativePath))) fail(`required agent page is missing: ${relativePath}`)
+}
+
+if (!existsSync(path.join(root, 'docs/agents/runtime-config.md'))) {
+  fail('docs/agents/runtime-config.md is missing.')
+}
+const runtimeConfig = readFileSync(path.join(root, 'docs/agents/runtime-config.md'), 'utf8')
+for (const phrase of [
+  'config.setFeatures',
+  'config.setSecret',
+  'configured: true',
+  'configureScope',
+  'POST /notivora/webhooks/resend/:tenantId',
+  'POST /notivora/webhooks/ses/:tenantId',
+  'POST /notivora/webhooks/twilio/:tenantId',
+  'POST /notivora/webhooks/telegram/:tenantId',
+]) {
+  if (!runtimeConfig.includes(phrase)) fail(`runtime-config.md must contain: ${phrase}`)
+}
+if (/re_[A-Za-z0-9]{8,}|sk_live_|replace-with-host-secret|Bearer [A-Za-z0-9._-]{12,}/.test(runtimeConfig)) {
+  fail('runtime-config.md must name no secret value.')
+}
+if (!llms.includes('docs/agents/runtime-config.md')) {
+  const llmsFullPath = path.join(root, 'llms-full.txt')
+  if (!skill.includes('docs/agents/runtime-config.md') || !existsSync(llmsFullPath)) {
+    fail('runtime-config.md must appear in llms.txt, or in both the skill and llms-full.txt.')
+  }
+  const llmsFull = readFileSync(llmsFullPath, 'utf8')
+  if (!llmsFull.includes('docs/agents/runtime-config.md')) {
+    fail('llms-full.txt must contain docs/agents/runtime-config.md when llms.txt omits it.')
+  }
+}
+
+if (!existsSync(path.join(root, 'docs/limitations.md'))) fail('docs/limitations.md is missing.')
+const limitations = readFileSync(path.join(root, 'docs/limitations.md'), 'utf8')
+for (const phrase of [
+  'hosted control plane',
+  'settings UI',
+  'runtime config API is in scope and is admin-only',
+  'Marketing mail',
+  'digests',
+  'quiet hours',
+  'APNs',
+  'FCM',
+  'Vonage WhatsApp',
+  'Direct Meta WhatsApp',
+  'Redis',
+  'Per-user Slack OAuth',
+  'Live progress streams',
+  'Classic inbox is in scope and is the `inbox` preset.',
+]) {
+  if (!limitations.includes(phrase)) fail(`limitations.md must contain: ${phrase}`)
+}
+
+if (!existsSync(path.join(root, 'docs/agents/errors.md'))) fail('docs/agents/errors.md is missing.')
+const errorsPage = readFileSync(path.join(root, 'docs/agents/errors.md'), 'utf8')
+for (const code of [
+  'FEATURES_NOT_CONFIGURED',
+  'PROVIDER_GROUP_CONFLICT',
+  'FEATURE_NOT_ENABLED',
+  'TEMPLATE_UNKNOWN',
+  'PREFERENCE_LOCKED',
+  'SUPPRESSED',
+  'AUDIENCE_TOO_LARGE',
+  'REPLY_REQUIRES_SINGLE_RECIPIENT',
+  'ACTION_EXPIRED',
+  'ACTION_ALREADY_TAKEN',
+  'INBOUND_SIGNATURE_INVALID',
+  'WHATSAPP_TEMPLATE_REQUIRED',
+  'PEER_MISSING',
+  'DATABASE_URL_MISSING',
+  'CONFIG_SECRET_MISSING',
+  'FORBIDDEN',
+  'PROVIDER_NOT_CONFIGURED',
+  'MCP_PEER_MISSING',
+]) {
+  if (!errorsPage.includes(code)) fail(`errors.md must list ${code}.`)
 }
 
 if (!llms.includes('## ADRs')) fail('llms.txt must contain an ADRs heading.')

@@ -92,3 +92,15 @@ await notifications.send({
   expectsReply: true,
 })
 ```
+
+## Configure
+
+- Feature id: `replies`
+- tested: true
+- Env keys: `NOTIVORA_INBOUND_BASE_URL`
+- Secret field names: none
+- Enable with `NOTIVORA_FEATURES`.
+- Enable for one workspace with `config.setFeatures`.
+- Webhook path: none
+- Workspace webhook path: none
+- Do not add a second client for this provider.

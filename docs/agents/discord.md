@@ -33,4 +33,12 @@ Tests pass a fake `fetch` to `createNotivora`. They never open a socket. Preset 
 
 ## Configure
 
-`discord` is enabled by `NOTIVORA_FEATURES` that includes `discord`. An admin may later store `NOTIVORA_DISCORD_PUBLIC_KEY` through the runtime secret API when actions or replies are also selected. Reads return only `configured`.
+- Feature id: `discord`
+- tested: true
+- Env keys: `NOTIVORA_DISCORD_PUBLIC_KEY`
+- Secret field names: `NOTIVORA_DISCORD_PUBLIC_KEY`
+- Enable with `NOTIVORA_FEATURES`.
+- Enable for one workspace with `config.setFeatures`.
+- Webhook path: none
+- Workspace webhook path: none
+- Do not add a second client for this provider.

@@ -36,4 +36,12 @@ Tests pass a fake `fetch` to `createNotivora`. They never open a socket. Preset 
 
 ## Configure
 
-`telegram` is enabled by `NOTIVORA_FEATURES` that includes `telegram`. An admin may later store `NOTIVORA_TELEGRAM_BOT_TOKEN`, `NOTIVORA_TELEGRAM_WEBHOOK_SECRET`, and `NOTIVORA_TELEGRAM_BOT_USERNAME` through the runtime secret API. Reads return only `configured`.
+- Feature id: `telegram`
+- tested: true
+- Env keys: `NOTIVORA_TELEGRAM_BOT_TOKEN`, `NOTIVORA_TELEGRAM_WEBHOOK_SECRET`, `NOTIVORA_TELEGRAM_BOT_USERNAME`
+- Secret field names: `NOTIVORA_TELEGRAM_BOT_TOKEN`, `NOTIVORA_TELEGRAM_WEBHOOK_SECRET`, `NOTIVORA_TELEGRAM_BOT_USERNAME`
+- Enable with `NOTIVORA_FEATURES`.
+- Enable for one workspace with `config.setFeatures`.
+- Webhook path: `POST /notivora/webhooks/telegram`
+- Workspace webhook path: `POST /notivora/webhooks/telegram/:tenantId`
+- Do not add a second client for this provider.

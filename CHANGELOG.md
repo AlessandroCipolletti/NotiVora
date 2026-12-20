@@ -88,6 +88,8 @@
 - Mark preset `interactive` tested after every member feature is tested. Generate the preset page from the registry.
 - Write action and reply callbacks on interactive init, pass `NOTIVORA_PUBLIC_BASE_URL`, and cover the preset with a recipe.
 - Keep generated init modules parseable, reject `expectsReply` on an interactive audience, and let the first owner consume win.
+- Lock the agent surface: rewrite `llms.txt`, generate every preset page and feature Configure section from the registry, expose diagnostic MCP tools, and document limitations and errors.
+- Compare preset pages to `features list --json`, include core env in that catalog, and keep MCP doctor output free of planted secrets.
 
 ## 0.0.0 - 2026-12-19
 

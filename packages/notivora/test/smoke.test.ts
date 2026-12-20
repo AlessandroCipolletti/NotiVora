@@ -32,7 +32,7 @@ test('CLI help exits 0 for --help and for no args', () => {
   for (const args of [[], ['--help']]) {
     const result = spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8' })
     assert.equal(result.status, 0)
-    for (const command of ['inspect', 'init', 'doctor', 'manifest', 'features', 'migrate', 'dispatch']) {
+    for (const command of ['inspect', 'init', 'doctor', 'manifest', 'features', 'migrate', 'dispatch', 'mcp']) {
       assert.match(result.stdout, new RegExp(command))
     }
   }

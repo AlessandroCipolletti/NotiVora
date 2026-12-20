@@ -39,4 +39,12 @@ Tests pass a fake `fetch` to `createNotivora`. They never open a socket. The inb
 
 ## Configure
 
-`brevo` is enabled by `NOTIVORA_FEATURES` that includes `brevo`. An admin may later store `NOTIVORA_BREVO_API_KEY`, `NOTIVORA_EMAIL_FROM`, and optional `NOTIVORA_EMAIL_FROM_NAME` through the runtime secret API. Reads return only `configured`.
+- Feature id: `brevo`
+- tested: true
+- Env keys: `NOTIVORA_BREVO_API_KEY`, `NOTIVORA_EMAIL_FROM`, `NOTIVORA_EMAIL_FROM_NAME`
+- Secret field names: `NOTIVORA_BREVO_API_KEY`, `NOTIVORA_EMAIL_FROM`, `NOTIVORA_EMAIL_FROM_NAME`
+- Enable with `NOTIVORA_FEATURES`.
+- Enable for one workspace with `config.setFeatures`.
+- Webhook path: none
+- Workspace webhook path: none
+- Do not add a second client for this provider.

@@ -12,15 +12,21 @@ This preset adds Resend mail, templates, and preferences to the inbox.
 - `preferences`
 - core (always on)
 
-`notivora features list --json` is the catalog. Preset `transactional-email` selects those ids.
+`notivora features list --json` is the catalog. Preset `transactional-email` selects those ids. It reports 9 tables and 9 routes.
 
 ## Tables migrate creates
 
-Migrate creates the inbox core tables plus:
+Migrate creates these tables:
 
-- `notivora_preferences`
+- `notivora_schema_migrations`
+- `notivora_features`
+- `notivora_feature_config`
+- `notivora_provider_secrets`
+- `notivora_notifications`
+- `notivora_deliveries`
 - `notivora_suppressions`
 - `notivora_provider_events`
+- `notivora_preferences`
 
 ## Host tables not to create
 
@@ -38,11 +44,11 @@ Do not create these host tables:
 - `GET /notivora/inbox`
 - `POST /notivora/inbox/:deliveryId/read`
 - `POST /notivora/inbox/read-all`
+- `POST /notivora/webhooks/resend`
 - `GET /notivora/preferences`
 - `PUT /notivora/preferences`
 - `GET /notivora/unsubscribe/:token`
 - `POST /notivora/unsubscribe/:token`
-- `POST /notivora/webhooks/resend`
 
 ## Env
 
@@ -51,6 +57,7 @@ Do not create these host tables:
 - `NOTIVORA_RESEND_API_KEY`
 - `NOTIVORA_EMAIL_FROM`
 - `NOTIVORA_RESEND_WEBHOOK_SECRET`
+- `NOTIVORA_REPLY_DOMAIN`
 - `NOTIVORA_UNSUBSCRIBE_SECRET`
 - `NOTIVORA_UNSUBSCRIBE_BASE_URL`
 

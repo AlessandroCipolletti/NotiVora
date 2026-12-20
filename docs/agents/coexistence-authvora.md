@@ -1,6 +1,6 @@
 # AuthVora coexistence
 
-AuthVora still issues the token. NotiVora only delivers. The host assigns `sendMail`. NotiVora does not import `authvora`.
+AuthVora still issues the token. NotiVora only delivers. The host assigns `sendMail`. NotiVora does not import `authvora`. AuthVora does not depend on NotiVora.
 
 ```ts
 import { createNotivora, createAuthvoraSendMail } from 'notivora/server'

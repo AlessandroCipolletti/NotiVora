@@ -1,6 +1,6 @@
 # Payvora coexistence
 
-Payvora is money. NotiVora is delivery. NotiVora does not import `payvora` and does not read Payvora events. The host calls `send` from the Payvora handler it already has.
+Payvora is money. NotiVora is delivery. NotiVora does not import `payvora` and does not read Payvora events. The host calls `send` from the Payvora handler it already has. Payvora does not depend on NotiVora.
 
 The same database URL is allowed. Table prefixes differ. Env prefixes differ. HTTP mounts differ.
 

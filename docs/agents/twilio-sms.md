@@ -38,4 +38,12 @@ Tests pass a fake `fetch` to `createNotivora`. They never open a socket. Preset 
 
 ## Configure
 
-`twilio-sms` is enabled by `NOTIVORA_FEATURES` that includes `twilio-sms`. An admin may later store `NOTIVORA_TWILIO_ACCOUNT_SID`, `NOTIVORA_TWILIO_AUTH_TOKEN`, and `NOTIVORA_TWILIO_SMS_FROM` through the runtime secret API. Reads return only `configured`.
+- Feature id: `twilio-sms`
+- tested: true
+- Env keys: `NOTIVORA_TWILIO_ACCOUNT_SID`, `NOTIVORA_TWILIO_AUTH_TOKEN`, `NOTIVORA_TWILIO_SMS_FROM`
+- Secret field names: `NOTIVORA_TWILIO_ACCOUNT_SID`, `NOTIVORA_TWILIO_AUTH_TOKEN`, `NOTIVORA_TWILIO_SMS_FROM`
+- Enable with `NOTIVORA_FEATURES`.
+- Enable for one workspace with `config.setFeatures`.
+- Webhook path: `POST /notivora/webhooks/twilio`
+- Workspace webhook path: `POST /notivora/webhooks/twilio/:tenantId`
+- Do not add a second client for this provider.

@@ -38,4 +38,12 @@ The same functions are on the handler. A host that only mounts the handler does 
 
 ## Configure
 
-`web-push` follows the workspace feature set. An admin may later enable it for one workspace through the runtime config API.
+- Feature id: `web-push`
+- tested: true
+- Env keys: `NOTIVORA_VAPID_PUBLIC_KEY`, `NOTIVORA_VAPID_PRIVATE_KEY`, `NOTIVORA_VAPID_SUBJECT`
+- Secret field names: `NOTIVORA_VAPID_PUBLIC_KEY`, `NOTIVORA_VAPID_PRIVATE_KEY`, `NOTIVORA_VAPID_SUBJECT`
+- Enable with `NOTIVORA_FEATURES`.
+- Enable for one workspace with `config.setFeatures`.
+- Webhook path: none
+- Workspace webhook path: none
+- Do not add a second client for this provider.

@@ -34,4 +34,12 @@ When `routing` is not selected, omitted channels still default to `in_app` when 
 
 ## Configure
 
-`routing` is enabled by `NOTIVORA_FEATURES` that includes `routing`. The policy itself is constructor config, not an environment variable.
+- Feature id: `routing`
+- tested: true
+- Env keys: none
+- Secret field names: none
+- Enable with `NOTIVORA_FEATURES`.
+- Enable for one workspace with `config.setFeatures`.
+- Webhook path: none
+- Workspace webhook path: none
+- Do not add a second client for this provider.

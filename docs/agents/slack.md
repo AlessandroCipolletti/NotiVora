@@ -31,4 +31,12 @@ Tests pass a fake `fetch` to `createNotivora`. They never open a socket. Preset 
 
 ## Configure
 
-`slack` is enabled by `NOTIVORA_FEATURES` that includes `slack`. An admin may later store `NOTIVORA_SLACK_SIGNING_SECRET` through the runtime secret API when actions or replies are also selected. Reads return only `configured`.
+- Feature id: `slack`
+- tested: true
+- Env keys: `NOTIVORA_SLACK_SIGNING_SECRET`
+- Secret field names: `NOTIVORA_SLACK_SIGNING_SECRET`
+- Enable with `NOTIVORA_FEATURES`.
+- Enable for one workspace with `config.setFeatures`.
+- Webhook path: none
+- Workspace webhook path: none
+- Do not add a second client for this provider.

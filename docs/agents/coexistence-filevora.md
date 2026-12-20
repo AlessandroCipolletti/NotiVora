@@ -1,6 +1,6 @@
 # Filevora coexistence
 
-Filevora is files. NotiVora is delivery. NotiVora does not import `filevora` and does not subscribe to Filevora events. The host calls `send` from the Filevora completion callback it already has.
+Filevora is files. NotiVora is delivery. NotiVora does not import `filevora` and does not subscribe to Filevora events. The host calls `send` from the Filevora completion callback it already has. Filevora does not depend on NotiVora.
 
 The same database URL is allowed. Table prefixes differ. Env prefixes differ. HTTP mounts differ.
 

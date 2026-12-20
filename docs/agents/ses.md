@@ -36,4 +36,12 @@ Tests inject a fake client. They never call AWS.
 
 ## Configure
 
-`ses` is enabled by `NOTIVORA_FEATURES` that includes `ses`. Install `@aws-sdk/client-sesv2` in the host. An admin may later store the SES keys, `NOTIVORA_EMAIL_FROM`, and `NOTIVORA_REPLY_DOMAIN` through the runtime secret API. Reads return only `configured`.
+- Feature id: `ses`
+- tested: true
+- Env keys: `NOTIVORA_SES_REGION`, `NOTIVORA_SES_ACCESS_KEY_ID`, `NOTIVORA_SES_SECRET_ACCESS_KEY`, `NOTIVORA_EMAIL_FROM`, `NOTIVORA_REPLY_DOMAIN`
+- Secret field names: `NOTIVORA_SES_REGION`, `NOTIVORA_SES_ACCESS_KEY_ID`, `NOTIVORA_SES_SECRET_ACCESS_KEY`, `NOTIVORA_EMAIL_FROM`, `NOTIVORA_REPLY_DOMAIN`
+- Enable with `NOTIVORA_FEATURES`.
+- Enable for one workspace with `config.setFeatures`.
+- Webhook path: `POST /notivora/webhooks/ses`
+- Workspace webhook path: `POST /notivora/webhooks/ses/:tenantId`
+- Do not add a second client for this provider.

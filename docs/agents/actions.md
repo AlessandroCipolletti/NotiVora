@@ -45,4 +45,12 @@ await notifications.send({
 
 ## Configure
 
-`actions` is enabled by `NOTIVORA_FEATURES` that includes `actions`. Set `NOTIVORA_ACTION_SECRET` and `NOTIVORA_PUBLIC_BASE_URL`. An admin may later store `NOTIVORA_ACTION_SECRET` through the runtime secret API. Reads return only `configured`.
+- Feature id: `actions`
+- tested: true
+- Env keys: `NOTIVORA_ACTION_SECRET`, `NOTIVORA_PUBLIC_BASE_URL`
+- Secret field names: `NOTIVORA_ACTION_SECRET`
+- Enable with `NOTIVORA_FEATURES`.
+- Enable for one workspace with `config.setFeatures`.
+- Webhook path: none
+- Workspace webhook path: none
+- Do not add a second client for this provider.

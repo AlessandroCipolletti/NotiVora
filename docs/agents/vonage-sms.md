@@ -28,4 +28,12 @@ Tests pass a fake `fetch` to `createNotivora`. They never open a socket. Preset 
 
 ## Configure
 
-`vonage-sms` is enabled by `NOTIVORA_FEATURES` that includes `vonage-sms`. An admin may later store `NOTIVORA_VONAGE_API_KEY`, `NOTIVORA_VONAGE_API_SECRET`, and `NOTIVORA_VONAGE_SMS_FROM` through the runtime secret API. Reads return only `configured`.
+- Feature id: `vonage-sms`
+- tested: true
+- Env keys: `NOTIVORA_VONAGE_API_KEY`, `NOTIVORA_VONAGE_API_SECRET`, `NOTIVORA_VONAGE_SMS_FROM`
+- Secret field names: `NOTIVORA_VONAGE_API_KEY`, `NOTIVORA_VONAGE_API_SECRET`, `NOTIVORA_VONAGE_SMS_FROM`
+- Enable with `NOTIVORA_FEATURES`.
+- Enable for one workspace with `config.setFeatures`.
+- Webhook path: none
+- Workspace webhook path: none
+- Do not add a second client for this provider.

@@ -34,6 +34,7 @@ export interface FeatureListReport {
   core: {
     tables: readonly string[]
     routes: readonly string[]
+    env: readonly string[]
   }
 }
 
@@ -118,6 +119,7 @@ export function featureListReport(selection?: string | readonly string[] | null)
     core: {
       tables: CORE_FEATURE.tables,
       routes: CORE_FEATURE.routes.filter((route) => route === 'GET /notivora/health'),
+      env: CORE_FEATURE.env,
     },
   }
 }

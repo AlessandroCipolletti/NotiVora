@@ -3,6 +3,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { FEATURE_PRESETS, resolveFeatureSelection } from '../packages/notivora/dist/features/registry.js'
 import { envFor, routesFor, tablesFor } from '../packages/notivora/dist/features/list.js'
+import { applyFeatureConfigure, renderFeatureConfigure } from './feature-configure.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -16,7 +17,9 @@ const STOP_LIST = [
   'Do not publish the package.',
 ]
 
-const GENERATED_PRESETS = ['product', 'workspace', 'interactive']
+export const GENERATED_PRESETS = ['inbox', 'transactional-email', 'product', 'workspace', 'interactive', 'all']
+
+const TESTED_PRESETS = new Set(['inbox', 'transactional-email', 'product', 'workspace', 'interactive'])
 
 const ROUTING_POLICY = `routing: {
     security: { mode: 'all', channels: ['email', 'in_app'] },
@@ -54,7 +57,53 @@ export function assertPageMatchesRegistry(preset, page) {
   }
 }
 
+function extraText(preset) {
+  if (preset === 'inbox') {
+    return 'This is a complete install. An agent can stop here and ship in-app notifications only.'
+  }
+  if (preset === 'transactional-email') {
+    return 'This preset adds Resend mail, templates, and preferences to the inbox.'
+  }
+  if (preset === 'interactive') {
+    return 'This preset adds `actions` and `replies` to `workspace`. Templates stay code objects from `defineTemplates`. A question to one person uses `expectsReply`. A button any owner may press uses `actions`. Do not loop `send` per member.'
+  }
+  if (preset === 'workspace') {
+    return 'This preset adds `audiences` to `product`. Templates stay code objects from `defineTemplates`.'
+  }
+  if (preset === 'all') {
+    return 'Preset `all` is present and not tested. It is not the suggested install. At most one email provider and at most one SMS provider per workspace. This preset selects Resend and Twilio SMS, and it leaves SMTP, SES, Brevo, and Vonage SMS unselected.'
+  }
+  return 'This preset adds Resend mail, templates, preferences, web push, and routing to the inbox. Templates stay code objects from `defineTemplates`.'
+}
+
 function sendExample(preset) {
+  if (preset === 'inbox') {
+    return `\`\`\`ts
+await notifications.send({
+  idempotencyKey: 'invoice-paid:inv_1',
+  to: { subjectId: 'user-1' },
+  category: 'product',
+  channels: ['in_app'],
+  inline: { title: 'Invoice paid', body: 'Thanks' },
+})
+\`\`\`
+
+An \`in_app\` delivery is \`sent\` immediately unless \`sendAt\` is in the future. The inbox lists only \`sent\` rows. \`read_at\` stays null until the subject marks it read.`
+  }
+  if (preset === 'transactional-email') {
+    return `\`\`\`ts
+await notifications.send({
+  idempotencyKey: 'invoice-paid:inv_1',
+  to: { subjectId: 'user-1', email: 'a@example.com' },
+  category: 'transactional',
+  channels: ['email'],
+  template: 'invoice-paid',
+  data: { invoiceId: 'inv_1' },
+})
+\`\`\`
+
+A host that already uses AuthVora assigns \`sendMail\` with \`createAuthvoraSendMail\`. See [AuthVora coexistence](../coexistence-authvora.md). AuthVora still issues the token. NotiVora only delivers.`
+  }
   if (preset === 'interactive') {
     return `Pass \`resolveTenantRecipients\`, a \`routing\` policy, \`onAction\`, and \`onReply\` on \`createNotivora\`. See [audiences](../audiences.md). See [actions](../actions.md). See [replies](../replies.md). A question to one person uses \`expectsReply\`. A button any owner may press uses \`actions\`. Do not loop \`send\` per member.
 
@@ -99,6 +148,19 @@ await notifications.send({
 })
 \`\`\``
   }
+  if (preset === 'all') {
+    return `Pass a \`routing\` policy, \`resolveTenantRecipients\`, \`onAction\`, and \`onReply\` on \`createNotivora\`. Do not treat this page as a tested install.
+
+\`\`\`ts
+await notifications.send({
+  idempotencyKey: 'invoice-paid:inv_1',
+  to: { subjectId: 'user-1', email: 'a@example.com' },
+  category: 'product',
+  channels: ['in_app', 'email'],
+  inline: { title: 'Invoice paid', body: 'Invoice inv_1 is paid.' },
+})
+\`\`\``
+  }
   return `Pass a \`routing\` policy on \`createNotivora\`. See [routing](../routing.md). See [web push](../web-push.md). Store a browser subscription with \`PUT /notivora/push-subscriptions\` before a \`web_push\` send. A missing subscription skips that channel with \`ADDRESS_MISSING\`. Omitted \`channels\` follow the policy. Without a policy, send throws \`NO_ROUTE\`.
 
 \`\`\`ts
@@ -113,6 +175,26 @@ await notifications.send({
 }
 
 function helperExample(preset) {
+  if (preset === 'inbox') {
+    return `\`\`\`ts
+import { createNotivoraForTests } from 'notivora/testing'
+
+const { notifications, handler, capture } = await createNotivoraForTests({ features: 'inbox' })
+\`\`\`
+
+Host tests use this helper. Do not mock \`fetch\`. The helper uses in-memory SQLite, calls \`migrate()\`, and needs no network and no env secrets. The handler reads \`x-subject-id\`.`
+  }
+  if (preset === 'transactional-email') {
+    return `\`\`\`ts
+import { createNotivoraForTests } from 'notivora/testing'
+
+const { notifications, handler, capture, resend } = await createNotivoraForTests({
+  features: 'transactional-email',
+})
+\`\`\`
+
+Host tests use this helper. Do not mock a live Resend socket. The helper uses a fake \`fetch\`.`
+  }
   if (preset === 'interactive') {
     return `\`\`\`ts
 import { createNotivoraForTests } from 'notivora/testing'
@@ -135,7 +217,9 @@ const { notifications, handler } = await createNotivoraForTests({
     void text
   },
 })
-\`\`\``
+\`\`\`
+
+Host tests use this helper. Do not mock a live Resend socket. The helper uses a fake \`fetch\`.`
   }
   if (preset === 'workspace') {
     return `\`\`\`ts
@@ -149,7 +233,20 @@ const { notifications, handler } = await createNotivoraForTests({
     { subjectId: 'user-member-1', role: 'member', email: 'member1@example.com' },
   ],
 })
-\`\`\``
+\`\`\`
+
+Host tests use this helper. Do not mock a live Resend socket. The helper uses a fake \`fetch\`.`
+  }
+  if (preset === 'all') {
+    return `\`\`\`ts
+import { createNotivoraForTests } from 'notivora/testing'
+
+const { notifications, handler } = await createNotivoraForTests({
+  features: 'all',
+})
+\`\`\`
+
+Host tests use this helper. Preset \`all\` is present and not tested.`
   }
   return `\`\`\`ts
 import { createNotivoraForTests } from 'notivora/testing'
@@ -158,33 +255,49 @@ const { notifications, handler } = await createNotivoraForTests({
   features: 'product',
   ${ROUTING_POLICY},
 })
-\`\`\``
+\`\`\`
+
+Host tests use this helper. Do not mock a live Resend socket. The helper uses a fake \`fetch\`.`
+}
+
+function stopList(preset) {
+  if (preset === 'inbox') return [...STOP_LIST, 'Do not add an email provider for this preset.']
+  if (preset === 'transactional-email') return [...STOP_LIST, 'Do not import `authvora` from NotiVora.']
+  if (preset === 'interactive') {
+    return [
+      ...STOP_LIST,
+      'Do not loop `send` per member. Use `audience` when `audiences` is selected.',
+      'A question to one person uses `expectsReply`. A button any owner may press uses `actions`.',
+    ]
+  }
+  if (preset === 'workspace') {
+    return [...STOP_LIST, 'Do not loop `send` per member. Use `audience` when `audiences` is selected.']
+  }
+  return STOP_LIST
+}
+
+function tableNotes(preset, lists) {
+  const notes = []
+  if (preset === 'inbox') notes.push('`notivora_preferences` is not created.')
+  if (lists.features.includes('routing')) notes.push('`routing` adds no table.')
+  if (lists.features.includes('audiences')) notes.push('`audiences` adds no table.')
+  return notes.length > 0 ? `\n\n${notes.join(' ')}` : ''
+}
+
+function routeNotes(preset) {
+  if (preset === 'inbox') return '\n\nHealth does not require authenticate. Inbox routes use the host `authenticate` callback.'
+  return ''
 }
 
 export function renderPresetPage(preset) {
   const lists = catalog(preset)
   if (!lists.features) throw new Error(`Unknown preset ${preset}.`)
-  const extra =
-    preset === 'interactive'
-      ? 'This preset adds `actions` and `replies` to `workspace`. Templates stay code objects from `defineTemplates`. A question to one person uses `expectsReply`. A button any owner may press uses `actions`. Do not loop `send` per member.'
-      : preset === 'workspace'
-        ? 'This preset adds `audiences` to `product`. Templates stay code objects from `defineTemplates`.'
-        : 'This preset adds Resend mail, templates, preferences, web push, and routing to the inbox. Templates stay code objects from `defineTemplates`.'
-  const stop =
-    preset === 'interactive'
-      ? [
-          ...STOP_LIST,
-          'Do not loop `send` per member. Use `audience` when `audiences` is selected.',
-          'A question to one person uses `expectsReply`. A button any owner may press uses `actions`.',
-        ]
-      : preset === 'workspace'
-        ? [...STOP_LIST, 'Do not loop `send` per member. Use `audience` when `audiences` is selected.']
-        : STOP_LIST
-  return `# Preset ${preset}
+  const tested = TESTED_PRESETS.has(preset)
+  const page = `# Preset ${preset}
 
-Status: \`tested\`.
+Status: \`${tested ? 'tested' : 'untested'}\`.
 
-${extra}
+${extraText(preset)}
 
 ## Feature ids
 
@@ -197,9 +310,7 @@ ${lists.features.map((id) => `- \`${id}\``).join('\n')}
 
 Migrate creates these tables:
 
-${bullets(lists.tables)}
-
-\`routing\` adds no table.${preset === 'workspace' || preset === 'interactive' ? ' `audiences` adds no table.' : ''}
+${bullets(lists.tables)}${tableNotes(preset, lists)}
 
 ## Host tables not to create
 
@@ -209,7 +320,7 @@ ${bullets(HOST_TABLES)}
 
 ## Routes
 
-${bullets(lists.routes)}
+${bullets(lists.routes)}${routeNotes(preset)}
 
 ## Env
 
@@ -223,11 +334,9 @@ ${sendExample(preset)}
 
 ${helperExample(preset)}
 
-Host tests use this helper. Do not mock a live Resend socket. The helper uses a fake \`fetch\`.
-
 ## Stop list
 
-${stop.map((line) => `- ${line}`).join('\n')}
+${stopList(preset).map((line) => `- ${line}`).join('\n')}
 
 ## Configure
 
@@ -237,16 +346,37 @@ ${stop.map((line) => `- ${line}`).join('\n')}
       : ''
   }
 `
+  if (preset === 'inbox') return applyFeatureConfigure(page, renderFeatureConfigure('in-app'))
+  return page
 }
 
 export function presetPagePath(preset) {
   return path.join(root, 'docs/agents/presets', `${preset}.md`)
 }
 
+export function renderPresetIndex() {
+  const capabilities = JSON.parse(readFileSync(path.join(root, 'packages/notivora/capabilities.json'), 'utf8'))
+  const lines = GENERATED_PRESETS.map((preset) => {
+    const tested = capabilities.presets?.[preset]?.tested === true
+    return `- [\`${preset}\`](${preset}.md) — ${tested ? 'tested' : 'present and not tested'}`
+  })
+  return `# Preset pages
+
+These pages are generated from the feature registry. \`all\` is not the suggested install.
+
+${lines.join('\n')}
+`
+}
+
+export function presetIndexPath() {
+  return path.join(root, 'docs/agents/presets/README.md')
+}
+
 export function writePresetPages() {
   for (const preset of GENERATED_PRESETS) {
     writeFileSync(presetPagePath(preset), renderPresetPage(preset))
   }
+  writeFileSync(presetIndexPath(), renderPresetIndex())
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -257,6 +387,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       if (page !== renderPresetPage(preset)) {
         throw new Error(`${preset} page does not match the registry generator.`)
       }
+    }
+    const index = readFileSync(presetIndexPath(), 'utf8')
+    if (index !== renderPresetIndex()) {
+      throw new Error('preset index does not match the registry generator.')
     }
   } else {
     writePresetPages()

@@ -21,3 +21,15 @@ await fetch('http://localhost:3000/notivora/preferences', {
 - `UNSUBSCRIBE_INVALID`: the unsubscribe token is missing, expired, or has a bad signature.
 
 There is no `marketing` category.
+
+## Configure
+
+- Feature id: `preferences`
+- tested: true
+- Env keys: `NOTIVORA_UNSUBSCRIBE_SECRET`, `NOTIVORA_UNSUBSCRIBE_BASE_URL`
+- Secret field names: none
+- Enable with `NOTIVORA_FEATURES`.
+- Enable for one workspace with `config.setFeatures`.
+- Webhook path: none
+- Workspace webhook path: none
+- Do not add a second client for this provider.

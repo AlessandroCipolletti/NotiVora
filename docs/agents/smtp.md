@@ -27,4 +27,12 @@ Tests pass a fake socket factory to `createNotivora`. They never connect to a re
 
 ## Configure
 
-`smtp` is enabled by `NOTIVORA_FEATURES` that includes `smtp`. An admin may later store `NOTIVORA_SMTP_URL` and `NOTIVORA_EMAIL_FROM` through the runtime secret API. Reads return only `configured`.
+- Feature id: `smtp`
+- tested: true
+- Env keys: `NOTIVORA_SMTP_URL`, `NOTIVORA_EMAIL_FROM`
+- Secret field names: `NOTIVORA_SMTP_URL`, `NOTIVORA_EMAIL_FROM`
+- Enable with `NOTIVORA_FEATURES`.
+- Enable for one workspace with `config.setFeatures`.
+- Webhook path: none
+- Workspace webhook path: none
+- Do not add a second client for this provider.

@@ -35,4 +35,12 @@ A signed inbound sets `session_expires_at` to now plus 24 hours on that subject'
 
 ## Configure
 
-`twilio-whatsapp` is enabled by `NOTIVORA_FEATURES` that includes `twilio-whatsapp`. Tests pass a fake `fetch` to `createNotivora`. They never open a socket.
+- Feature id: `twilio-whatsapp`
+- tested: true
+- Env keys: `NOTIVORA_TWILIO_ACCOUNT_SID`, `NOTIVORA_TWILIO_AUTH_TOKEN`, `NOTIVORA_TWILIO_WHATSAPP_FROM`
+- Secret field names: `NOTIVORA_TWILIO_ACCOUNT_SID`, `NOTIVORA_TWILIO_AUTH_TOKEN`, `NOTIVORA_TWILIO_WHATSAPP_FROM`
+- Enable with `NOTIVORA_FEATURES`.
+- Enable for one workspace with `config.setFeatures`.
+- Webhook path: `POST /notivora/webhooks/twilio`
+- Workspace webhook path: `POST /notivora/webhooks/twilio/:tenantId`
+- Do not add a second client for this provider.

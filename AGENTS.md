@@ -32,7 +32,7 @@ GitHub Actions: **`.github/workflows/ci.yml`** runs `pnpm run ci` on push/PR to 
 - Architecture choices are accepted in `adr/` (0000–0012). Change a decision with a new ADR. Do not silently edit an accepted decision.
 - `packages/notivora/src/features/registry.ts` is the only list of feature ids, presets, tables, routes, and env keys. `resolveFeatureSelection` is the only way a feature set becomes real.
 - `migrate()` creates core tables plus only the tables listed by the selected features. Importing `notivora/server` does not open a database. `autoMigrate` defaults to false. There is no drop-tables API.
-- `notivora inspect`, `init`, `doctor`, `manifest`, and `features list` are the agent setup path. `features list --json` is the route and env catalog, including `webhookPath` and `tenantWebhookPath` for each mounted inbound feature.
+- `notivora inspect`, `init`, `doctor`, `manifest`, `features list`, and `mcp` are the agent setup path. `features list --json` is the route and env catalog, including `webhookPath` and `tenantWebhookPath` for each mounted inbound feature. `notivora/mcp` exposes `manifest_lookup`, `doctor`, and `feature_lookup`. It does not send. `notivora mcp` exits `MCP_PEER_MISSING` when the optional MCP peer is absent. Do not add `@modelcontextprotocol/server` as a required dependency.
 - Runtime feature overrides live in `notivora_feature_config`. Resolution is workspace, then install, then environment. Disable does not drop tables.
 - Runtime provider secrets live encrypted in `notivora_provider_secrets`. Reads return only `configured`. Never log secret values.
 - `send` stores one notification per idempotency key. Replay returns the original notification and does not send again.

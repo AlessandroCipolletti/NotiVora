@@ -39,3 +39,15 @@ await notifications.send({
 ```
 
 Tests pass a fake `fetch` to `createNotivora`. They never open a socket.
+
+## Configure
+
+- Feature id: `resend`
+- tested: true
+- Env keys: `NOTIVORA_RESEND_API_KEY`, `NOTIVORA_EMAIL_FROM`, `NOTIVORA_RESEND_WEBHOOK_SECRET`, `NOTIVORA_REPLY_DOMAIN`
+- Secret field names: `NOTIVORA_RESEND_API_KEY`, `NOTIVORA_EMAIL_FROM`, `NOTIVORA_RESEND_WEBHOOK_SECRET`, `NOTIVORA_REPLY_DOMAIN`
+- Enable with `NOTIVORA_FEATURES`.
+- Enable for one workspace with `config.setFeatures`.
+- Webhook path: `POST /notivora/webhooks/resend`
+- Workspace webhook path: `POST /notivora/webhooks/resend/:tenantId`
+- Do not add a second client for this provider.

@@ -9,11 +9,11 @@ This is a complete install. An agent can stop here and ship in-app notifications
 - `in-app`
 - core (always on)
 
-`notivora features list --json` is the catalog. Preset `inbox` selects `in-app`.
+`notivora features list --json` is the catalog. Preset `inbox` selects those ids. It reports 6 tables and 4 routes.
 
 ## Tables migrate creates
 
-`notivora features list --json` reports 6 tables for preset `inbox`. Migrate creates the core tables:
+Migrate creates these tables:
 
 - `notivora_schema_migrations`
 - `notivora_features`
@@ -83,4 +83,12 @@ Host tests use this helper. Do not mock `fetch`. The helper uses in-memory SQLit
 
 ## Configure
 
-`in-app` is enabled by `NOTIVORA_FEATURES=inbox`. An admin may later change a workspace through the runtime config API. This preset page does not require that API.
+- Feature id: `in-app`
+- tested: true
+- Env keys: none
+- Secret field names: none
+- Enable with `NOTIVORA_FEATURES`.
+- Enable for one workspace with `config.setFeatures`.
+- Webhook path: none
+- Workspace webhook path: none
+- Do not add a second client for this provider.

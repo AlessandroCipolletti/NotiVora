@@ -1,0 +1,145 @@
+# Preset all
+
+Status: `untested`.
+
+Preset `all` is present and not tested. It is not the suggested install. At most one email provider and at most one SMS provider per workspace. This preset selects Resend and Twilio SMS, and it leaves SMTP, SES, Brevo, and Vonage SMS unselected.
+
+## Feature ids
+
+- `in-app`
+- `resend`
+- `twilio-sms`
+- `twilio-whatsapp`
+- `web-push`
+- `telegram`
+- `slack`
+- `discord`
+- `templates`
+- `preferences`
+- `routing`
+- `audiences`
+- `actions`
+- `replies`
+- core (always on)
+
+`notivora features list --json` is the catalog. Preset `all` selects those ids. It reports 14 tables and 22 routes.
+
+## Tables migrate creates
+
+Migrate creates these tables:
+
+- `notivora_schema_migrations`
+- `notivora_features`
+- `notivora_feature_config`
+- `notivora_provider_secrets`
+- `notivora_notifications`
+- `notivora_deliveries`
+- `notivora_suppressions`
+- `notivora_provider_events`
+- `notivora_endpoints`
+- `notivora_link_tokens`
+- `notivora_preferences`
+- `notivora_actions`
+- `notivora_reply_windows`
+- `notivora_inbound_messages`
+
+`routing` adds no table. `audiences` adds no table.
+
+## Host tables not to create
+
+Do not create these host tables:
+
+- `notifications`
+- `deliveries`
+- `inbox_items`
+- `device_tokens`
+- `push_subscriptions`
+
+## Routes
+
+- `GET /notivora/health`
+- `GET /notivora/endpoints`
+- `POST /notivora/endpoints`
+- `DELETE /notivora/endpoints/:id`
+- `GET /notivora/inbox`
+- `POST /notivora/inbox/:deliveryId/read`
+- `POST /notivora/inbox/read-all`
+- `POST /notivora/webhooks/resend`
+- `POST /notivora/webhooks/twilio`
+- `PUT /notivora/push-subscriptions`
+- `DELETE /notivora/push-subscriptions/:id`
+- `POST /notivora/webhooks/telegram`
+- `POST /notivora/links/telegram`
+- `POST /notivora/webhooks/slack`
+- `POST /notivora/webhooks/discord`
+- `GET /notivora/preferences`
+- `PUT /notivora/preferences`
+- `GET /notivora/unsubscribe/:token`
+- `POST /notivora/unsubscribe/:token`
+- `GET /notivora/actions/:token`
+- `POST /notivora/actions/:token`
+- `POST /notivora/inbox/:deliveryId/reply`
+
+## Env
+
+- `NOTIVORA_DATABASE_URL`
+- `NOTIVORA_FEATURES=all`
+- `NOTIVORA_RESEND_API_KEY`
+- `NOTIVORA_EMAIL_FROM`
+- `NOTIVORA_RESEND_WEBHOOK_SECRET`
+- `NOTIVORA_REPLY_DOMAIN`
+- `NOTIVORA_TWILIO_ACCOUNT_SID`
+- `NOTIVORA_TWILIO_AUTH_TOKEN`
+- `NOTIVORA_TWILIO_SMS_FROM`
+- `NOTIVORA_TWILIO_WHATSAPP_FROM`
+- `NOTIVORA_VAPID_PUBLIC_KEY`
+- `NOTIVORA_VAPID_PRIVATE_KEY`
+- `NOTIVORA_VAPID_SUBJECT`
+- `NOTIVORA_TELEGRAM_BOT_TOKEN`
+- `NOTIVORA_TELEGRAM_WEBHOOK_SECRET`
+- `NOTIVORA_TELEGRAM_BOT_USERNAME`
+- `NOTIVORA_SLACK_SIGNING_SECRET`
+- `NOTIVORA_DISCORD_PUBLIC_KEY`
+- `NOTIVORA_UNSUBSCRIBE_SECRET`
+- `NOTIVORA_UNSUBSCRIBE_BASE_URL`
+- `NOTIVORA_ACTION_SECRET`
+- `NOTIVORA_PUBLIC_BASE_URL`
+- `NOTIVORA_INBOUND_BASE_URL`
+
+## Send
+
+Pass a `routing` policy, `resolveTenantRecipients`, `onAction`, and `onReply` on `createNotivora`. Do not treat this page as a tested install.
+
+```ts
+await notifications.send({
+  idempotencyKey: 'invoice-paid:inv_1',
+  to: { subjectId: 'user-1', email: 'a@example.com' },
+  category: 'product',
+  channels: ['in_app', 'email'],
+  inline: { title: 'Invoice paid', body: 'Invoice inv_1 is paid.' },
+})
+```
+
+## Tests
+
+```ts
+import { createNotivoraForTests } from 'notivora/testing'
+
+const { notifications, handler } = await createNotivoraForTests({
+  features: 'all',
+})
+```
+
+Host tests use this helper. Preset `all` is present and not tested.
+
+## Stop list
+
+- Do not add a host table for notifications, deliveries, inbox items, device tokens, or push subscriptions.
+- Do not add a direct dependency on nodemailer, resend, the AWS SES client, twilio, vonage, or web-push in the host.
+- Do not write provider webhook signature checks in the host.
+- Do not build a settings UI inside this package.
+- Do not publish the package.
+
+## Configure
+
+`all` is enabled by `NOTIVORA_FEATURES=all`. An admin may later change a workspace through the runtime config API.

@@ -36,6 +36,8 @@ The idempotency key stays on the notification. Unique deliveries are `(notificat
 
 If actor exclusion leaves nobody, send stores the notification with no deliveries and returns `suppressed`. The idempotency key is consumed.
 
+Do not loop `send` per member.
+
 ## Revoke
 
 `revokeUndelivered({ tenantId, subjectId })` is on the client when `audiences` is selected. Otherwise it throws `FEATURE_NOT_ENABLED`.
@@ -44,6 +46,12 @@ It sets `queued` deliveries for that tenant and subject to `cancelled`. Unread `
 
 ## Configure
 
-`audiences` is enabled by `NOTIVORA_FEATURES` that includes `audiences`. `resolveTenantRecipients`, `resolveRecipient`, and `audiences.maxRecipients` are constructor options, not environment variables.
-
-Do not loop `send` per member.
+- Feature id: `audiences`
+- tested: true
+- Env keys: none
+- Secret field names: none
+- Enable with `NOTIVORA_FEATURES`.
+- Enable for one workspace with `config.setFeatures`.
+- Webhook path: none
+- Workspace webhook path: none
+- Do not add a second client for this provider.

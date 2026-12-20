@@ -49,9 +49,9 @@ Enable migrates that feature's tables if missing. Disable does not drop tables. 
 await notivora.config.setSecret({
   provider: 'resend',
   values: {
-    NOTIVORA_RESEND_API_KEY: 'replace-with-host-secret',
+    NOTIVORA_RESEND_API_KEY: '<host-value>',
     NOTIVORA_EMAIL_FROM: 'noreply@example.com',
-    NOTIVORA_RESEND_WEBHOOK_SECRET: 'replace-with-host-secret',
+    NOTIVORA_RESEND_WEBHOOK_SECRET: '<host-value>',
   },
   actorSubjectId: 'admin-1',
 })
@@ -61,7 +61,7 @@ await notivora.config.setSecret({
   tenantId: 'acme',
   provider: 'smtp',
   values: {
-    NOTIVORA_SMTP_URL: 'smtp://replace-with-host-secret',
+    NOTIVORA_SMTP_URL: 'smtp://<host-value>',
     NOTIVORA_EMAIL_FROM: 'noreply@example.com',
   },
   actorSubjectId: 'admin-1',

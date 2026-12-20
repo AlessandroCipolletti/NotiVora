@@ -37,3 +37,15 @@ await notifications.send({
 - `TEMPLATE_DATA_INVALID`: a placeholder has no data key, a channel mixes inline copy and `providerTemplateId`, or the template still contains an unknown placeholder. Values in `data` may contain `{{`.
 
 Selecting `templates` adds no table and no route. If `templates` is not selected, `send({ template })` throws `FEATURE_NOT_ENABLED`.
+
+## Configure
+
+- Feature id: `templates`
+- tested: true
+- Env keys: none
+- Secret field names: none
+- Enable with `NOTIVORA_FEATURES`.
+- Enable for one workspace with `config.setFeatures`.
+- Webhook path: none
+- Workspace webhook path: none
+- Do not add a second client for this provider.

@@ -8,6 +8,7 @@ import { runDoctor } from '../doctor.js'
 import { migrate, migrateStatus } from '../storage/migrate.js'
 import { createNotivora } from '../server/create.js'
 import { isNotivoraError, NotivoraError } from '../errors.js'
+import { mcpCli } from '../mcp/cli.js'
 
 const HELP = `Usage: notivora <command> [--json]
 
@@ -21,6 +22,7 @@ Commands:
   features    List or change selected features
   migrate     Create tables for the selected features
   dispatch    Send due deliveries
+  mcp         Diagnostic tools only. Does not send a notification
 
 Options:
   --help      Show this help and exit 0
@@ -157,6 +159,9 @@ export async function main(argv: string[]): Promise<number> {
       resolveFeatureSelection(features)
       print(await migrate({ databaseUrl, features: features ?? '' }), true)
       return 0
+    }
+    if (command === 'mcp') {
+      return mcpCli({ json, env: process.env })
     }
     if (command === 'dispatch') {
       const databaseUrl = process.env.NOTIVORA_DATABASE_URL
