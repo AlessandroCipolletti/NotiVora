@@ -10,6 +10,7 @@ export interface SesCredentials {
   accessKeyId: string
   secretAccessKey: string
   from: string
+  replyDomain?: string
 }
 
 export interface SesEmailContent {
@@ -74,6 +75,24 @@ export async function resolveSesCredentials(options: {
   const from = sanitizeAddress(trim(stored.NOTIVORA_EMAIL_FROM) || trim(options.fallback?.from))
   if (!region || !accessKeyId || !secretAccessKey || !from) return null
   return { region, accessKeyId, secretAccessKey, from }
+}
+
+export async function resolveSesReplyDomain(options: {
+  databaseUrl: string
+  installFeatures: FeatureId[]
+  tenantId?: string
+  fallback?: string
+  includeEnv?: boolean
+}): Promise<string | null> {
+  const stored = await resolveProviderCredentials({
+    databaseUrl: options.databaseUrl,
+    installFeatures: options.installFeatures,
+    tenantId: options.tenantId,
+    provider: 'ses',
+    includeEnv: options.includeEnv,
+  })
+  const domain = trim(stored.NOTIVORA_REPLY_DOMAIN) || trim(options.fallback)
+  return domain || null
 }
 
 export async function requireSesCredentials(options: {

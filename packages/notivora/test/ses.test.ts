@@ -290,8 +290,20 @@ test('doctor JSON does not contain the secret access key', async () => {
   )
 })
 
-test('the SNS webhook is not mounted', async () => {
+test('the SNS webhook is mounted when ses is selected', async () => {
   const { handler } = await createNotivoraForTests({ features: [...FEATURES] })
+  const response = await handler(
+    new Request('http://notivora.local/notivora/webhooks/ses', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ Type: 'Notification' }),
+    }),
+  )
+  assert.equal(response.status, 401)
+})
+
+test('inbox does not mount the SES webhook', async () => {
+  const { handler } = await createNotivoraForTests({ features: 'inbox' })
   const response = await handler(
     new Request('http://notivora.local/notivora/webhooks/ses', {
       method: 'POST',
@@ -816,7 +828,7 @@ test('a 5xx-equivalent error retries', async () => {
   assert.equal(queued.deliveries.some((delivery) => delivery.channel === 'email' && delivery.status === 'queued'), true)
 })
 
-test('ses plus replies does not require a reply domain for outbound config', async () => {
+test('ses plus replies requires a reply domain', async () => {
   const previous = process.env.NOTIVORA_CONFIG_SECRET
   process.env.NOTIVORA_CONFIG_SECRET = 'notivora-config-secret-for-tests'
   try {
@@ -838,10 +850,27 @@ test('ses plus replies does not require a reply domain for outbound config', asy
       },
       actorSubjectId: 'admin-1',
     })
+    const missing = await client.config.get()
+    const missingDoctor = await client.doctor()
+    assert.equal(missing.providers.find((provider) => provider.id === 'ses')?.configured, false)
+    assert.equal(missingDoctor.ok, false)
+    assert.equal(missingDoctor.next.includes('Set NOTIVORA_REPLY_DOMAIN'), true)
+    await client.config.setSecret({
+      provider: 'ses',
+      values: {
+        NOTIVORA_SES_REGION: 'eu-west-1',
+        NOTIVORA_SES_ACCESS_KEY_ID: 'ses_config_key',
+        NOTIVORA_SES_SECRET_ACCESS_KEY: PLANTED,
+        NOTIVORA_EMAIL_FROM: 'noreply@notivora.test',
+        NOTIVORA_REPLY_DOMAIN: 'reply.notivora.test',
+      },
+      actorSubjectId: 'admin-1',
+    })
     const listed = await client.config.get()
     const report = await client.doctor()
     assert.equal(listed.providers.find((provider) => provider.id === 'ses')?.configured, true)
     assert.equal(report.sesConfigured, true)
+    assert.equal(report.replyDomain, 'reply.notivora.test')
     assert.equal(JSON.stringify(listed).includes(PLANTED), false)
   } finally {
     if (previous === undefined) delete process.env.NOTIVORA_CONFIG_SECRET

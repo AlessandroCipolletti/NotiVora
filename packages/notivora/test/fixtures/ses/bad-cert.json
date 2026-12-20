@@ -1,0 +1,10 @@
+{
+  "Type": "Notification",
+  "MessageId": "sns-bad-cert-1",
+  "TopicArn": "arn:aws:sns:eu-west-1:123456789012:notivora-ses",
+  "Timestamp": "2026-01-01T00:00:00.000Z",
+  "SignatureVersion": "1",
+  "Signature": "dGVzdA==",
+  "SigningCertURL": "https://evil.example/cert.pem",
+  "Message": "{\"notificationType\":\"Bounce\",\"mail\":{\"messageId\":\"ses-message-1\",\"destination\":[\"a@example.com\"]}}"
+}

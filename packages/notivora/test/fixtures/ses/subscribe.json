@@ -1,0 +1,12 @@
+{
+  "Type": "SubscriptionConfirmation",
+  "MessageId": "sns-subscribe-1",
+  "Token": "token",
+  "TopicArn": "arn:aws:sns:eu-west-1:123456789012:notivora-ses",
+  "Message": "You have chosen to subscribe to the topic.",
+  "SubscribeURL": "https://sns.eu-west-1.amazonaws.com/?Action=ConfirmSubscription&TopicArn=arn:aws:sns:eu-west-1:123456789012:notivora-ses&Token=token",
+  "Timestamp": "2026-01-01T00:00:00.000Z",
+  "SignatureVersion": "1",
+  "Signature": "dGVzdA==",
+  "SigningCertURL": "https://sns.eu-west-1.amazonaws.com/SimpleNotificationService-test.pem"
+}

@@ -1,6 +1,6 @@
 # Replies
 
-Feature `replies` opens a reply window when `send` includes `expectsReply`. The in-app inbox accepts text. A Resend `email.received` event, a signed Twilio SMS, a signed Twilio WhatsApp message, or a Telegram message can attach to that window. The host receives `onReply` once per stored inbound row. SES inbound and Slack or Discord thread replies wait for later steps.
+Feature `replies` opens a reply window when `send` includes `expectsReply`. The in-app inbox accepts text. A Resend `email.received` event, a verified SES SNS notification, a signed Twilio SMS, a signed Twilio WhatsApp message, or a Telegram message can attach to that window. The host receives `onReply` once per stored inbound row. Slack or Discord thread replies wait for later steps.
 
 Selecting `replies` migrates `notivora_reply_windows` and `notivora_inbound_messages`. Audio bytes are not stored. `media` is the pointer `{ kind, contentType, providerMediaId, byteLength }` only.
 
@@ -16,7 +16,7 @@ Defaults: `ttlSeconds` 7 days, policy `first`, accept `['text']`. `expectsReply:
 
 If the resolved recipient list has more than one subject, `send` throws `REPLY_REQUIRES_SINGLE_RECIPIENT` before insert. A single `to` is valid.
 
-When `resend` is also selected and the send includes email, NotiVora generates a token, stores its SHA-256 on the window, and sets `Reply-To` to `n-<token>@<NOTIVORA_REPLY_DOMAIN>`. The raw token is not stored. Read the domain from the workspace secret, then the install secret, then the environment. A missing domain throws `PROVIDER_NOT_CONFIGURED`.
+When `resend` or `ses` is also selected and the send includes email, NotiVora generates a token, stores its SHA-256 on the window, and sets `Reply-To` to `n-<token>@<NOTIVORA_REPLY_DOMAIN>`. The raw token is not stored. Read the domain from the workspace secret, then the install secret, then the environment. A missing domain throws `PROVIDER_NOT_CONFIGURED`.
 
 ## Inbox
 
@@ -51,6 +51,10 @@ Correlation order:
 
 Text is truncated to 8192. The body is not logged. Policy `first` closes the chosen window only. Ambiguous mail does not close every window and does not call `onAction`.
 
+## SES inbound
+
+`POST /notivora/webhooks/ses` correlates inbound mail only when both `ses` and `replies` are selected. If `replies` is off, inbound events are ignored and delivery events still apply. Verify the SNS signature first. Correlation matches Resend. See [SES](ses.md).
+
 ## Twilio inbound
 
 `POST /notivora/webhooks/twilio` correlates inbound SMS only when both `twilio-sms` and `replies` are selected. If `replies` is off, the webhook returns 200 after the signature check and writes only the provider event.
@@ -76,7 +80,7 @@ A voice or audio message stores the `file_id` pointer and does not store bytes. 
 
 When `replies` is selected, `in-app` is not selected, and no inbound channel (`resend`, `ses`, `twilio-sms`, `telegram`, `whatsapp`) is selected, doctor adds `INBOUND_CHANNEL_MISSING` and `ok` is false. Inbox plus replies does not warn.
 
-When `resend` and `replies` are both on and `NOTIVORA_REPLY_DOMAIN` is empty, doctor `ok` is false. Doctor may print the domain. It does not print the webhook secret.
+When `resend` or `ses` and `replies` are on and `NOTIVORA_REPLY_DOMAIN` is empty, doctor `ok` is false. Doctor may print the domain. It does not print the webhook secret.
 
 ```ts
 await notifications.send({

@@ -7,7 +7,13 @@ import type { SqlDriver } from '../storage/driver.js'
 import { requireResendCredentials, resolveResendReplyDomain, type ResendCredentials } from '../channels/resend.js'
 import { requireSmtpCredentials, type SmtpCredentials } from '../channels/smtp.js'
 import { parseBrevoTemplateId, requireBrevoCredentials, type BrevoCredentials } from '../channels/brevo.js'
-import { requireSesCredentials, requireSesPeer, type SesCredentials, type SesSendClient } from '../channels/ses.js'
+import {
+  requireSesCredentials,
+  requireSesPeer,
+  resolveSesReplyDomain,
+  type SesCredentials,
+  type SesSendClient,
+} from '../channels/ses.js'
 import { requireTwilioSmsCredentials, type TwilioSmsCredentials } from '../channels/twilio-sms.js'
 import {
   lookupWhatsAppEndpoint,
@@ -794,16 +800,29 @@ export async function sendNotification(options: {
       telegramPlan && first
         ? await lookupTelegramChat({ databaseUrl: options.databaseUrl, subjectId: first.subjectId })
         : null
-    if (expectsReply && first && emailPlan && options.features.includes('resend')) {
-      const domain = await resolveResendReplyDomain({
-        databaseUrl: options.databaseUrl,
-        installFeatures: [...(options.installFeatures ?? options.features)],
-        tenantId: options.input.tenantId,
-        fallback: options.resendFallback?.replyDomain,
-        includeEnv: options.resendIncludeEnv,
-      })
+    if (expectsReply && first && emailPlan && (options.features.includes('resend') || options.features.includes('ses'))) {
+      const domain = options.features.includes('ses')
+        ? await resolveSesReplyDomain({
+            databaseUrl: options.databaseUrl,
+            installFeatures: [...(options.installFeatures ?? options.features)],
+            tenantId: options.input.tenantId,
+            fallback: options.sesFallback?.replyDomain,
+            includeEnv: options.sesIncludeEnv,
+          })
+        : await resolveResendReplyDomain({
+            databaseUrl: options.databaseUrl,
+            installFeatures: [...(options.installFeatures ?? options.features)],
+            tenantId: options.input.tenantId,
+            fallback: options.resendFallback?.replyDomain,
+            includeEnv: options.resendIncludeEnv,
+          })
       if (!domain) {
-        throw new NotivoraError('PROVIDER_NOT_CONFIGURED', 'Resend reply domain is not configured for this workspace.')
+        throw new NotivoraError(
+          'PROVIDER_NOT_CONFIGURED',
+          options.features.includes('ses')
+            ? 'SES reply domain is not configured for this workspace.'
+            : 'Resend reply domain is not configured for this workspace.',
+        )
       }
       const token = createReplyToken()
       replyTokenHash = hashReplyToken(token)

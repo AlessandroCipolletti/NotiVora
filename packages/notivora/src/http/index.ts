@@ -30,6 +30,7 @@ function errorStatus(code: string): number {
   if (code === 'PROVIDER_GROUP_CONFLICT' || code === 'ACTION_ALREADY_TAKEN' || code === 'REPLY_WINDOW_EXPIRED') {
     return 409
   }
+  if (code === 'PEER_MISSING') return 501
   return 400
 }
 
@@ -99,6 +100,15 @@ export function createNotivoraHandler(options: NotivoraHandlerOptions): (request
         }
         const rawBody = await request.text()
         const result = await notifications.handleResendWebhook({ rawBody, headers: request.headers })
+        return json(result.status, result.body)
+      }
+
+      if (request.method === 'POST' && path === `${prefix}/webhooks/ses`) {
+        if (!(await notifications.sesWebhookEnabled())) {
+          return json(404, { code: 'NOT_FOUND' })
+        }
+        const rawBody = await request.text()
+        const result = await notifications.handleSesWebhook({ rawBody, headers: request.headers })
         return json(result.status, result.body)
       }
 

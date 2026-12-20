@@ -2,13 +2,23 @@
 
 Feature `ses` sends email through Amazon SES. The optional peer is `@aws-sdk/client-sesv2`. `packages/notivora/src/channels/ses.ts` is the only file that imports that package, and it does so with a dynamic import. The server barrel does not import `@aws-sdk`. An inbox install does not load the AWS SDK.
 
-Inbound is not in this step. `POST /notivora/webhooks/ses` is not mounted and returns 404. SNS signature verification and reply correlation wait for a later step. Selecting `ses` still creates `notivora_suppressions` and `notivora_provider_events`.
+`POST /notivora/webhooks/ses` is mounted only when `ses` is selected. The route has no session auth. Point the SES receipt rule and the delivery or bounce SNS topic at this route. Include the original headers on the receipt rule so `In-Reply-To` is present. When those headers are omitted, inbound correlation reads `In-Reply-To` from the raw message content when it is present. Configuring those AWS receipt rules is outside this package.
 
-`from` is `NOTIVORA_EMAIL_FROM`. Region, access key, and secret are `NOTIVORA_SES_REGION`, `NOTIVORA_SES_ACCESS_KEY_ID`, and `NOTIVORA_SES_SECRET_ACCESS_KEY`. Read each value from the workspace secret, then the install secret, then the environment. Never log the secret access key. Doctor reports `sesConfigured` and `sesPeerInstalled` and never includes the secret.
+Verify the SNS signature before parsing the inner SES message. The signing certificate URL is accepted only when the scheme is `https`, the host is `sns.<region>.amazonaws.com`, and the port is the default HTTPS port. Any other certificate URL is 401 `INBOUND_SIGNATURE_INVALID` and writes nothing. Tests inject a verifier and do not fetch the certificate. A verified `SubscriptionConfirmation` is confirmed only when `SubscribeURL` uses that same host rule. Do not log the body or the certificate.
 
-If `ses` is selected and the peer or the keys are missing, doctor `ok` is false. `send` to email throws `PEER_MISSING` when the peer is absent, and `PROVIDER_NOT_CONFIGURED` when the keys are missing. An in-app send does not need the peer. When `routing` is on and the mode is `fallback`, a missing peer continues to the next channel. Construction does not throw. Preset `inbox` does not require the peer or the SES keys. `NOTIVORA_REPLY_DOMAIN` is listed for a later inbound step and is not required for outbound SES.
+If the peer `@aws-sdk/client-sesv2` is missing, the route returns 501 `PEER_MISSING` and does not write a partial row. Outbound uses the same error code.
 
-Send uses the SDK send-email command with inline subject, text, and html. A template that only has `providerTemplateId` is rejected. A 4xx-equivalent error marks the delivery `failed`. Throttling and 5xx-equivalent errors retry with the dispatch backoff. A 4xx body that echoes the secret access key is stored as `PROVIDER_REJECTED`.
+Dedup on the SNS `MessageId` in `notivora_provider_events` with provider `ses`. A duplicate id returns 200 and does not apply the event again.
+
+A `Delivery` notification marks the matching email delivery `delivered`. A `Bounce` marks it `bounced`, inserts an email suppression, and cancels queued siblings to that address. The same bounce path applies to `Complaint`.
+
+When `replies` is also selected, a `Received` notification correlates like Resend: `provider_thread` from `In-Reply-To`, then `reply_address` from `n-<token>@domain`, then one open window, else `ambiguous`. If `replies` is off, inbound mail is ignored and delivery events still apply.
+
+`from` is `NOTIVORA_EMAIL_FROM`. Region, access key, and secret are `NOTIVORA_SES_REGION`, `NOTIVORA_SES_ACCESS_KEY_ID`, and `NOTIVORA_SES_SECRET_ACCESS_KEY`. `NOTIVORA_REPLY_DOMAIN` applies to SES the same way it applies to Resend. Read each value from the workspace secret, then the install secret, then the environment. Never log the secret access key. Doctor reports `sesConfigured` and `sesPeerInstalled` and never includes the secret. Doctor `ok` is false when `ses` and `replies` are on and the domain is empty.
+
+If `ses` is selected and the peer or the keys are missing, doctor `ok` is false. `send` to email throws `PEER_MISSING` when the peer is absent, and `PROVIDER_NOT_CONFIGURED` when the keys are missing. An in-app send does not need the peer. When `routing` is on and the mode is `fallback`, a missing peer continues to the next channel. Construction does not throw. Preset `inbox` does not require the peer or the SES keys.
+
+Send uses the SDK send-email command with inline subject, text, and html. A template that only has `providerTemplateId` is rejected. A 4xx-equivalent error marks the delivery `failed`. Throttling and 5xx-equivalent errors retry with the dispatch backoff. A 4xx body that echoes the secret access key is stored as `PROVIDER_REJECTED`. When `expectsReply` is set, SES sets `Reply-To` to `n-<token>@<NOTIVORA_REPLY_DOMAIN>`.
 
 `ses` cannot be selected with `resend`, `smtp`, or `brevo`. `createNotivora({ features: 'ses,resend' })` throws `PROVIDER_GROUP_CONFLICT` before the database opens.
 
@@ -26,4 +36,4 @@ Tests inject a fake client. They never call AWS.
 
 ## Configure
 
-`ses` is enabled by `NOTIVORA_FEATURES` that includes `ses`. Install `@aws-sdk/client-sesv2` in the host. An admin may later store the SES keys and `NOTIVORA_EMAIL_FROM` through the runtime secret API. Reads return only `configured`.
+`ses` is enabled by `NOTIVORA_FEATURES` that includes `ses`. Install `@aws-sdk/client-sesv2` in the host. An admin may later store the SES keys, `NOTIVORA_EMAIL_FROM`, and `NOTIVORA_REPLY_DOMAIN` through the runtime secret API. Reads return only `configured`.

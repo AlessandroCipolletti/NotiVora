@@ -33,6 +33,8 @@ import { handleTwilioWebhook, isTwilioWebhookEnabled, type TwilioWebhookResult }
 import type { SmtpCredentials, SmtpSocketFactory } from '../channels/smtp.js'
 import type { BrevoCredentials } from '../channels/brevo.js'
 import type { SesCredentials, SesSendClient } from '../channels/ses.js'
+import { handleSesWebhook, isSesWebhookEnabled, type SesWebhookResult } from '../channels/ses-webhook.js'
+import type { SnsVerifier } from '../channels/sns-signature.js'
 import type { TwilioSmsCredentials } from '../channels/twilio-sms.js'
 import type { TwilioWhatsAppCredentials } from '../channels/twilio-whatsapp.js'
 import { fetchInboundMedia, type MediaFetchResult } from '../media.js'
@@ -94,6 +96,7 @@ export interface CreateNotivoraInternalConfig<
   brevoIncludeEnv?: boolean
   sesFallback?: Partial<SesCredentials>
   sesIncludeEnv?: boolean
+  snsVerifier?: SnsVerifier
   twilioFallback?: Partial<TwilioSmsCredentials>
   twilioIncludeEnv?: boolean
   whatsappFallback?: Partial<TwilioWhatsAppCredentials>
@@ -128,6 +131,8 @@ export interface NotivoraClient {
   unsubscribe(token: string): Promise<PreferenceRow>
   resendWebhookEnabled(): Promise<boolean>
   handleResendWebhook(input: { rawBody: string; headers: Headers }): Promise<ResendWebhookResult>
+  sesWebhookEnabled(): Promise<boolean>
+  handleSesWebhook(input: { rawBody: string; headers: Headers }): Promise<SesWebhookResult>
   twilioWebhookEnabled(): Promise<boolean>
   handleTwilioWebhook(input: { url: string; rawBody: string; headers: Headers }): Promise<TwilioWebhookResult>
   links: LinksApi
@@ -385,6 +390,25 @@ export function createNotivoraWithOptions<
         fallback: config.resendFallback,
         includeEnv: config.resendIncludeEnv,
         fetch: config.fetch,
+        onReply: config.onReply,
+      })
+    },
+    async sesWebhookEnabled() {
+      return isSesWebhookEnabled({
+        databaseUrl: config.databaseUrl,
+        installFeatures: features,
+      })
+    },
+    async handleSesWebhook(input) {
+      if (autoMigrate) await migrate({ databaseUrl: config.databaseUrl, features })
+      return handleSesWebhook({
+        databaseUrl: config.databaseUrl,
+        installFeatures: features,
+        rawBody: input.rawBody,
+        clock: config.clock,
+        fetch: config.fetch,
+        verifier: config.snsVerifier,
+        sesClient: config.sesClient,
         onReply: config.onReply,
       })
     },

@@ -1,0 +1,10 @@
+{
+  "Type": "Notification",
+  "MessageId": "sns-received-thread-1",
+  "TopicArn": "arn:aws:sns:eu-west-1:123456789012:notivora-ses",
+  "Timestamp": "2026-01-01T00:00:00.000Z",
+  "SignatureVersion": "1",
+  "Signature": "dGVzdA==",
+  "SigningCertURL": "https://sns.eu-west-1.amazonaws.com/SimpleNotificationService-test.pem",
+  "Message": "{\"notificationType\":\"Received\",\"mail\":{\"messageId\":\"ses-inbound-1\",\"source\":\"a@example.com\",\"destination\":[\"inbox@reply.notivora.test\"],\"headers\":[{\"name\":\"In-Reply-To\",\"value\":\"<ses-message-1>\"}],\"commonHeaders\":{\"from\":[\"a@example.com\"],\"to\":[\"inbox@reply.notivora.test\"]}},\"content\":\"Yes, confirmed.\"}"
+}

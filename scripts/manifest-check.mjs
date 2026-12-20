@@ -205,13 +205,15 @@ if (!existsSync(path.join(root, 'docs/agents/ses.md'))) {
 }
 const sesPage = readFileSync(path.join(root, 'docs/agents/ses.md'), 'utf8')
 for (const phrase of [
-  'Inbound is not in this step',
   '@aws-sdk/client-sesv2',
   'PEER_MISSING',
   'sesConfigured',
   'sesPeerInstalled',
   'PROVIDER_GROUP_CONFLICT',
   'POST /notivora/webhooks/ses',
+  'INBOUND_SIGNATURE_INVALID',
+  'sns.<region>.amazonaws.com',
+  'NOTIVORA_REPLY_DOMAIN',
 ]) {
   if (!sesPage.includes(phrase)) fail(`ses page must contain: ${phrase}`)
 }
@@ -665,6 +667,9 @@ if (!integrationRoot.recipes.includes('twilio-sms-send')) {
 }
 if (!integrationRoot.recipes.includes('whatsapp-session')) {
   fail('integration recipes must include whatsapp-session.')
+}
+if (!integrationRoot.recipes.includes('ses-inbound-fake')) {
+  fail('integration recipes must include ses-inbound-fake.')
 }
 if (!integrationRoot.recipes.includes('vonage-sms-send')) {
   fail('integration recipes must include vonage-sms-send.')

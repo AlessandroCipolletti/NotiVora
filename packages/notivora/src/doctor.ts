@@ -180,11 +180,6 @@ export async function runDoctor(options: {
     )
     const resendMissing = features.includes('resend') && (!resendConfigured || !resendFrom)
     const resendWebhookMissing = features.includes('resend') && !resendWebhook
-    const replyDomain =
-      features.includes('resend')
-        ? resendSecrets.NOTIVORA_REPLY_DOMAIN?.trim() || options.resendFallback?.replyDomain?.trim() || ''
-        : ''
-    const replyDomainMissing = features.includes('resend') && features.includes('replies') && !replyDomain
     const smtpSecrets = features.includes('smtp')
       ? await resolveProviderCredentials({
           databaseUrl,
@@ -241,6 +236,13 @@ export async function runDoctor(options: {
     const sesConfigured = sesRegion && sesAccessKey && sesSecret && sesFrom
     const peerInstalled = features.includes('ses') ? await sesPeerInstalled() : false
     const sesMissing = features.includes('ses') && (!sesConfigured || !peerInstalled)
+    const replyDomain = features.includes('resend')
+      ? resendSecrets.NOTIVORA_REPLY_DOMAIN?.trim() || options.resendFallback?.replyDomain?.trim() || ''
+      : features.includes('ses')
+        ? sesSecrets.NOTIVORA_REPLY_DOMAIN?.trim() || options.sesFallback?.replyDomain?.trim() || ''
+        : ''
+    const replyDomainMissing =
+      (features.includes('resend') || features.includes('ses')) && features.includes('replies') && !replyDomain
     const twilioSecrets = features.includes('twilio-sms')
       ? await resolveProviderCredentials({
           databaseUrl,

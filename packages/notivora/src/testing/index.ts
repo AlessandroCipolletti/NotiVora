@@ -493,6 +493,7 @@ export async function createNotivoraForTests(options?: {
     accessKeyId: 'ses_test_helper_key',
     secretAccessKey: 'ses_test_helper_secret',
     from: 'noreply@notivora.test',
+    replyDomain: 'reply.notivora.test',
   }
   const twilioFallback = {
     accountSid: 'ACtesthelper',
@@ -565,6 +566,7 @@ export async function createNotivoraForTests(options?: {
     sesClient: sesFake.client,
     sesFallback,
     sesIncludeEnv: false,
+    snsVerifier: () => true,
     twilioFallback,
     twilioIncludeEnv: false,
     whatsappFallback,

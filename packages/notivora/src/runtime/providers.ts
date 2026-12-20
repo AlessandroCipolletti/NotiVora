@@ -30,7 +30,7 @@ export function secretKeysFor(id: FeatureId): readonly string[] {
 export function requiredSecretKeys(id: ProviderId, features: readonly FeatureId[]): string[] {
   const interactive = features.includes('actions') || features.includes('replies')
   return secretKeysFor(id).filter((key) => {
-    if (key === 'NOTIVORA_REPLY_DOMAIN') return id === 'resend' && features.includes('replies')
+    if (key === 'NOTIVORA_REPLY_DOMAIN') return (id === 'resend' || id === 'ses') && features.includes('replies')
     if (key === 'NOTIVORA_EMAIL_FROM_NAME') return false
     if (key === 'NOTIVORA_RESEND_WEBHOOK_SECRET') return false
     if (key === 'NOTIVORA_TELEGRAM_BOT_USERNAME') return false

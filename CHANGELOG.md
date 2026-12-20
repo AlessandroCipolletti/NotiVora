@@ -78,6 +78,9 @@
 - Read Telegram reply chat ids from `message.chat`, honor window `accept` for voice, and keep a workspace webhook secret off the install reply path.
 - Send Twilio WhatsApp as its own feature, require a template outside the 24 hour session, store audio as a pointer, and mark `twilio-whatsapp` tested.
 - Honor WhatsApp reply `accept` for audio, close the session after 24 hours, keep a workspace WhatsApp token off another workspace, and fetch media with that workspace key.
+- Verify SNS signatures on `POST /notivora/webhooks/ses`, apply SES delivery and bounce events, and correlate inbound SES mail when replies are on.
+- Confirm SNS subscriptions only on an SNS host, keep a workspace SES reply domain off another workspace, and ignore inbound SES mail when replies are off.
+- Read SES `In-Reply-To` from raw message content when receipt headers are omitted, and reject SNS certificate URLs with credentials or a non-default port.
 
 ## 0.0.0 - 2026-12-19
 
