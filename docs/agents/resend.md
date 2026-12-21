@@ -38,7 +38,7 @@ await notifications.send({
 })
 ```
 
-Tests pass a fake `fetch` to `createNotivora`. They never open a socket. The maintainer live suite is separate. `providerLive` is the real API claim, and it stays `skipped` until a later run exists.
+Tests pass a fake `fetch` to `createNotivora`. They never open a socket. The maintainer live suite is separate. It sends through Resend to `delivered+<run>@resend.dev`, `bounced+<run>@resend.dev`, and `complained+<run>@resend.dev`, then polls `GET /emails/:id` until `last_event` matches. A delivered poll also accepts a later `opened` or `clicked` event. That live path proves send accept and those three outcomes. It does not prove Svix delivery to `POST /notivora/webhooks/resend`. `providerLive` stays `skipped` until a real run exists.
 
 ## Configure
 

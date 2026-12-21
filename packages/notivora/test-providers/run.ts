@@ -1,4 +1,5 @@
 import { scenarios, type Scenario } from './catalog.js'
+import { ScenarioError } from './errors.js'
 import { writeReport, type ReportEntry } from './report.js'
 import {
   collectSecrets,
@@ -93,24 +94,27 @@ export async function runSuite(flags: SuiteFlags, env: NodeJS.ProcessEnv = proce
     }
 
     try {
-      const result = await scenario.run()
+      const result = await withSuiteEnv(env, () => scenario.run(env))
       entries.push({
         id: scenario.id,
         provider: scenario.provider,
         status: 'passed',
         durationMs: Date.now() - started,
         requestIds: result.requestIds,
+        ...(result.parity ? { parity: result.parity } : {}),
       })
       console.log(`passed: ${scenario.id}`)
     } catch (error) {
       const message = redact(error instanceof Error ? error.message : 'scenario failed', secrets)
+      const failed = error instanceof ScenarioError ? error : undefined
       entries.push({
         id: scenario.id,
         provider: scenario.provider,
         status: 'failed',
         reason: message,
         durationMs: Date.now() - started,
-        requestIds: [],
+        requestIds: failed?.requestIds ?? [],
+        ...(failed?.parity ? { parity: failed.parity } : {}),
       })
       console.error(`failed: ${scenario.id} — ${message}`)
     }
@@ -120,4 +124,22 @@ export async function runSuite(flags: SuiteFlags, env: NodeJS.ProcessEnv = proce
 
   if (entries.some((entry) => entry.status === 'failed')) return 1
   return 0
+}
+
+async function withSuiteEnv<T>(env: NodeJS.ProcessEnv, run: () => Promise<T>): Promise<T> {
+  if (env === process.env) return run()
+  const previous = new Map<string, string | undefined>()
+  for (const [key, value] of Object.entries(env)) {
+    previous.set(key, process.env[key])
+    if (value === undefined) delete process.env[key]
+    else process.env[key] = value
+  }
+  try {
+    return await run()
+  } finally {
+    for (const [key, value] of previous) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
+  }
 }

@@ -1,7 +1,15 @@
+import { resendLiveAllowlist, runResendOutbound } from './scenarios/resend.js'
+
 export type ScenarioTier = 'api' | 'webhook'
+
+export interface ScenarioParity {
+  fake: 'passed' | 'failed'
+  live: 'passed' | 'failed'
+}
 
 export interface ScenarioRunResult {
   requestIds: string[]
+  parity?: ScenarioParity
 }
 
 export interface Scenario {
@@ -11,15 +19,26 @@ export interface Scenario {
   tier: ScenarioTier
   requires: string[]
   skipReason?: string
+  claimSkipReason?: string
+  liveRecorded?: boolean
   allowlist?: readonly string[]
-  run: () => Promise<ScenarioRunResult>
+  run: (env?: NodeJS.ProcessEnv) => Promise<ScenarioRunResult>
 }
 
 export function providerLiveMap(rows: readonly Scenario[] = scenarios): Record<string, string> {
   const map: Record<string, string> = {}
   for (const row of rows) {
-    const reason = row.skipReason?.trim() ?? ''
-    map[row.id] = reason ? `skipped: ${reason}` : 'tested'
+    const skip = row.skipReason?.trim() ?? ''
+    if (skip) {
+      map[row.id] = `skipped: ${skip}`
+      continue
+    }
+    if (row.liveRecorded === true) {
+      map[row.id] = 'tested'
+      continue
+    }
+    const claim = row.claimSkipReason?.trim() || 'live run not recorded yet'
+    map[row.id] = `skipped: ${claim}`
   }
   return map
 }
@@ -56,34 +75,40 @@ function skipped(row: Omit<Scenario, 'run' | 'skipReason'> & { skipReason: strin
   return { ...row, run: unusedRun }
 }
 
+const RESEND_REQUIRES = ['NOTIVORA_RESEND_API_KEY', 'NOTIVORA_EMAIL_FROM']
+const RESEND_CLAIM = 'live run not recorded yet'
+
 export const scenarios: Scenario[] = [
-  skipped({
+  {
     id: 'resend-send-delivered',
     provider: 'resend',
     features: ['resend'],
     tier: 'api',
-    requires: ['NOTIVORA_RESEND_API_KEY', 'NOTIVORA_EMAIL_FROM'],
-    skipReason: LATER,
-    allowlist: ['delivered+*@resend.dev'],
-  }),
-  skipped({
+    requires: RESEND_REQUIRES,
+    claimSkipReason: RESEND_CLAIM,
+    allowlist: resendLiveAllowlist('delivered'),
+    run: (env) => runResendOutbound('delivered', env),
+  },
+  {
     id: 'resend-send-bounced',
     provider: 'resend',
     features: ['resend'],
     tier: 'api',
-    requires: ['NOTIVORA_RESEND_API_KEY', 'NOTIVORA_EMAIL_FROM'],
-    skipReason: LATER,
-    allowlist: ['bounced+*@resend.dev'],
-  }),
-  skipped({
+    requires: RESEND_REQUIRES,
+    claimSkipReason: RESEND_CLAIM,
+    allowlist: resendLiveAllowlist('bounced'),
+    run: (env) => runResendOutbound('bounced', env),
+  },
+  {
     id: 'resend-send-complained',
     provider: 'resend',
     features: ['resend'],
     tier: 'api',
-    requires: ['NOTIVORA_RESEND_API_KEY', 'NOTIVORA_EMAIL_FROM'],
-    skipReason: LATER,
-    allowlist: ['complained+*@resend.dev'],
-  }),
+    requires: RESEND_REQUIRES,
+    claimSkipReason: RESEND_CLAIM,
+    allowlist: resendLiveAllowlist('complained'),
+    run: (env) => runResendOutbound('complained', env),
+  },
   skipped({
     id: 'ses-simulator-success',
     provider: 'ses',

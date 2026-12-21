@@ -21,20 +21,21 @@ Missing secrets skip that scenario and exit 0 when every selected scenario skipp
 
 ## Report
 
-Each entry is one scenario: `passed`, `failed`, or `skipped`, plus the reason, duration, and provider request ids. The report has no request bodies and no secrets.
+Each entry is one scenario: `passed`, `failed`, or `skipped`, plus the reason, duration, provider request ids, and fake/live parity when a scenario ran. The report has no request bodies and no secrets.
 
 ## Catalog
 
-`providerLive` is generated from `packages/notivora/test-providers/catalog.ts`. A scenario with a skip reason does not count as live coverage.
+`providerLive` is generated from `packages/notivora/test-providers/catalog.ts`. A scenario with a skip reason does not count as live coverage. A landed scenario stays `skipped` until a real run is recorded.
 
-Phase 1 paths, all skipped until a later step lands the scenario and a real run exists:
+Phase 1 paths:
 
-- `resend-send-delivered`, `resend-send-bounced`, `resend-send-complained`
-- `ses-simulator-success`, `ses-simulator-bounce`
-- `twilio-sms-test-credentials-success`, `twilio-sms-test-credentials-invalid-to`
-- `brevo-sandbox-template-send`
-- `slack-incoming-webhook-send`
-- `discord-webhook-send`
+- `resend-send-delivered`, `resend-send-bounced`, `resend-send-complained` — scenarios exist. Each sends on the Resend fake and on live Resend, then polls `last_event`. A delivered poll also accepts a later `opened` or `clicked` event. `providerLive` stays `skipped: live run not recorded yet` until a real run exists. After that run, set `liveRecorded: true` on those catalog rows and move the paths to the verified limitations list. Svix webhook delivery stays unclaimed.
+- Other phase 1 paths, skipped until a later step lands the scenario and a real run exists:
+  - `ses-simulator-success`, `ses-simulator-bounce`
+  - `twilio-sms-test-credentials-success`, `twilio-sms-test-credentials-invalid-to`
+  - `brevo-sandbox-template-send`
+  - `slack-incoming-webhook-send`
+  - `discord-webhook-send`
 
 Phase 2 paths, skipped until those steps:
 
@@ -83,7 +84,7 @@ The suite refuses a destination that is not on that scenario's allowlist.
 
 ## Fake and live parity
 
-When a later step lands a scenario, the same public `send` path runs on the existing fake and on the live provider. Fake success plus live failure is a product or fake bug.
+When a scenario exists, the same public `send` path runs on the existing fake and on the live provider. Fake success plus live failure is a product or fake bug. The report lists that parity first.
 
 ## What is never claimed
 

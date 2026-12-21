@@ -7,7 +7,16 @@ import { FEATURE_IDS } from '../dist/features/ids.js'
 import { REQUIRED_PATHS, providerLiveMap, scenarios } from '../test-providers-dist/catalog.js'
 import { writeReport } from '../test-providers-dist/report.js'
 import { parseFlags, runSuite } from '../test-providers-dist/run.js'
-import { assertAllowlistedDestination, invalidSecretReason, redact } from '../test-providers-dist/safety.js'
+import { assertAllowlistedDestination, assertResendLiveDestination, invalidSecretReason, redact } from '../test-providers-dist/safety.js'
+import {
+  pollLastEvent,
+  resendLastEventMatches,
+  resendLiveRecipient,
+  resendPollRetryable,
+  runResendFakeSend,
+} from '../test-providers-dist/scenarios/resend.js'
+
+const RESEND_OUTBOUND = new Set(['resend-send-delivered', 'resend-send-bounced', 'resend-send-complained'])
 
 const FEATURES = new Set<string>(FEATURE_IDS)
 
@@ -45,16 +54,24 @@ test('providerLive map is generated from the catalog and stays skipped', () => {
   assert.deepEqual(docs.providerLive, expected)
   assert.deepEqual(pkg.providerLive, expected)
   assert.equal(Object.values(expected).every((value) => value.startsWith('skipped: ')), true)
+  assert.equal(expected['resend-send-delivered'], 'skipped: live run not recorded yet')
   assert.equal(docs.features.resend?.tested, true)
 })
 
-test('provider live catalog stays skipped and does not call a provider', async () => {
+test('provider live catalog keeps unlanded paths skipped and does not call a provider', async () => {
   const originalFetch = globalThis.fetch
   globalThis.fetch = (async () => {
     throw new Error('catalog test must not open a network socket')
   }) as typeof fetch
   try {
     for (const scenario of scenarios) {
+      if (RESEND_OUTBOUND.has(scenario.id)) {
+        assert.equal(scenario.skipReason, undefined)
+        assert.equal(scenario.claimSkipReason, 'live run not recorded yet')
+        assert.equal(scenario.liveRecorded, undefined)
+        assert.equal(typeof scenario.run, 'function')
+        continue
+      }
       assert.equal(typeof scenario.skipReason, 'string')
       assert.notEqual(scenario.skipReason?.trim(), '')
       await assert.rejects(() => scenario.run(), /live scenario run is not available in this step/)
@@ -89,6 +106,89 @@ test('provider live suite skips every path with no secrets and writes a redacted
   } finally {
     console.log = originalLog
     rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('provider live Resend fake send stays offline and stores a provider message id', async () => {
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = (async () => {
+    throw new Error('fake Resend send must not open a network socket')
+  }) as typeof fetch
+  try {
+    for (const event of ['delivered', 'bounced', 'complained'] as const) {
+      const result = await runResendFakeSend(event, `offline${event}`)
+      assert.equal(result.providerMessageId, 're_1')
+    }
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('provider live Resend last_event matching accepts later delivered events and retries a missing retrieve', async () => {
+  assert.equal(resendLastEventMatches('delivered', 'delivered'), true)
+  assert.equal(resendLastEventMatches('delivered', 'opened'), true)
+  assert.equal(resendLastEventMatches('delivered', 'clicked'), true)
+  assert.equal(resendLastEventMatches('delivered', 'sent'), false)
+  assert.equal(resendLastEventMatches('bounced', 'bounced'), true)
+  assert.equal(resendLastEventMatches('complained', 'delivered'), false)
+  assert.equal(resendLastEventMatches('complained', 'complained'), true)
+  assert.equal(resendPollRetryable(404), true)
+  assert.equal(resendPollRetryable(429), true)
+  assert.equal(resendPollRetryable(503), true)
+  assert.equal(resendPollRetryable(401), false)
+
+  const destination = resendLiveRecipient('delivered', 'poll1')
+  let calls = 0
+  await pollLastEvent(
+    'email_1',
+    'delivered',
+    destination,
+    { NOTIVORA_RESEND_API_KEY: 're_test_poll' },
+    (async () => {
+      calls += 1
+      if (calls === 1) return new Response('missing', { status: 404 })
+      return new Response(JSON.stringify({ last_event: 'opened', to: [destination] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    }) as typeof fetch,
+  )
+  assert.equal(calls, 2)
+
+  await assert.rejects(
+    () =>
+      pollLastEvent(
+        'email_2',
+        'complained',
+        resendLiveRecipient('complained', 'poll2'),
+        { NOTIVORA_RESEND_API_KEY: 're_test_poll' },
+        (async () =>
+          new Response(JSON.stringify({ last_event: 'delivered', to: ['user@example.com'] }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })) as typeof fetch,
+      ),
+    /allowlisted destination/,
+  )
+})
+
+test('provider live Resend outbound skips with no secrets and does not open a socket', async () => {
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = (async () => {
+    throw new Error('missing Resend secrets must not open a network socket')
+  }) as typeof fetch
+  const lines: string[] = []
+  const originalLog = console.log
+  console.log = (message?: unknown) => {
+    lines.push(String(message ?? ''))
+  }
+  try {
+    const code = await runSuite({ providers: ['resend'], scenarios: ['resend-send-delivered'] }, {})
+    assert.equal(code, 0)
+    assert.equal(lines[0]?.startsWith('skipped: resend-send-delivered'), true)
+  } finally {
+    console.log = originalLog
+    globalThis.fetch = originalFetch
   }
 })
 
@@ -127,6 +227,9 @@ test('provider live suite skips one provider and refuses a present invalid secre
 test('provider live safety helpers refuse bad destinations and redact secrets', () => {
   assert.throws(() => assertAllowlistedDestination('user@example.com', ['delivered+*@resend.dev']))
   assertAllowlistedDestination('delivered+abc@resend.dev', ['delivered+*@resend.dev'])
+  assert.throws(() => assertResendLiveDestination('user@example.com', 'delivered'))
+  assert.throws(() => assertResendLiveDestination('bounced+abc@resend.dev', 'delivered'))
+  assertResendLiveDestination(resendLiveRecipient('delivered', 'abc123'), 'delivered')
   assert.equal(invalidSecretReason({ NOTIVORA_PROVIDER_LIVE_SLACK_WEBHOOK_URL: 'https://example.com' }), 'NOTIVORA_PROVIDER_LIVE_SLACK_WEBHOOK_URL is present but invalid')
   assert.equal(redact('key re_secret_value', ['re_secret_value']), 'key [redacted]')
   assert.throws(() => parseFlags(['--provider']), /--provider needs a value/)
@@ -134,12 +237,14 @@ test('provider live safety helpers refuse bad destinations and redact secrets', 
   try {
     writeReport(
       join(dir, 'out.json'),
-      [{ id: 'resend-send-delivered', provider: 'resend', status: 'skipped', reason: 're_secret_value', durationMs: 1, requestIds: [] }],
+      [{ id: 'resend-send-delivered', provider: 'resend', status: 'skipped', reason: 're_secret_value', durationMs: 1, requestIds: ['re_secret_value'] }],
       ['re_secret_value'],
     )
     const json = readFileSync(join(dir, 'out.json'), 'utf8')
     assert.equal(json.includes('re_secret_value'), false)
     assert.match(json, /\[redacted\]/)
+    const report = JSON.parse(json) as { entries: Array<{ requestIds: string[] }> }
+    assert.deepEqual(report.entries[0]?.requestIds, ['[redacted]'])
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

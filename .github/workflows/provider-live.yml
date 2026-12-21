@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
       - name: Run Resend live scenarios
-        run: pnpm run test:providers --scenario resend-send-delivered --scenario resend-send-bounced --scenario resend-send-complained --report reports/resend.json
+        run: pnpm run test:providers --provider resend --scenario resend-send-delivered --scenario resend-send-bounced --scenario resend-send-complained --report reports/resend.json
         env:
           NOTIVORA_RESEND_API_KEY: ${{ secrets.NOTIVORA_RESEND_API_KEY }}
           NOTIVORA_EMAIL_FROM: ${{ secrets.NOTIVORA_EMAIL_FROM }}

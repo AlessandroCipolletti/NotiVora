@@ -99,9 +99,9 @@
     }
   },
   "providerLive": {
-    "resend-send-delivered": "skipped: live scenario lands in a later step",
-    "resend-send-bounced": "skipped: live scenario lands in a later step",
-    "resend-send-complained": "skipped: live scenario lands in a later step",
+    "resend-send-delivered": "skipped: live run not recorded yet",
+    "resend-send-bounced": "skipped: live run not recorded yet",
+    "resend-send-complained": "skipped: live run not recorded yet",
     "ses-simulator-success": "skipped: live scenario lands in a later step",
     "ses-simulator-bounce": "skipped: live scenario lands in a later step",
     "twilio-sms-test-credentials-success": "skipped: live scenario lands in a later step",

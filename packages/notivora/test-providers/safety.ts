@@ -71,6 +71,12 @@ export function redact(text: string, secrets: readonly string[] = []): string {
     .replace(/\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/g, '[redacted]')
 }
 
+export function assertResendLiveDestination(value: string, event: 'delivered' | 'bounced' | 'complained'): void {
+  if (!new RegExp(`^${event}\\+[A-Za-z0-9]+@resend\\.dev$`).test(value)) {
+    throw new Error('refusing a destination that is not on the scenario allowlist')
+  }
+}
+
 export function assertAllowlistedDestination(
   value: string,
   allowlist: readonly string[] | ((candidate: string) => boolean),

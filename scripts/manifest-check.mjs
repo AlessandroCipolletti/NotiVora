@@ -1062,33 +1062,41 @@ if (capabilitiesPkg.providerLiveSuite !== 'present' && capabilitiesPkg.providerL
 if (capabilitiesPkg.providerLiveSuite === 'tested') {
   fail('providerLiveSuite stays present until the phase 1 catalog test passes.')
 }
-const catalogText = readFileSync(path.join(root, 'packages/notivora/test-providers/catalog.ts'), 'utf8')
-const laterMatch = catalogText.match(/const LATER = '([^']+)'/)
-if (!laterMatch) fail('catalog.ts must keep the later-step skip reason.')
-const catalogIds = [...catalogText.matchAll(/id: '([^']+)'/g)].map((match) => match[1])
+if (!existsSync(path.join(root, 'packages/notivora/test-providers-dist/catalog.js'))) {
+  fail('packages/notivora/test-providers-dist/catalog.js is missing. Run typecheck first.')
+}
+const catalog = await import('../packages/notivora/test-providers-dist/catalog.js')
+const expectedLive = catalog.providerLiveMap()
 if (!capabilitiesPkg.providerLive || typeof capabilitiesPkg.providerLive !== 'object') {
   fail('capabilities.json must contain providerLive.')
 }
-for (const id of catalogIds) {
+for (const row of catalog.scenarios) {
+  const id = row.id
   const claim = capabilitiesPkg.providerLive[id]
   if (typeof claim !== 'string' || claim.trim() === '') {
     fail(`providerLive is missing ${id}.`)
   }
+  if (claim !== expectedLive[id]) {
+    fail(`providerLive.${id} must match the catalog claim.`)
+  }
   if (claim === 'tested') {
-    fail(`providerLive.${id} must stay skipped until a later step records a real run.`)
+    if (row.skipReason || row.liveRecorded !== true) {
+      fail(`providerLive.${id} must stay skipped until a real run is recorded.`)
+    }
+    if (!limitations.includes('Verified with a live provider API')) {
+      fail('limitations.md must keep the verified live heading.')
+    }
+    continue
   }
   if (!claim.startsWith('skipped: ')) {
-    fail(`providerLive.${id} must be skipped: <reason>.`)
-  }
-  const block = catalogText.split(`id: '${id}'`)[1] ?? ''
-  const reasonMatch = block.match(/skipReason: (?:LATER|'([^']+)')/)
-  const reason = reasonMatch?.[1] ?? laterMatch[1]
-  if (claim !== `skipped: ${reason}`) {
-    fail(`providerLive.${id} must match the catalog skip reason.`)
+    fail(`providerLive.${id} must be skipped: <reason> or tested after a real run.`)
   }
   if (!limitations.includes(id) && !limitations.includes(`\`${id}\``)) {
     fail(`limitations.md must list unverified path ${id}.`)
   }
+}
+if (capabilitiesPkg.providerLive['resend-inbound-signed'] === 'tested') {
+  fail('Resend Svix webhook delivery stays unclaimed.')
 }
 const liveSuitePage = readFileSync(path.join(root, 'docs/agents/provider-live-suite.md'), 'utf8')
 if (!liveSuitePage.includes('providerLive') || !liveSuitePage.includes('tested')) {
@@ -1116,8 +1124,22 @@ const providerPages = [
 for (const relativePath of providerPages) {
   const page = readFileSync(path.join(root, relativePath), 'utf8')
   if (!page.includes('providerLive')) fail(`${relativePath} must mention providerLive.`)
-  if (!page.includes('`skipped`')) fail(`${relativePath} must say providerLive stays skipped until a later run exists.`)
-  if (/providerLive[^\n]*\btested\b/i.test(page) || /live-tested/i.test(page)) {
+  if (relativePath === 'docs/agents/resend.md') {
+    if (!page.includes('never open a socket')) fail('resend page must keep the fake-suite socket sentence.')
+    if (!page.includes('delivered+<run>@resend.dev') || !page.includes('last_event')) {
+      fail('resend page must say what the live suite proves.')
+    }
+    if (!page.includes('opened') || !page.includes('clicked')) {
+      fail('resend page must say a delivered poll accepts a later opened or clicked event.')
+    }
+    if (!page.includes('Svix')) fail('resend page must leave Svix webhook delivery unclaimed.')
+    if (capabilitiesPkg.providerLive['resend-send-delivered'] !== 'tested' && !page.includes('`skipped`')) {
+      fail('resend page must say providerLive stays skipped until a real run exists.')
+    }
+  } else if (!page.includes('`skipped`')) {
+    fail(`${relativePath} must say providerLive stays skipped until a later run exists.`)
+  }
+  if (/live-tested/i.test(page)) {
     fail(`${relativePath} must not claim a live path that the catalog marks skipped.`)
   }
 }
@@ -1132,8 +1154,11 @@ const workflow = readFileSync(workflowPath, 'utf8')
 if (workflow.includes('pull_request')) fail('provider-live.yml must not run on pull requests.')
 if (!workflow.includes('environment: provider-live')) fail('provider-live.yml must use the provider-live environment.')
 if (workflow.includes('pnpm add')) fail('provider-live.yml must not mutate the lockfile with pnpm add.')
+if (!workflow.includes('--provider resend')) fail('provider-live.yml must pass --provider resend.')
 for (const phrase of [
   'resend-send-delivered',
+  'resend-send-bounced',
+  'resend-send-complained',
   'ses-simulator-success',
   'twilio-sms-test-credentials-success',
   'brevo-sandbox-template-send',
