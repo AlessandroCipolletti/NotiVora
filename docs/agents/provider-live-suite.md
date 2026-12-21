@@ -17,7 +17,7 @@ Filters:
 - `--provider <id>` and `--scenario <id>` can be repeated
 - `--report <path>` writes a JSON report and a Markdown summary beside it
 
-Missing secrets skip that scenario and exit 0 when every selected scenario skipped. A present but invalid secret fails. The workflow in `.github/workflows/provider-live.yml` runs on a push to `main` or `master`, once a month, and on manual dispatch. It does not run on pull requests. Secrets live in the GitHub Environment `provider-live`. Each phase 1 job runs only that provider's phase 1 scenarios and writes a report. A missing secret skips those scenarios. A skipped job is not a passed live call.
+Missing secrets skip that scenario and exit 0 when every selected scenario skipped. A missing SES peer also skips SES. A present but invalid secret fails. The workflow in `.github/workflows/provider-live.yml` runs on a push to `main` or `master`, once a month, and on manual dispatch. It does not run on pull requests. Secrets live in the GitHub Environment `provider-live`. Each phase 1 job runs only that provider's phase 1 scenarios and writes a report. A missing secret skips those scenarios. A skipped job is not a passed live call.
 
 ## Report
 
@@ -30,8 +30,8 @@ Each entry is one scenario: `passed`, `failed`, or `skipped`, plus the reason, d
 Phase 1 paths:
 
 - `resend-send-delivered`, `resend-send-bounced`, `resend-send-complained` — scenarios exist. Each sends on the Resend fake and on live Resend, then polls `last_event`. A delivered poll also accepts a later `opened` or `clicked` event. `providerLive` stays `skipped: live run not recorded yet` until a real run exists. After that run, set `liveRecorded: true` on those catalog rows and move the paths to the verified limitations list. Svix webhook delivery stays unclaimed.
+- `ses-simulator-success`, `ses-simulator-bounce` — scenarios exist. Each sends on the SES fake and on live SES to the mailbox simulator, then asserts the send was accepted. A missing `@aws-sdk/client-sesv2` peer skips SES. `providerLive` stays `skipped: live run not recorded yet` until a real run exists. After that run, set `liveRecorded: true` on those catalog rows and move the paths to the verified limitations list. SNS webhook delivery stays unclaimed.
 - Other phase 1 paths, skipped until a later step lands the scenario and a real run exists:
-  - `ses-simulator-success`, `ses-simulator-bounce`
   - `twilio-sms-test-credentials-success`, `twilio-sms-test-credentials-invalid-to`
   - `brevo-sandbox-template-send`
   - `slack-incoming-webhook-send`

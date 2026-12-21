@@ -77,6 +77,12 @@ export function assertResendLiveDestination(value: string, event: 'delivered' | 
   }
 }
 
+export function assertSesLiveDestination(value: string, kind: 'success' | 'bounce'): void {
+  if (value !== `${kind}@simulator.amazonses.com`) {
+    throw new Error('refusing a destination that is not on the scenario allowlist')
+  }
+}
+
 export function assertAllowlistedDestination(
   value: string,
   allowlist: readonly string[] | ((candidate: string) => boolean),
@@ -115,6 +121,14 @@ export function invalidSecretReason(env: NodeJS.ProcessEnv, keys: readonly strin
   const sesRegion = envValue(env, 'NOTIVORA_SES_REGION')
   if (check('NOTIVORA_SES_REGION') && sesRegion && !/^[a-z]{2}(?:-gov)?-[a-z]+-\d$/.test(sesRegion)) {
     return 'NOTIVORA_SES_REGION is present but invalid'
+  }
+  const sesAccessKey = envValue(env, 'NOTIVORA_SES_ACCESS_KEY_ID')
+  if (check('NOTIVORA_SES_ACCESS_KEY_ID') && sesAccessKey && !/^(?:AKIA|ASIA)[A-Z0-9]{16}$/.test(sesAccessKey)) {
+    return 'NOTIVORA_SES_ACCESS_KEY_ID is present but invalid'
+  }
+  const sesSecret = envValue(env, 'NOTIVORA_SES_SECRET_ACCESS_KEY')
+  if (check('NOTIVORA_SES_SECRET_ACCESS_KEY') && sesSecret && sesSecret.length < 16) {
+    return 'NOTIVORA_SES_SECRET_ACCESS_KEY is present but invalid'
   }
   const twilioSid = envValue(env, 'NOTIVORA_TWILIO_ACCOUNT_SID')
   if (check('NOTIVORA_TWILIO_ACCOUNT_SID') && twilioSid && !/^AC[a-zA-Z0-9]{32}$/.test(twilioSid)) {

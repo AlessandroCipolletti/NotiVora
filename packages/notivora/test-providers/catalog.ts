@@ -1,4 +1,5 @@
 import { resendLiveAllowlist, runResendOutbound } from './scenarios/resend.js'
+import { runSesSimulator, sesSimulatorAllowlist } from './scenarios/ses.js'
 
 export type ScenarioTier = 'api' | 'webhook'
 
@@ -77,6 +78,13 @@ function skipped(row: Omit<Scenario, 'run' | 'skipReason'> & { skipReason: strin
 
 const RESEND_REQUIRES = ['NOTIVORA_RESEND_API_KEY', 'NOTIVORA_EMAIL_FROM']
 const RESEND_CLAIM = 'live run not recorded yet'
+const SES_REQUIRES = [
+  'NOTIVORA_SES_REGION',
+  'NOTIVORA_SES_ACCESS_KEY_ID',
+  'NOTIVORA_SES_SECRET_ACCESS_KEY',
+  'NOTIVORA_EMAIL_FROM',
+]
+const SES_CLAIM = 'live run not recorded yet'
 
 export const scenarios: Scenario[] = [
   {
@@ -109,34 +117,26 @@ export const scenarios: Scenario[] = [
     allowlist: resendLiveAllowlist('complained'),
     run: (env) => runResendOutbound('complained', env),
   },
-  skipped({
+  {
     id: 'ses-simulator-success',
     provider: 'ses',
     features: ['ses'],
     tier: 'api',
-    requires: [
-      'NOTIVORA_SES_REGION',
-      'NOTIVORA_SES_ACCESS_KEY_ID',
-      'NOTIVORA_SES_SECRET_ACCESS_KEY',
-      'NOTIVORA_EMAIL_FROM',
-    ],
-    skipReason: LATER,
-    allowlist: ['success@simulator.amazonses.com'],
-  }),
-  skipped({
+    requires: SES_REQUIRES,
+    claimSkipReason: SES_CLAIM,
+    allowlist: sesSimulatorAllowlist('success'),
+    run: (env) => runSesSimulator('success', env),
+  },
+  {
     id: 'ses-simulator-bounce',
     provider: 'ses',
     features: ['ses'],
     tier: 'api',
-    requires: [
-      'NOTIVORA_SES_REGION',
-      'NOTIVORA_SES_ACCESS_KEY_ID',
-      'NOTIVORA_SES_SECRET_ACCESS_KEY',
-      'NOTIVORA_EMAIL_FROM',
-    ],
-    skipReason: LATER,
-    allowlist: ['bounce@simulator.amazonses.com'],
-  }),
+    requires: SES_REQUIRES,
+    claimSkipReason: SES_CLAIM,
+    allowlist: sesSimulatorAllowlist('bounce'),
+    run: (env) => runSesSimulator('bounce', env),
+  },
   skipped({
     id: 'twilio-sms-test-credentials-success',
     provider: 'twilio-sms',

@@ -32,7 +32,7 @@ await notifications.send({
 })
 ```
 
-Tests inject a fake client. They never call AWS. The maintainer live suite is separate. `providerLive` is the real API claim, and it stays `skipped` until a later run exists.
+Tests inject a fake client. They never call AWS. The maintainer live suite is separate. It sends through SES to `success@simulator.amazonses.com` and `bounce@simulator.amazonses.com` and asserts that the simulator accepted the request and returned a `MessageId`. A missing `@aws-sdk/client-sesv2` peer skips that live path. The live path does not wait for SNS and does not prove delivery to `POST /notivora/webhooks/ses`. `providerLive` stays `skipped` until a real run exists.
 
 ## Configure
 

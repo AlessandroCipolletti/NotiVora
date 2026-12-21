@@ -35,7 +35,7 @@ None yet. `providerLiveSuite` is `present`. Every `providerLive` path is skipped
 ## Still unverified
 
 - `resend-send-delivered`, `resend-send-bounced`, `resend-send-complained` until a real Resend run exists. Svix delivery to `POST /notivora/webhooks/resend` stays unverified.
-- `ses-simulator-success`, `ses-simulator-bounce`
+- `ses-simulator-success`, `ses-simulator-bounce` until a real SES run exists. SNS delivery to `POST /notivora/webhooks/ses` stays unverified.
 - `twilio-sms-test-credentials-success`, `twilio-sms-test-credentials-invalid-to`
 - `brevo-sandbox-template-send`
 - `slack-incoming-webhook-send`

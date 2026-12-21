@@ -1098,6 +1098,9 @@ for (const row of catalog.scenarios) {
 if (capabilitiesPkg.providerLive['resend-inbound-signed'] === 'tested') {
   fail('Resend Svix webhook delivery stays unclaimed.')
 }
+if (capabilitiesPkg.providerLive['ses-sns-signed'] === 'tested') {
+  fail('SES SNS webhook delivery stays unclaimed.')
+}
 const liveSuitePage = readFileSync(path.join(root, 'docs/agents/provider-live-suite.md'), 'utf8')
 if (!liveSuitePage.includes('providerLive') || !liveSuitePage.includes('tested')) {
   fail('the live-suite page must distinguish tested from providerLive.')
@@ -1136,6 +1139,15 @@ for (const relativePath of providerPages) {
     if (capabilitiesPkg.providerLive['resend-send-delivered'] !== 'tested' && !page.includes('`skipped`')) {
       fail('resend page must say providerLive stays skipped until a real run exists.')
     }
+  } else if (relativePath === 'docs/agents/ses.md') {
+    if (!page.includes('never call AWS')) fail('ses page must keep the fake-suite AWS sentence.')
+    if (!page.includes('success@simulator.amazonses.com') || !page.includes('bounce@simulator.amazonses.com')) {
+      fail('ses page must say what the live suite proves.')
+    }
+    if (!page.includes('SNS')) fail('ses page must leave SNS webhook delivery unclaimed.')
+    if (capabilitiesPkg.providerLive['ses-simulator-success'] !== 'tested' && !page.includes('`skipped`')) {
+      fail('ses page must say providerLive stays skipped until a real run exists.')
+    }
   } else if (!page.includes('`skipped`')) {
     fail(`${relativePath} must say providerLive stays skipped until a later run exists.`)
   }
@@ -1155,11 +1167,14 @@ if (workflow.includes('pull_request')) fail('provider-live.yml must not run on p
 if (!workflow.includes('environment: provider-live')) fail('provider-live.yml must use the provider-live environment.')
 if (workflow.includes('pnpm add')) fail('provider-live.yml must not mutate the lockfile with pnpm add.')
 if (!workflow.includes('--provider resend')) fail('provider-live.yml must pass --provider resend.')
+if (!workflow.includes('--provider ses')) fail('provider-live.yml must pass --provider ses.')
+if (!workflow.includes('@aws-sdk/client-sesv2')) fail('provider-live.yml must install the optional SES peer.')
 for (const phrase of [
   'resend-send-delivered',
   'resend-send-bounced',
   'resend-send-complained',
   'ses-simulator-success',
+  'ses-simulator-bounce',
   'twilio-sms-test-credentials-success',
   'brevo-sandbox-template-send',
   'slack-incoming-webhook-send',

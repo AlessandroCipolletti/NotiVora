@@ -3,11 +3,12 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
+import { sesPeerInstalled } from '../dist/channels/ses.js'
 import { FEATURE_IDS } from '../dist/features/ids.js'
 import { REQUIRED_PATHS, providerLiveMap, scenarios } from '../test-providers-dist/catalog.js'
 import { writeReport } from '../test-providers-dist/report.js'
 import { parseFlags, runSuite } from '../test-providers-dist/run.js'
-import { assertAllowlistedDestination, assertResendLiveDestination, invalidSecretReason, redact } from '../test-providers-dist/safety.js'
+import { assertAllowlistedDestination, assertResendLiveDestination, assertSesLiveDestination, invalidSecretReason, redact } from '../test-providers-dist/safety.js'
 import {
   pollLastEvent,
   resendLastEventMatches,
@@ -15,8 +16,11 @@ import {
   resendPollRetryable,
   runResendFakeSend,
 } from '../test-providers-dist/scenarios/resend.js'
+import { assertSesSendDestination, runSesFakeSend, sesSimulatorRecipient } from '../test-providers-dist/scenarios/ses.js'
 
 const RESEND_OUTBOUND = new Set(['resend-send-delivered', 'resend-send-bounced', 'resend-send-complained'])
+const SES_SIMULATOR = new Set(['ses-simulator-success', 'ses-simulator-bounce'])
+const LANDED = new Set([...RESEND_OUTBOUND, ...SES_SIMULATOR])
 
 const FEATURES = new Set<string>(FEATURE_IDS)
 
@@ -55,7 +59,9 @@ test('providerLive map is generated from the catalog and stays skipped', () => {
   assert.deepEqual(pkg.providerLive, expected)
   assert.equal(Object.values(expected).every((value) => value.startsWith('skipped: ')), true)
   assert.equal(expected['resend-send-delivered'], 'skipped: live run not recorded yet')
+  assert.equal(expected['ses-simulator-success'], 'skipped: live run not recorded yet')
   assert.equal(docs.features.resend?.tested, true)
+  assert.equal(docs.features.ses?.tested, true)
 })
 
 test('provider live catalog keeps unlanded paths skipped and does not call a provider', async () => {
@@ -65,7 +71,7 @@ test('provider live catalog keeps unlanded paths skipped and does not call a pro
   }) as typeof fetch
   try {
     for (const scenario of scenarios) {
-      if (RESEND_OUTBOUND.has(scenario.id)) {
+      if (LANDED.has(scenario.id)) {
         assert.equal(scenario.skipReason, undefined)
         assert.equal(scenario.claimSkipReason, 'live run not recorded yet')
         assert.equal(scenario.liveRecorded, undefined)
@@ -172,6 +178,81 @@ test('provider live Resend last_event matching accepts later delivered events an
   )
 })
 
+test('provider live SES fake send stays offline and stores a MessageId', async () => {
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = (async () => {
+    throw new Error('fake SES send must not open a network socket')
+  }) as typeof fetch
+  try {
+    for (const kind of ['success', 'bounce'] as const) {
+      const result = await runSesFakeSend(kind, `offline${kind}`)
+      assert.equal(result.providerMessageId, 'ses-message-1')
+    }
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('provider live SES simulator skips with no secrets and does not call AWS', async () => {
+  const lines: string[] = []
+  const originalLog = console.log
+  console.log = (message?: unknown) => {
+    lines.push(String(message ?? ''))
+  }
+  try {
+    const code = await runSuite({ providers: ['ses'], scenarios: [] }, {})
+    assert.equal(code, 0)
+    assert.deepEqual(
+      lines.map((line) => line.split(' — ')[0]),
+      ['skipped: ses-simulator-success', 'skipped: ses-simulator-bounce', 'skipped: ses-sns-signed'],
+    )
+  } finally {
+    console.log = originalLog
+  }
+
+  await assert.rejects(
+    () =>
+      runSuite(
+        { providers: ['ses'], scenarios: ['ses-simulator-success'] },
+        {
+          NOTIVORA_SES_REGION: 'eu-west-1',
+          NOTIVORA_SES_ACCESS_KEY_ID: 'not-an-access-key',
+          NOTIVORA_SES_SECRET_ACCESS_KEY: 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY',
+          NOTIVORA_EMAIL_FROM: 'suite@example.com',
+        },
+      ),
+    /NOTIVORA_SES_ACCESS_KEY_ID is present but invalid/,
+  )
+})
+
+test('provider live SES simulator skips when the optional peer is missing', async (t) => {
+  if (await sesPeerInstalled()) {
+    t.skip('SES peer is installed in this environment')
+    return
+  }
+  const lines: string[] = []
+  const originalLog = console.log
+  console.log = (message?: unknown) => {
+    lines.push(String(message ?? ''))
+  }
+  try {
+    const code = await runSuite(
+      { providers: ['ses'], scenarios: ['ses-simulator-success', 'ses-simulator-bounce'] },
+      {
+        NOTIVORA_SES_REGION: 'eu-west-1',
+        NOTIVORA_SES_ACCESS_KEY_ID: 'AKIAIOSFODNN7EXAMPLE',
+        NOTIVORA_SES_SECRET_ACCESS_KEY: 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY',
+        NOTIVORA_EMAIL_FROM: 'suite@example.com',
+      },
+    )
+    assert.equal(code, 0)
+    assert.equal(lines.every((line) => line.includes('@aws-sdk/client-sesv2 is not installed')), true)
+    assert.equal(lines.join('\n').includes('wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY'), false)
+  } finally {
+    console.log = originalLog
+  }
+})
+
 test('provider live Resend outbound skips with no secrets and does not open a socket', async () => {
   const originalFetch = globalThis.fetch
   globalThis.fetch = (async () => {
@@ -230,6 +311,35 @@ test('provider live safety helpers refuse bad destinations and redact secrets', 
   assert.throws(() => assertResendLiveDestination('user@example.com', 'delivered'))
   assert.throws(() => assertResendLiveDestination('bounced+abc@resend.dev', 'delivered'))
   assertResendLiveDestination(resendLiveRecipient('delivered', 'abc123'), 'delivered')
+  assert.throws(() => assertAllowlistedDestination('user@example.com', ['success@simulator.amazonses.com']))
+  assert.throws(() => assertSesLiveDestination('user@example.com', 'success'))
+  assert.throws(() => assertSesLiveDestination('bounce@simulator.amazonses.com', 'success'))
+  assert.throws(() => assertSesLiveDestination('complaint@simulator.amazonses.com', 'success'))
+  assertSesLiveDestination(sesSimulatorRecipient('success'), 'success')
+  assertSesLiveDestination(sesSimulatorRecipient('bounce'), 'bounce')
+  assert.throws(() =>
+    assertSesSendDestination(
+      {
+        FromEmailAddress: 'suite@example.com',
+        Destination: { ToAddresses: ['user@example.com'] },
+        Content: { Simple: { Subject: { Data: 'x' }, Body: { Text: { Data: 'y' } } } },
+      },
+      'success',
+    ),
+  )
+  assertSesSendDestination(
+    {
+      FromEmailAddress: 'suite@example.com',
+      Destination: { ToAddresses: ['success@simulator.amazonses.com'] },
+      Content: { Simple: { Subject: { Data: 'x' }, Body: { Text: { Data: 'y' } } } },
+    },
+    'success',
+  )
+  assert.equal(
+    invalidSecretReason({ NOTIVORA_SES_ACCESS_KEY_ID: 'not-an-access-key' }, ['NOTIVORA_SES_ACCESS_KEY_ID']),
+    'NOTIVORA_SES_ACCESS_KEY_ID is present but invalid',
+  )
+  assert.equal(redact('secret wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY', ['wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY']), 'secret [redacted]')
   assert.equal(invalidSecretReason({ NOTIVORA_PROVIDER_LIVE_SLACK_WEBHOOK_URL: 'https://example.com' }), 'NOTIVORA_PROVIDER_LIVE_SLACK_WEBHOOK_URL is present but invalid')
   assert.equal(redact('key re_secret_value', ['re_secret_value']), 'key [redacted]')
   assert.throws(() => parseFlags(['--provider']), /--provider needs a value/)

@@ -1,3 +1,4 @@
+import { sesPeerInstalled } from '../dist/channels/ses.js'
 import { scenarios, type Scenario } from './catalog.js'
 import { ScenarioError } from './errors.js'
 import { writeReport, type ReportEntry } from './report.js'
@@ -81,6 +82,20 @@ export async function runSuite(flags: SuiteFlags, env: NodeJS.ProcessEnv = proce
     const missing = missingRequires(scenario.requires, env)
     if (missing.length > 0) {
       const reason = redact(`${missing.join(', ')} ${missing.length === 1 ? 'is' : 'are'} not set`, secrets)
+      console.log(`skipped: ${scenario.id} — ${reason}`)
+      entries.push({
+        id: scenario.id,
+        provider: scenario.provider,
+        status: 'skipped',
+        reason,
+        durationMs: Date.now() - started,
+        requestIds: [],
+      })
+      continue
+    }
+
+    if (scenario.provider === 'ses' && !(await sesPeerInstalled())) {
+      const reason = '@aws-sdk/client-sesv2 is not installed'
       console.log(`skipped: ${scenario.id} — ${reason}`)
       entries.push({
         id: scenario.id,
