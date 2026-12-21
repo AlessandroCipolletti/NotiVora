@@ -190,7 +190,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
       - name: Run Discord live scenarios
-        run: pnpm run test:providers --scenario discord-webhook-send --report reports/discord.json
+        run: pnpm run test:providers --provider discord --scenario discord-webhook-send --report reports/discord.json
         env:
           NOTIVORA_PROVIDER_LIVE_DISCORD_WEBHOOK_URL: ${{ secrets.NOTIVORA_PROVIDER_LIVE_DISCORD_WEBHOOK_URL }}
       - uses: actions/upload-artifact@v4

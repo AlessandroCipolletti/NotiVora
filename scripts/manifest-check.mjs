@@ -1228,6 +1228,7 @@ if (!workflow.includes('--provider ses')) fail('provider-live.yml must pass --pr
 if (!workflow.includes('--provider twilio-sms')) fail('provider-live.yml must pass --provider twilio-sms.')
 if (!workflow.includes('--provider brevo')) fail('provider-live.yml must pass --provider brevo.')
 if (!workflow.includes('--provider slack')) fail('provider-live.yml must pass --provider slack.')
+if (!workflow.includes('--provider discord')) fail('provider-live.yml must pass --provider discord.')
 if (!workflow.includes('@aws-sdk/client-sesv2')) fail('provider-live.yml must install the optional SES peer.')
 for (const phrase of [
   'resend-send-delivered',
