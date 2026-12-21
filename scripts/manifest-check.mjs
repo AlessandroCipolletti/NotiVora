@@ -1101,6 +1101,12 @@ if (capabilitiesPkg.providerLive['resend-inbound-signed'] === 'tested') {
 if (capabilitiesPkg.providerLive['ses-sns-signed'] === 'tested') {
   fail('SES SNS webhook delivery stays unclaimed.')
 }
+if (
+  capabilitiesPkg.providerLive['twilio-sms-live-delivery'] === 'tested' ||
+  capabilitiesPkg.providerLive['twilio-whatsapp'] === 'tested'
+) {
+  fail('Twilio live handset delivery and WhatsApp stay unclaimed.')
+}
 const liveSuitePage = readFileSync(path.join(root, 'docs/agents/provider-live-suite.md'), 'utf8')
 if (!liveSuitePage.includes('providerLive') || !liveSuitePage.includes('tested')) {
   fail('the live-suite page must distinguish tested from providerLive.')
@@ -1139,6 +1145,20 @@ for (const relativePath of providerPages) {
     if (capabilitiesPkg.providerLive['resend-send-delivered'] !== 'tested' && !page.includes('`skipped`')) {
       fail('resend page must say providerLive stays skipped until a real run exists.')
     }
+  } else if (relativePath === 'docs/agents/twilio-sms.md') {
+    if (!page.includes('never open a socket')) fail('twilio-sms page must keep the fake-suite socket sentence.')
+    if (!page.includes('+15005550006') || !page.includes('+15005550001')) {
+      fail('twilio-sms page must say what the live suite proves.')
+    }
+    if (!page.includes('NOTIVORA_PROVIDER_LIVE_TWILIO_TEST') || !page.includes('21211')) {
+      fail('twilio-sms page must require the Twilio test flag and the documented invalid-to error.')
+    }
+    if (!page.includes('WhatsApp') || !page.includes('real SMS')) {
+      fail('twilio-sms page must leave a real SMS and WhatsApp unclaimed.')
+    }
+    if (capabilitiesPkg.providerLive['twilio-sms-test-credentials-success'] !== 'tested' && !page.includes('`skipped`')) {
+      fail('twilio-sms page must say providerLive stays skipped until a real run exists.')
+    }
   } else if (relativePath === 'docs/agents/ses.md') {
     if (!page.includes('never call AWS')) fail('ses page must keep the fake-suite AWS sentence.')
     if (!page.includes('success@simulator.amazonses.com') || !page.includes('bounce@simulator.amazonses.com')) {
@@ -1168,6 +1188,7 @@ if (!workflow.includes('environment: provider-live')) fail('provider-live.yml mu
 if (workflow.includes('pnpm add')) fail('provider-live.yml must not mutate the lockfile with pnpm add.')
 if (!workflow.includes('--provider resend')) fail('provider-live.yml must pass --provider resend.')
 if (!workflow.includes('--provider ses')) fail('provider-live.yml must pass --provider ses.')
+if (!workflow.includes('--provider twilio-sms')) fail('provider-live.yml must pass --provider twilio-sms.')
 if (!workflow.includes('@aws-sdk/client-sesv2')) fail('provider-live.yml must install the optional SES peer.')
 for (const phrase of [
   'resend-send-delivered',
@@ -1176,6 +1197,7 @@ for (const phrase of [
   'ses-simulator-success',
   'ses-simulator-bounce',
   'twilio-sms-test-credentials-success',
+  'twilio-sms-test-credentials-invalid-to',
   'brevo-sandbox-template-send',
   'slack-incoming-webhook-send',
   'discord-webhook-send',

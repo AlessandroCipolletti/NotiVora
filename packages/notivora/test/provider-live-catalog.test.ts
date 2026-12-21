@@ -8,7 +8,7 @@ import { FEATURE_IDS } from '../dist/features/ids.js'
 import { REQUIRED_PATHS, providerLiveMap, scenarios } from '../test-providers-dist/catalog.js'
 import { writeReport } from '../test-providers-dist/report.js'
 import { parseFlags, runSuite } from '../test-providers-dist/run.js'
-import { assertAllowlistedDestination, assertResendLiveDestination, assertSesLiveDestination, invalidSecretReason, redact } from '../test-providers-dist/safety.js'
+import { assertAllowlistedDestination, assertResendLiveDestination, assertSesLiveDestination, assertTwilioMagicDestination, assertTwilioMagicFrom, invalidSecretReason, redact } from '../test-providers-dist/safety.js'
 import {
   pollLastEvent,
   resendLastEventMatches,
@@ -17,10 +17,12 @@ import {
   runResendFakeSend,
 } from '../test-providers-dist/scenarios/resend.js'
 import { assertSesSendDestination, runSesFakeSend, sesSimulatorRecipient } from '../test-providers-dist/scenarios/ses.js'
+import { assertTwilioSmsPost, runTwilioSmsFakeSend, twilioSmsLiveAllowlist, twilioSmsLiveRecipient } from '../test-providers-dist/scenarios/twilio-sms.js'
 
 const RESEND_OUTBOUND = new Set(['resend-send-delivered', 'resend-send-bounced', 'resend-send-complained'])
 const SES_SIMULATOR = new Set(['ses-simulator-success', 'ses-simulator-bounce'])
-const LANDED = new Set([...RESEND_OUTBOUND, ...SES_SIMULATOR])
+const TWILIO_SMS = new Set(['twilio-sms-test-credentials-success', 'twilio-sms-test-credentials-invalid-to'])
+const LANDED = new Set([...RESEND_OUTBOUND, ...SES_SIMULATOR, ...TWILIO_SMS])
 
 const FEATURES = new Set<string>(FEATURE_IDS)
 
@@ -60,8 +62,10 @@ test('providerLive map is generated from the catalog and stays skipped', () => {
   assert.equal(Object.values(expected).every((value) => value.startsWith('skipped: ')), true)
   assert.equal(expected['resend-send-delivered'], 'skipped: live run not recorded yet')
   assert.equal(expected['ses-simulator-success'], 'skipped: live run not recorded yet')
+  assert.equal(expected['twilio-sms-test-credentials-success'], 'skipped: live run not recorded yet')
   assert.equal(docs.features.resend?.tested, true)
   assert.equal(docs.features.ses?.tested, true)
+  assert.equal(docs.features['twilio-sms']?.tested, true)
 })
 
 test('provider live catalog keeps unlanded paths skipped and does not call a provider', async () => {
@@ -76,6 +80,11 @@ test('provider live catalog keeps unlanded paths skipped and does not call a pro
         assert.equal(scenario.claimSkipReason, 'live run not recorded yet')
         assert.equal(scenario.liveRecorded, undefined)
         assert.equal(typeof scenario.run, 'function')
+        if (TWILIO_SMS.has(scenario.id)) {
+          const kind = scenario.id.endsWith('invalid-to') ? 'invalid-to' : 'success'
+          assert.deepEqual(scenario.allowlist, twilioSmsLiveAllowlist(kind))
+          assert.equal(scenario.requires.includes('NOTIVORA_PROVIDER_LIVE_TWILIO_TEST'), true)
+        }
         continue
       }
       assert.equal(typeof scenario.skipReason, 'string')
@@ -253,6 +262,106 @@ test('provider live SES simulator skips when the optional peer is missing', asyn
   }
 })
 
+test('provider live Twilio SMS fake send stays offline and records success or invalid-to', async () => {
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = (async () => {
+    throw new Error('fake Twilio send must not open a network socket')
+  }) as typeof fetch
+  try {
+    const success = await runTwilioSmsFakeSend('success', 'offlinesuccess')
+    assert.equal(success.providerMessageId, 'SM_1')
+    const invalid = await runTwilioSmsFakeSend('invalid-to', 'offlineinvalid')
+    assert.equal(invalid.providerMessageId, undefined)
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('provider live Twilio SMS skips with no secrets or a missing test flag', async () => {
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = (async () => {
+    throw new Error('missing Twilio secrets must not open a network socket')
+  }) as typeof fetch
+  const lines: string[] = []
+  const originalLog = console.log
+  console.log = (message?: unknown) => {
+    lines.push(String(message ?? ''))
+  }
+  try {
+    const code = await runSuite({ providers: ['twilio-sms'], scenarios: [] }, {})
+    assert.equal(code, 0)
+    assert.deepEqual(
+      lines.map((line) => line.split(' — ')[0]),
+      [
+        'skipped: twilio-sms-test-credentials-success',
+        'skipped: twilio-sms-test-credentials-invalid-to',
+        'skipped: twilio-sms-live-delivery',
+      ],
+    )
+
+    const missingFlag: string[] = []
+    console.log = (message?: unknown) => {
+      missingFlag.push(String(message ?? ''))
+    }
+    const missingFlagCode = await runSuite(
+      { providers: ['twilio-sms'], scenarios: ['twilio-sms-test-credentials-success'] },
+      {
+        NOTIVORA_TWILIO_ACCOUNT_SID: 'ACaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        NOTIVORA_TWILIO_AUTH_TOKEN: 'twilio_test_token_value',
+        NOTIVORA_TWILIO_SMS_FROM: '+15005550006',
+      },
+    )
+    assert.equal(missingFlagCode, 0)
+    assert.equal(missingFlag[0]?.includes('NOTIVORA_PROVIDER_LIVE_TWILIO_TEST'), true)
+    assert.equal(missingFlag.join('\n').includes('twilio_test_token_value'), false)
+  } finally {
+    console.log = originalLog
+    globalThis.fetch = originalFetch
+  }
+
+  await assert.rejects(
+    () =>
+      runSuite(
+        { providers: ['twilio-sms'], scenarios: ['twilio-sms-test-credentials-success'] },
+        {
+          NOTIVORA_TWILIO_ACCOUNT_SID: 'ACaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+          NOTIVORA_TWILIO_AUTH_TOKEN: 'twilio_test_token_value',
+          NOTIVORA_TWILIO_SMS_FROM: '+15555550100',
+          NOTIVORA_PROVIDER_LIVE_TWILIO_TEST: '1',
+        },
+      ),
+    /NOTIVORA_TWILIO_SMS_FROM is present but invalid/,
+  )
+
+  await assert.rejects(
+    () =>
+      runSuite(
+        { providers: ['twilio-sms'], scenarios: ['twilio-sms-test-credentials-success'] },
+        {
+          NOTIVORA_TWILIO_ACCOUNT_SID: 'ACaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+          NOTIVORA_TWILIO_AUTH_TOKEN: 'twilio_test_token_value',
+          NOTIVORA_TWILIO_SMS_FROM: '+15005550006',
+          NOTIVORA_PROVIDER_LIVE_TWILIO_TEST: '0',
+        },
+      ),
+    /NOTIVORA_PROVIDER_LIVE_TWILIO_TEST is present but invalid/,
+  )
+
+  await assert.rejects(
+    () =>
+      runSuite(
+        { providers: ['twilio-sms'], scenarios: ['twilio-sms-test-credentials-success'] },
+        {
+          NOTIVORA_TWILIO_ACCOUNT_SID: 'not-a-sid',
+          NOTIVORA_TWILIO_AUTH_TOKEN: 'twilio_test_token_value',
+          NOTIVORA_TWILIO_SMS_FROM: '+15005550006',
+          NOTIVORA_PROVIDER_LIVE_TWILIO_TEST: '1',
+        },
+      ),
+    /NOTIVORA_TWILIO_ACCOUNT_SID is present but invalid/,
+  )
+})
+
 test('provider live Resend outbound skips with no secrets and does not open a socket', async () => {
   const originalFetch = globalThis.fetch
   globalThis.fetch = (async () => {
@@ -335,6 +444,51 @@ test('provider live safety helpers refuse bad destinations and redact secrets', 
     },
     'success',
   )
+  assert.throws(() => assertTwilioMagicDestination('+15555550100', 'success'))
+  assert.throws(() => assertTwilioMagicDestination('+15005550001', 'success'))
+  assertTwilioMagicDestination(twilioSmsLiveRecipient('success'), 'success')
+  assertTwilioMagicDestination(twilioSmsLiveRecipient('invalid-to'), 'invalid-to')
+  assert.throws(() => assertTwilioMagicFrom('+15555550100'))
+  assertTwilioMagicFrom('+15005550006')
+  const successPost = {
+    method: 'POST',
+    body: 'To=%2B15005550006&From=%2B15005550006&Body=check',
+  }
+  assert.throws(() =>
+    assertTwilioSmsPost(
+      'https://api.twilio.com/2010-04-01/Accounts/ACaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/Messages.json',
+      { method: 'POST', body: 'To=%2B15555550100&From=%2B15005550006&Body=check' },
+      'success',
+      twilioSmsLiveRecipient('success'),
+    ),
+  )
+  assert.throws(() =>
+    assertTwilioSmsPost(
+      'https://example.com/Messages.json',
+      successPost,
+      'success',
+      twilioSmsLiveRecipient('success'),
+    ),
+  )
+  assert.throws(() =>
+    assertTwilioSmsPost(
+      'https://api.twilio.com/2010-04-01/Accounts/ACaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/Messages.json',
+      { method: 'GET', body: successPost.body },
+      'success',
+      twilioSmsLiveRecipient('success'),
+    ),
+  )
+  assertTwilioSmsPost(
+    'https://api.twilio.com/2010-04-01/Accounts/ACaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/Messages.json',
+    successPost,
+    'success',
+    twilioSmsLiveRecipient('success'),
+  )
+  assert.equal(
+    invalidSecretReason({ NOTIVORA_TWILIO_ACCOUNT_SID: 'not-a-sid' }, ['NOTIVORA_TWILIO_ACCOUNT_SID']),
+    'NOTIVORA_TWILIO_ACCOUNT_SID is present but invalid',
+  )
+  assert.equal(redact('token twilio_test_token_value', ['twilio_test_token_value']), 'token [redacted]')
   assert.equal(
     invalidSecretReason({ NOTIVORA_SES_ACCESS_KEY_ID: 'not-an-access-key' }, ['NOTIVORA_SES_ACCESS_KEY_ID']),
     'NOTIVORA_SES_ACCESS_KEY_ID is present but invalid',

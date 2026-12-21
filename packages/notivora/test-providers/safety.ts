@@ -83,6 +83,19 @@ export function assertSesLiveDestination(value: string, kind: 'success' | 'bounc
   }
 }
 
+export function assertTwilioMagicDestination(value: string, kind: 'success' | 'invalid-to'): void {
+  const expected = kind === 'success' ? '+15005550006' : '+15005550001'
+  if (value !== expected) {
+    throw new Error('refusing a destination that is not on the scenario allowlist')
+  }
+}
+
+export function assertTwilioMagicFrom(value: string): void {
+  if (value !== '+15005550006') {
+    throw new Error('refusing a Twilio From number that is not the test magic number')
+  }
+}
+
 export function assertAllowlistedDestination(
   value: string,
   allowlist: readonly string[] | ((candidate: string) => boolean),
@@ -137,6 +150,10 @@ export function invalidSecretReason(env: NodeJS.ProcessEnv, keys: readonly strin
   const twilioTest = envValue(env, 'NOTIVORA_PROVIDER_LIVE_TWILIO_TEST')
   if (check('NOTIVORA_PROVIDER_LIVE_TWILIO_TEST') && twilioTest && twilioTest !== '1') {
     return 'NOTIVORA_PROVIDER_LIVE_TWILIO_TEST is present but invalid'
+  }
+  const twilioFrom = envValue(env, 'NOTIVORA_TWILIO_SMS_FROM')
+  if (check('NOTIVORA_TWILIO_SMS_FROM') && twilioFrom && twilioFrom !== '+15005550006') {
+    return 'NOTIVORA_TWILIO_SMS_FROM is present but invalid'
   }
   const slack = envValue(env, 'NOTIVORA_PROVIDER_LIVE_SLACK_WEBHOOK_URL')
   if (check('NOTIVORA_PROVIDER_LIVE_SLACK_WEBHOOK_URL') && slack && !slack.startsWith('https://hooks.slack.com/')) {

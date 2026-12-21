@@ -31,8 +31,8 @@ Phase 1 paths:
 
 - `resend-send-delivered`, `resend-send-bounced`, `resend-send-complained` — scenarios exist. Each sends on the Resend fake and on live Resend, then polls `last_event`. A delivered poll also accepts a later `opened` or `clicked` event. `providerLive` stays `skipped: live run not recorded yet` until a real run exists. After that run, set `liveRecorded: true` on those catalog rows and move the paths to the verified limitations list. Svix webhook delivery stays unclaimed.
 - `ses-simulator-success`, `ses-simulator-bounce` — scenarios exist. Each sends on the SES fake and on live SES to the mailbox simulator, then asserts the send was accepted. A missing `@aws-sdk/client-sesv2` peer skips SES. `providerLive` stays `skipped: live run not recorded yet` until a real run exists. After that run, set `liveRecorded: true` on those catalog rows and move the paths to the verified limitations list. SNS webhook delivery stays unclaimed.
+- `twilio-sms-test-credentials-success`, `twilio-sms-test-credentials-invalid-to` — scenarios exist. Each sends on the Twilio fake and on live Twilio test credentials to magic numbers. Success stores the Twilio `sid`. Invalid-to expects error `21211` and does not retry. `NOTIVORA_PROVIDER_LIVE_TWILIO_TEST=1` is required. `providerLive` stays `skipped: live run not recorded yet` until a real run exists. After that run, set `liveRecorded: true` on those catalog rows and move the paths to the verified limitations list. Live handset delivery, inbound SMS, and WhatsApp stay unclaimed.
 - Other phase 1 paths, skipped until a later step lands the scenario and a real run exists:
-  - `twilio-sms-test-credentials-success`, `twilio-sms-test-credentials-invalid-to`
   - `brevo-sandbox-template-send`
   - `slack-incoming-webhook-send`
   - `discord-webhook-send`
@@ -75,7 +75,7 @@ Phase 2:
 
 - Resend: `delivered+<run>@resend.dev`, `bounced+<run>@resend.dev`, `complained+<run>@resend.dev`
 - SES: `success@simulator.amazonses.com`, `bounce@simulator.amazonses.com`
-- Twilio SMS test credentials: magic numbers such as `+15005550006` and `+15005550001`
+- Twilio SMS test credentials: `From` `+15005550006`, success `To` `+15005550006`, invalid `To` `+15005550001`
 - Brevo sandbox: a dedicated test recipient; the suite fetch wrapper adds `X-Sib-Sandbox: drop`
 - Slack: `https://hooks.slack.com/`
 - Discord: an `https` Discord webhook host

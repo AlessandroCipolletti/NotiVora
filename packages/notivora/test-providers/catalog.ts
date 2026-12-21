@@ -1,5 +1,6 @@
 import { resendLiveAllowlist, runResendOutbound } from './scenarios/resend.js'
 import { runSesSimulator, sesSimulatorAllowlist } from './scenarios/ses.js'
+import { runTwilioSmsTestCredentials, twilioSmsLiveAllowlist } from './scenarios/twilio-sms.js'
 
 export type ScenarioTier = 'api' | 'webhook'
 
@@ -85,6 +86,13 @@ const SES_REQUIRES = [
   'NOTIVORA_EMAIL_FROM',
 ]
 const SES_CLAIM = 'live run not recorded yet'
+const TWILIO_REQUIRES = [
+  'NOTIVORA_TWILIO_ACCOUNT_SID',
+  'NOTIVORA_TWILIO_AUTH_TOKEN',
+  'NOTIVORA_TWILIO_SMS_FROM',
+  'NOTIVORA_PROVIDER_LIVE_TWILIO_TEST',
+]
+const TWILIO_CLAIM = 'live run not recorded yet'
 
 export const scenarios: Scenario[] = [
   {
@@ -137,34 +145,26 @@ export const scenarios: Scenario[] = [
     allowlist: sesSimulatorAllowlist('bounce'),
     run: (env) => runSesSimulator('bounce', env),
   },
-  skipped({
+  {
     id: 'twilio-sms-test-credentials-success',
     provider: 'twilio-sms',
     features: ['twilio-sms'],
     tier: 'api',
-    requires: [
-      'NOTIVORA_TWILIO_ACCOUNT_SID',
-      'NOTIVORA_TWILIO_AUTH_TOKEN',
-      'NOTIVORA_TWILIO_SMS_FROM',
-      'NOTIVORA_PROVIDER_LIVE_TWILIO_TEST',
-    ],
-    skipReason: LATER,
-    allowlist: ['+15005550006'],
-  }),
-  skipped({
+    requires: TWILIO_REQUIRES,
+    claimSkipReason: TWILIO_CLAIM,
+    allowlist: twilioSmsLiveAllowlist('success'),
+    run: (env) => runTwilioSmsTestCredentials('success', env),
+  },
+  {
     id: 'twilio-sms-test-credentials-invalid-to',
     provider: 'twilio-sms',
     features: ['twilio-sms'],
     tier: 'api',
-    requires: [
-      'NOTIVORA_TWILIO_ACCOUNT_SID',
-      'NOTIVORA_TWILIO_AUTH_TOKEN',
-      'NOTIVORA_TWILIO_SMS_FROM',
-      'NOTIVORA_PROVIDER_LIVE_TWILIO_TEST',
-    ],
-    skipReason: LATER,
-    allowlist: ['+15005550001'],
-  }),
+    requires: TWILIO_REQUIRES,
+    claimSkipReason: TWILIO_CLAIM,
+    allowlist: twilioSmsLiveAllowlist('invalid-to'),
+    run: (env) => runTwilioSmsTestCredentials('invalid-to', env),
+  },
   skipped({
     id: 'brevo-sandbox-template-send',
     provider: 'brevo',

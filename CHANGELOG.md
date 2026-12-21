@@ -5,6 +5,7 @@
 - Add a separate provider-live suite command, skipped `providerLive` claims, the agent reading path that distinguishes the fake suite from a real provider API call, and a workflow that records skipped live jobs instead of treating them as passed calls.
 - Add Resend delivered, bounced, and complained live scenarios. Keep those `providerLive` paths skipped until a real run exists, and leave Svix webhook delivery unclaimed.
 - Add SES mailbox simulator success and bounce live scenarios. Keep those `providerLive` paths skipped until a real run exists, and leave SNS webhook delivery unclaimed.
+- Add Twilio SMS test-credential success and invalid-to live scenarios. Keep those `providerLive` paths skipped until a real run exists, and leave live handset delivery, inbound SMS, and WhatsApp unclaimed.
 - Use one install-wide environment API key per provider, keep feature selection at install level, isolate workspace inbox rows, allow personal Slack and Discord destination webhooks, and verify workspace webhook paths with the same install credentials.
 - Add Slack and Discord action buttons, SMS `reply 1`, `expectsReply.ttl`, `onReply` media fetch, doctor inbound URL, and disable live state.
 - Close the remaining master-plan gaps: ship `llms.txt`, implement `features enable --apply`, and mount signed Vonage, Slack, and Discord inbound webhooks.

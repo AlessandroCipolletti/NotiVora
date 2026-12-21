@@ -91,7 +91,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
       - name: Run Twilio SMS test-credential scenarios
-        run: pnpm run test:providers --scenario twilio-sms-test-credentials-success --scenario twilio-sms-test-credentials-invalid-to --report reports/twilio-sms.json
+        run: pnpm run test:providers --provider twilio-sms --scenario twilio-sms-test-credentials-success --scenario twilio-sms-test-credentials-invalid-to --report reports/twilio-sms.json
         env:
           NOTIVORA_TWILIO_ACCOUNT_SID: ${{ secrets.NOTIVORA_TWILIO_ACCOUNT_SID }}
           NOTIVORA_TWILIO_AUTH_TOKEN: ${{ secrets.NOTIVORA_TWILIO_AUTH_TOKEN }}

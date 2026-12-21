@@ -34,7 +34,7 @@ await notifications.send({
 })
 ```
 
-Tests pass a fake `fetch` to `createNotivora`. They never open a socket. The maintainer live suite is separate. `providerLive` is the real API claim, and it stays `skipped` until a later run exists. Preset `inbox` and feature `telegram` do not require Twilio env.
+Tests pass a fake `fetch` to `createNotivora`. They never open a socket. The maintainer live suite is separate. It calls the Messages API with Twilio test credentials, `NOTIVORA_PROVIDER_LIVE_TWILIO_TEST=1`, `From` `+15005550006`, success `To` `+15005550006`, and invalid `To` `+15005550001`. That live path proves auth, request shape, and the documented invalid-to error `21211`. It does not send a real SMS, fire a status callback, or prove WhatsApp. A missing test flag skips the live path. A live `From` number is refused. `providerLive` stays `skipped` until a real run exists. Preset `inbox` and feature `telegram` do not require Twilio env.
 
 ## Configure
 
