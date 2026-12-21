@@ -58,7 +58,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json && cp ../../README.md ./README.md && cp ../../LICENSE ./LICENSE && cp ../../notivora.integration.json ./notivora.integration.json && cp ../../llms.txt ./llms.txt",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "pnpm build && node --experimental-strip-types --disable-warning=ExperimentalWarning --test --test-reporter=spec test/*.test.ts"
+    "test": "pnpm build && tsc -p test-providers/tsconfig.json && node --experimental-strip-types --disable-warning=ExperimentalWarning --test --test-reporter=spec test/*.test.ts"
   },
   "devDependencies": {
     "@types/node": "^24.10.1",

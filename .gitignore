@@ -1,5 +1,7 @@
 node_modules/
 dist/
+packages/notivora/test-providers-dist/
+reports/
 .env
 .env.release.local
 *.log

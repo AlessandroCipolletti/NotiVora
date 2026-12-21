@@ -1,0 +1,150 @@
+const SECRET_ENV_KEYS = [
+  'NOTIVORA_RESEND_API_KEY',
+  'NOTIVORA_RESEND_WEBHOOK_SECRET',
+  'NOTIVORA_SES_ACCESS_KEY_ID',
+  'NOTIVORA_SES_SECRET_ACCESS_KEY',
+  'NOTIVORA_BREVO_API_KEY',
+  'NOTIVORA_SMTP_URL',
+  'NOTIVORA_PROVIDER_LIVE_SMTP_URL',
+  'NOTIVORA_PROVIDER_LIVE_SMTP_TO',
+  'NOTIVORA_TWILIO_ACCOUNT_SID',
+  'NOTIVORA_TWILIO_AUTH_TOKEN',
+  'NOTIVORA_VONAGE_API_KEY',
+  'NOTIVORA_VONAGE_API_SECRET',
+  'NOTIVORA_TELEGRAM_BOT_TOKEN',
+  'NOTIVORA_TELEGRAM_WEBHOOK_SECRET',
+  'NOTIVORA_SLACK_SIGNING_SECRET',
+  'NOTIVORA_PROVIDER_LIVE_SLACK_WEBHOOK_URL',
+  'NOTIVORA_DISCORD_PUBLIC_KEY',
+  'NOTIVORA_PROVIDER_LIVE_DISCORD_WEBHOOK_URL',
+  'NOTIVORA_VAPID_PRIVATE_KEY',
+  'NOTIVORA_PROVIDER_LIVE_WEB_PUSH_SUBSCRIPTION',
+  'NOTIVORA_PROVIDER_LIVE_VONAGE_TO',
+  'NOTIVORA_PROVIDER_LIVE_TELEGRAM_CHAT_ID',
+] as const
+
+export function loadEnvFile(text: string, env: NodeJS.ProcessEnv): void {
+  for (const line of text.split('\n')) {
+    const trimmed = line.trim()
+    if (!trimmed || trimmed.startsWith('#')) continue
+    const body = trimmed.startsWith('export ') ? trimmed.slice('export '.length) : trimmed
+    const eq = body.indexOf('=')
+    if (eq === -1) continue
+    const name = body.slice(0, eq).trim()
+    let value = body.slice(eq + 1).trim()
+    if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
+      value = value.slice(1, -1)
+    }
+    if (name && env[name] === undefined) env[name] = value
+  }
+}
+
+export function envValue(env: NodeJS.ProcessEnv, name: string): string {
+  return env[name]?.trim() ?? ''
+}
+
+export function missingRequires(requires: readonly string[], env: NodeJS.ProcessEnv): string[] {
+  return requires.filter((name) => envValue(env, name) === '')
+}
+
+export function collectSecrets(env: NodeJS.ProcessEnv): string[] {
+  const values: string[] = []
+  for (const key of SECRET_ENV_KEYS) {
+    const value = envValue(env, key)
+    if (value) values.push(value)
+  }
+  return values
+}
+
+export function redact(text: string, secrets: readonly string[] = []): string {
+  let next = text
+  for (const secret of secrets) {
+    if (secret) next = next.split(secret).join('[redacted]')
+  }
+  return next
+    .replace(/\bre_[A-Za-z0-9_]+/g, '[redacted]')
+    .replace(/\bAC[a-zA-Z0-9]{32}\b/g, '[redacted]')
+    .replace(/https:\/\/hooks\.slack\.com\/[^\s"'\\]+/gi, 'https://hooks.slack.com/[redacted]')
+    .replace(/https?:\/\/(?:(?:canary|ptb)\.)?discord(?:app)?\.com\/api\/webhooks\/[^\s"'\\]+/gi, 'https://discord.com/api/webhooks/[redacted]')
+    .replace(/\bsmtps?:\/\/[^\s"'\\]+/gi, 'smtp://[redacted]')
+    .replace(/https:\/\/api\.telegram\.org\/bot[^/\s"'\\]+/gi, 'https://api.telegram.org/bot[redacted]')
+    .replace(/\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/g, '[redacted]')
+}
+
+export function assertAllowlistedDestination(
+  value: string,
+  allowlist: readonly string[] | ((candidate: string) => boolean),
+): void {
+  const allowed =
+    typeof allowlist === 'function'
+      ? allowlist(value)
+      : allowlist.some((entry) => matchesAllowlist(value, entry))
+  if (!allowed) {
+    throw new Error('refusing a destination that is not on the scenario allowlist')
+  }
+}
+
+function matchesAllowlist(value: string, entry: string): boolean {
+  if (!entry.includes('*')) return value === entry
+  const escaped = entry.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')
+  return new RegExp(`^${escaped}$`, 'i').test(value)
+}
+
+function looksLikeEmail(value: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
+}
+
+export function invalidSecretReason(env: NodeJS.ProcessEnv, keys: readonly string[] = []): string | null {
+  const wanted = new Set(keys)
+  const check = (name: string): boolean => wanted.size === 0 || wanted.has(name)
+
+  const resendKey = envValue(env, 'NOTIVORA_RESEND_API_KEY')
+  if (check('NOTIVORA_RESEND_API_KEY') && resendKey && !resendKey.startsWith('re_')) {
+    return 'NOTIVORA_RESEND_API_KEY is present but invalid'
+  }
+  const emailFrom = envValue(env, 'NOTIVORA_EMAIL_FROM')
+  if (check('NOTIVORA_EMAIL_FROM') && emailFrom && !looksLikeEmail(emailFrom)) {
+    return 'NOTIVORA_EMAIL_FROM is present but invalid'
+  }
+  const sesRegion = envValue(env, 'NOTIVORA_SES_REGION')
+  if (check('NOTIVORA_SES_REGION') && sesRegion && !/^[a-z]{2}(?:-gov)?-[a-z]+-\d$/.test(sesRegion)) {
+    return 'NOTIVORA_SES_REGION is present but invalid'
+  }
+  const twilioSid = envValue(env, 'NOTIVORA_TWILIO_ACCOUNT_SID')
+  if (check('NOTIVORA_TWILIO_ACCOUNT_SID') && twilioSid && !/^AC[a-zA-Z0-9]{32}$/.test(twilioSid)) {
+    return 'NOTIVORA_TWILIO_ACCOUNT_SID is present but invalid'
+  }
+  const twilioTest = envValue(env, 'NOTIVORA_PROVIDER_LIVE_TWILIO_TEST')
+  if (check('NOTIVORA_PROVIDER_LIVE_TWILIO_TEST') && twilioTest && twilioTest !== '1') {
+    return 'NOTIVORA_PROVIDER_LIVE_TWILIO_TEST is present but invalid'
+  }
+  const slack = envValue(env, 'NOTIVORA_PROVIDER_LIVE_SLACK_WEBHOOK_URL')
+  if (check('NOTIVORA_PROVIDER_LIVE_SLACK_WEBHOOK_URL') && slack && !slack.startsWith('https://hooks.slack.com/')) {
+    return 'NOTIVORA_PROVIDER_LIVE_SLACK_WEBHOOK_URL is present but invalid'
+  }
+  const discord = envValue(env, 'NOTIVORA_PROVIDER_LIVE_DISCORD_WEBHOOK_URL')
+  if (
+    check('NOTIVORA_PROVIDER_LIVE_DISCORD_WEBHOOK_URL') &&
+    discord &&
+    !/^https:\/\/(?:(?:canary|ptb)\.)?discord(?:app)?\.com\/api\/webhooks\//i.test(discord)
+  ) {
+    return 'NOTIVORA_PROVIDER_LIVE_DISCORD_WEBHOOK_URL is present but invalid'
+  }
+  const smtp = envValue(env, 'NOTIVORA_PROVIDER_LIVE_SMTP_URL')
+  if (check('NOTIVORA_PROVIDER_LIVE_SMTP_URL') && smtp && !/^smtps?:\/\//i.test(smtp)) {
+    return 'NOTIVORA_PROVIDER_LIVE_SMTP_URL is present but invalid'
+  }
+  const vapidSubject = envValue(env, 'NOTIVORA_VAPID_SUBJECT')
+  if (check('NOTIVORA_VAPID_SUBJECT') && vapidSubject && !vapidSubject.startsWith('mailto:')) {
+    return 'NOTIVORA_VAPID_SUBJECT is present but invalid'
+  }
+  const publicBase = envValue(env, 'NOTIVORA_PROVIDER_LIVE_PUBLIC_BASE_URL')
+  if (check('NOTIVORA_PROVIDER_LIVE_PUBLIC_BASE_URL') && publicBase && !publicBase.startsWith('https://')) {
+    return 'NOTIVORA_PROVIDER_LIVE_PUBLIC_BASE_URL is present but invalid'
+  }
+  const brevoTemplate = envValue(env, 'NOTIVORA_PROVIDER_LIVE_BREVO_TEMPLATE_ID')
+  if (check('NOTIVORA_PROVIDER_LIVE_BREVO_TEMPLATE_ID') && brevoTemplate && !/^[1-9][0-9]*$/.test(brevoTemplate)) {
+    return 'NOTIVORA_PROVIDER_LIVE_BREVO_TEMPLATE_ID is present but invalid'
+  }
+  return null
+}

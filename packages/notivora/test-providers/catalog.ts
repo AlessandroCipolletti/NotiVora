@@ -1,0 +1,259 @@
+export type ScenarioTier = 'api' | 'webhook'
+
+export interface ScenarioRunResult {
+  requestIds: string[]
+}
+
+export interface Scenario {
+  id: string
+  provider: string
+  features: string[]
+  tier: ScenarioTier
+  requires: string[]
+  skipReason?: string
+  allowlist?: readonly string[]
+  run: () => Promise<ScenarioRunResult>
+}
+
+export const REQUIRED_PATHS = [
+  'resend-send-delivered',
+  'resend-send-bounced',
+  'resend-send-complained',
+  'ses-simulator-success',
+  'ses-simulator-bounce',
+  'twilio-sms-test-credentials-success',
+  'twilio-sms-test-credentials-invalid-to',
+  'brevo-sandbox-template-send',
+  'slack-incoming-webhook-send',
+  'discord-webhook-send',
+  'smtp-capture-send',
+  'vonage-sms-verified-send',
+  'telegram-getme-and-send',
+  'web-push-stored-subscription',
+  'resend-inbound-signed',
+  'ses-sns-signed',
+  'twilio-whatsapp',
+  'twilio-sms-live-delivery',
+  'production-inbox-or-phone',
+] as const
+
+const LATER = 'live scenario lands in a later step'
+
+async function unusedRun(): Promise<ScenarioRunResult> {
+  throw new Error('live scenario run is not available in this step')
+}
+
+function skipped(row: Omit<Scenario, 'run' | 'skipReason'> & { skipReason: string }): Scenario {
+  return { ...row, run: unusedRun }
+}
+
+export const scenarios: Scenario[] = [
+  skipped({
+    id: 'resend-send-delivered',
+    provider: 'resend',
+    features: ['resend'],
+    tier: 'api',
+    requires: ['NOTIVORA_RESEND_API_KEY', 'NOTIVORA_EMAIL_FROM'],
+    skipReason: LATER,
+    allowlist: ['delivered+*@resend.dev'],
+  }),
+  skipped({
+    id: 'resend-send-bounced',
+    provider: 'resend',
+    features: ['resend'],
+    tier: 'api',
+    requires: ['NOTIVORA_RESEND_API_KEY', 'NOTIVORA_EMAIL_FROM'],
+    skipReason: LATER,
+    allowlist: ['bounced+*@resend.dev'],
+  }),
+  skipped({
+    id: 'resend-send-complained',
+    provider: 'resend',
+    features: ['resend'],
+    tier: 'api',
+    requires: ['NOTIVORA_RESEND_API_KEY', 'NOTIVORA_EMAIL_FROM'],
+    skipReason: LATER,
+    allowlist: ['complained+*@resend.dev'],
+  }),
+  skipped({
+    id: 'ses-simulator-success',
+    provider: 'ses',
+    features: ['ses'],
+    tier: 'api',
+    requires: [
+      'NOTIVORA_SES_REGION',
+      'NOTIVORA_SES_ACCESS_KEY_ID',
+      'NOTIVORA_SES_SECRET_ACCESS_KEY',
+      'NOTIVORA_EMAIL_FROM',
+    ],
+    skipReason: LATER,
+    allowlist: ['success@simulator.amazonses.com'],
+  }),
+  skipped({
+    id: 'ses-simulator-bounce',
+    provider: 'ses',
+    features: ['ses'],
+    tier: 'api',
+    requires: [
+      'NOTIVORA_SES_REGION',
+      'NOTIVORA_SES_ACCESS_KEY_ID',
+      'NOTIVORA_SES_SECRET_ACCESS_KEY',
+      'NOTIVORA_EMAIL_FROM',
+    ],
+    skipReason: LATER,
+    allowlist: ['bounce@simulator.amazonses.com'],
+  }),
+  skipped({
+    id: 'twilio-sms-test-credentials-success',
+    provider: 'twilio-sms',
+    features: ['twilio-sms'],
+    tier: 'api',
+    requires: [
+      'NOTIVORA_TWILIO_ACCOUNT_SID',
+      'NOTIVORA_TWILIO_AUTH_TOKEN',
+      'NOTIVORA_TWILIO_SMS_FROM',
+      'NOTIVORA_PROVIDER_LIVE_TWILIO_TEST',
+    ],
+    skipReason: LATER,
+    allowlist: ['+15005550006'],
+  }),
+  skipped({
+    id: 'twilio-sms-test-credentials-invalid-to',
+    provider: 'twilio-sms',
+    features: ['twilio-sms'],
+    tier: 'api',
+    requires: [
+      'NOTIVORA_TWILIO_ACCOUNT_SID',
+      'NOTIVORA_TWILIO_AUTH_TOKEN',
+      'NOTIVORA_TWILIO_SMS_FROM',
+      'NOTIVORA_PROVIDER_LIVE_TWILIO_TEST',
+    ],
+    skipReason: LATER,
+    allowlist: ['+15005550001'],
+  }),
+  skipped({
+    id: 'brevo-sandbox-template-send',
+    provider: 'brevo',
+    features: ['brevo'],
+    tier: 'api',
+    requires: ['NOTIVORA_BREVO_API_KEY', 'NOTIVORA_EMAIL_FROM', 'NOTIVORA_PROVIDER_LIVE_BREVO_TEMPLATE_ID'],
+    skipReason: LATER,
+    allowlist: ['notivora-live+*@example.com'],
+  }),
+  skipped({
+    id: 'slack-incoming-webhook-send',
+    provider: 'slack',
+    features: ['slack'],
+    tier: 'api',
+    requires: ['NOTIVORA_PROVIDER_LIVE_SLACK_WEBHOOK_URL'],
+    skipReason: LATER,
+    allowlist: ['https://hooks.slack.com/*'],
+  }),
+  skipped({
+    id: 'discord-webhook-send',
+    provider: 'discord',
+    features: ['discord'],
+    tier: 'api',
+    requires: ['NOTIVORA_PROVIDER_LIVE_DISCORD_WEBHOOK_URL'],
+    skipReason: LATER,
+    allowlist: ['https://discord.com/api/webhooks/*', 'https://discordapp.com/api/webhooks/*'],
+  }),
+  skipped({
+    id: 'smtp-capture-send',
+    provider: 'smtp',
+    features: ['smtp'],
+    tier: 'api',
+    requires: ['NOTIVORA_PROVIDER_LIVE_SMTP_URL', 'NOTIVORA_EMAIL_FROM', 'NOTIVORA_PROVIDER_LIVE_SMTP_TO'],
+    skipReason: LATER,
+  }),
+  skipped({
+    id: 'vonage-sms-verified-send',
+    provider: 'vonage-sms',
+    features: ['vonage-sms'],
+    tier: 'api',
+    requires: [
+      'NOTIVORA_VONAGE_API_KEY',
+      'NOTIVORA_VONAGE_API_SECRET',
+      'NOTIVORA_VONAGE_SMS_FROM',
+      'NOTIVORA_PROVIDER_LIVE_VONAGE_TO',
+    ],
+    skipReason: LATER,
+  }),
+  skipped({
+    id: 'telegram-getme-and-send',
+    provider: 'telegram',
+    features: ['telegram'],
+    tier: 'api',
+    requires: [
+      'NOTIVORA_TELEGRAM_BOT_TOKEN',
+      'NOTIVORA_TELEGRAM_BOT_USERNAME',
+      'NOTIVORA_TELEGRAM_WEBHOOK_SECRET',
+      'NOTIVORA_PROVIDER_LIVE_TELEGRAM_CHAT_ID',
+    ],
+    skipReason: LATER,
+  }),
+  skipped({
+    id: 'web-push-stored-subscription',
+    provider: 'web-push',
+    features: ['web-push'],
+    tier: 'api',
+    requires: [
+      'NOTIVORA_VAPID_PUBLIC_KEY',
+      'NOTIVORA_VAPID_PRIVATE_KEY',
+      'NOTIVORA_VAPID_SUBJECT',
+      'NOTIVORA_PROVIDER_LIVE_WEB_PUSH_SUBSCRIPTION',
+    ],
+    skipReason: LATER,
+  }),
+  skipped({
+    id: 'resend-inbound-signed',
+    provider: 'resend',
+    features: ['resend', 'replies'],
+    tier: 'webhook',
+    requires: [
+      'NOTIVORA_RESEND_API_KEY',
+      'NOTIVORA_RESEND_WEBHOOK_SECRET',
+      'NOTIVORA_REPLY_DOMAIN',
+      'NOTIVORA_PROVIDER_LIVE_PUBLIC_BASE_URL',
+    ],
+    skipReason: LATER,
+  }),
+  skipped({
+    id: 'ses-sns-signed',
+    provider: 'ses',
+    features: ['ses'],
+    tier: 'webhook',
+    requires: [
+      'NOTIVORA_SES_REGION',
+      'NOTIVORA_SES_ACCESS_KEY_ID',
+      'NOTIVORA_SES_SECRET_ACCESS_KEY',
+      'NOTIVORA_EMAIL_FROM',
+      'NOTIVORA_PROVIDER_LIVE_PUBLIC_BASE_URL',
+    ],
+    skipReason: LATER,
+  }),
+  skipped({
+    id: 'twilio-whatsapp',
+    provider: 'twilio-whatsapp',
+    features: ['twilio-whatsapp'],
+    tier: 'api',
+    requires: [],
+    skipReason: 'sandbox needs a phone join, a 3-day session, and approved templates',
+  }),
+  skipped({
+    id: 'twilio-sms-live-delivery',
+    provider: 'twilio-sms',
+    features: ['twilio-sms'],
+    tier: 'webhook',
+    requires: [],
+    skipReason: 'needs a real handset and a public webhook',
+  }),
+  skipped({
+    id: 'production-inbox-or-phone',
+    provider: 'production',
+    features: [],
+    tier: 'api',
+    requires: [],
+    skipReason: 'never claimed',
+  }),
+]
