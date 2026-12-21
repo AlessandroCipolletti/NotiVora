@@ -9,6 +9,7 @@ import { migrate, migrateStatus } from '../storage/migrate.js'
 import { createNotivora } from '../server/create.js'
 import { isNotivoraError, NotivoraError } from '../errors.js'
 import { mcpCli } from '../mcp/cli.js'
+import { closeAllSharedDrivers } from '../storage/shared.js'
 
 const HELP = `Usage: notivora <command> [--json]
 
@@ -182,9 +183,13 @@ export async function main(argv: string[]): Promise<number> {
       const client = features
         ? createNotivora({ databaseUrl, features })
         : createNotivora({ databaseUrl, features: 'inbox' })
-      const result = await client.dispatch()
-      print(json ? result : `dispatched ${result.claimed}`, json)
-      return 0
+      try {
+        const result = await client.dispatch()
+        print(json ? result : `dispatched ${result.claimed}`, json)
+        return 0
+      } finally {
+        await client.close()
+      }
     }
     process.stderr.write(`Unknown command: ${command}\n`)
     process.stderr.write(HELP)
@@ -195,5 +200,7 @@ export async function main(argv: string[]): Promise<number> {
     if (json) print({ ok: false, code, message }, true)
     else process.stderr.write(`${code}: ${message}\n`)
     return 1
+  } finally {
+    await closeAllSharedDrivers()
   }
 }

@@ -62,6 +62,7 @@ import {
   type ResolveTenantRecipients,
 } from '../audiences.js'
 import { revokeUndelivered } from '../revoke.js'
+import { holdSharedDriver, unholdSharedDriver, usesSharedDriver } from '../storage/shared.js'
 import { DEFAULT_AUTO_MIGRATE } from './defaults.js'
 
 export interface CreateNotivoraConfig<
@@ -165,6 +166,7 @@ export interface NotivoraClient {
   media: {
     fetch(inboundId: string): Promise<MediaFetchResult>
   }
+  close(): Promise<void>
 }
 
 type Trim<S extends string> = S extends ` ${infer Rest}` ? Trim<Rest> : S extends `${infer Rest} ` ? Trim<Rest> : S
@@ -222,6 +224,26 @@ export type NotivoraClientFor<F, Runtime extends boolean = true> = Runtime exten
     : TemplatesSelected<F> extends true
       ? NotivoraClient
       : Omit<NotivoraClient, 'send'> & { send(input: SendInputFor<F, true>): Promise<SendResult> }
+
+function wrapDatabaseCalls<T>(value: T, hold: () => Promise<void>): T {
+  if (typeof value === 'function') {
+    return (async (...args: unknown[]) => {
+      await hold()
+      return (value as (...inner: unknown[]) => unknown)(...args)
+    }) as T
+  }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return value
+  return new Proxy(value as object, {
+    get(target, property, receiver) {
+      const inner = Reflect.get(target, property, receiver)
+      if (typeof inner !== 'function') return inner
+      return async (...args: unknown[]) => {
+        await hold()
+        return inner.apply(target, args)
+      }
+    },
+  }) as T
+}
 
 function selectedFeatures(config: CreateNotivoraConfig): FeatureId[] {
   const features = config.features ?? process.env.NOTIVORA_FEATURES
@@ -333,6 +355,12 @@ export function createNotivoraWithOptions<
   const preferences = createPreferences({ databaseUrl: config.databaseUrl, clock: config.clock })
   const unsubscribeSecret = config.unsubscribeSecret ?? process.env.NOTIVORA_UNSUBSCRIBE_SECRET
   const unsubscribeBaseUrl = config.unsubscribeBaseUrl ?? process.env.NOTIVORA_UNSUBSCRIBE_BASE_URL
+  let driverHeld = false
+  async function holdDriver(): Promise<void> {
+    if (driverHeld || !usesSharedDriver(config.databaseUrl)) return
+    await holdSharedDriver(config.databaseUrl)
+    driverHeld = true
+  }
   const client: NotivoraClient = {
     features,
     config: runtime,
@@ -707,6 +735,11 @@ export function createNotivoraWithOptions<
         })
       },
     },
+    async close() {
+      if (!driverHeld) return
+      driverHeld = false
+      await unholdSharedDriver(config.databaseUrl)
+    },
   }
 
   const proxy = new Proxy(client, {
@@ -717,7 +750,9 @@ export function createNotivoraWithOptions<
           throw new NotivoraError('FEATURE_NOT_ENABLED', `Feature "${owner}" is not enabled.`)
         }
       }
-      return Reflect.get(target, property, receiver)
+      const value = Reflect.get(target, property, receiver)
+      if (property === 'close' || property === 'features') return value
+      return wrapDatabaseCalls(value, holdDriver)
     },
   }) as NotivoraClientFor<F, Runtime>
   bindTemplates(proxy, templates)

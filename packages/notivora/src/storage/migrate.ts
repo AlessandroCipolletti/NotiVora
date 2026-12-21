@@ -1,6 +1,7 @@
 import { CORE_FEATURE, FEATURES, resolveFeatureSelection, type FeatureId } from '../features/registry.js'
-import { openDriver, type SqlDriver } from './driver.js'
+import { type SqlDriver } from './driver.js'
 import { TABLE_SQL } from './schema.js'
+import { withDatabaseDriver } from './shared.js'
 
 export interface MigrateOptions {
   databaseUrl: string
@@ -89,25 +90,21 @@ async function recordFeature(driver: SqlDriver, featureId: string): Promise<void
 }
 
 export async function migrateResolved(databaseUrl: string, selected: readonly FeatureId[]): Promise<void> {
-  const driver = await openDriver(databaseUrl)
-  try {
+  await withDatabaseDriver(databaseUrl, async (driver) => {
     await applyTables(driver, tablesFor(selected))
     await recordFeature(driver, 'core')
     for (const id of selected) await recordFeature(driver, id)
-  } finally {
-    await driver.close()
-  }
+  })
 }
 
 export async function migrate(options: MigrateOptions): Promise<MigrateStatus> {
   const selected = resolveFeatureSelection(options.features)
-  await migrateResolved(options.databaseUrl, selected)
-  const driver = await openDriver(options.databaseUrl)
-  try {
-    return await migrateStatusOn(driver, selected)
-  } finally {
-    await driver.close()
-  }
+  return withDatabaseDriver(options.databaseUrl, async (driver) => {
+    await applyTables(driver, tablesFor(selected))
+    await recordFeature(driver, 'core')
+    for (const id of selected) await recordFeature(driver, id)
+    return migrateStatusOn(driver, selected)
+  })
 }
 
 async function migrateStatusOn(driver: SqlDriver, selected: readonly FeatureId[]): Promise<MigrateStatus> {
@@ -123,10 +120,5 @@ async function migrateStatusOn(driver: SqlDriver, selected: readonly FeatureId[]
 
 export async function migrateStatus(options: MigrateOptions): Promise<MigrateStatus> {
   const selected = resolveFeatureSelection(options.features)
-  const driver = await openDriver(options.databaseUrl)
-  try {
-    return await migrateStatusOn(driver, selected)
-  } finally {
-    await driver.close()
-  }
+  return withDatabaseDriver(options.databaseUrl, (driver) => migrateStatusOn(driver, selected))
 }

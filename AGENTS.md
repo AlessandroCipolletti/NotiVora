@@ -30,7 +30,8 @@ GitHub Actions: **`.github/workflows/ci.yml`** runs `pnpm run ci` on push/PR to 
 
 - `packages/notivora` is the publishable package (`notivora`). Public imports are `notivora/server`, `notivora/http`, `notivora/types`, `notivora/testing`, `notivora/manifest`, and `notivora/mcp`.
 - Env prefix is `NOTIVORA_`. Table prefix is `notivora_`.
-- Architecture choices are accepted in `adr/` (0000–0015). Change a decision with a new ADR. Do not silently edit an accepted decision.
+- Architecture choices are accepted in `adr/` (0000–0018). Change a decision with a new ADR. Do not silently edit an accepted decision.
+- Postgres and MySQL reuse one pool per database URL. A SQLite file and a named in-memory URL reuse one connection. `createNotivora().close()` releases that driver. Anonymous `sqlite::memory:` still opens and closes a connection per operation.
 - `tested` is the fake suite. `providerLive` is the real API path. `pnpm run test:providers` is the maintainer live suite. See `docs/agents/provider-live-suite.md`. WhatsApp live send, Twilio live SMS delivery, and production inboxes or phones stay skipped.
 - A personal install may omit `tenantId`. The parent project sets one environment API key per provider. Feature selection is install-wide. The host owns events, workspace on or off choices, and `send` content. See `docs/agents/deployment-modes.md`.
 - `packages/notivora/src/features/registry.ts` is the only list of feature ids, presets, tables, routes, and env keys. `resolveFeatureSelection` is the only way a feature set becomes real.

@@ -428,6 +428,7 @@ export interface NotivoraTestHelper {
   replies: { calls: ReplyEvent[] }
   client: NotivoraClient
   databaseUrl: string
+  close(): Promise<void>
 }
 
 export async function createNotivoraForTests(options?: {
@@ -645,5 +646,6 @@ export async function createNotivoraForTests(options?: {
     client: notifications,
     replies: { calls: replyCalls },
     databaseUrl,
+    close: () => notifications.close(),
   }
 }

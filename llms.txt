@@ -72,3 +72,5 @@ Decisions below are accepted. Code that contradicts them needs a new ADR.
 - [0014 Install env keys](adr/0014-install-env-keys.md)
 - [0015 Provider live suite](adr/0015-provider-live-suite.md)
 - [0016 Live provider claims](adr/0016-provider-live-recorded.md)
+- [0017 Shared database driver](adr/0017-shared-database-driver.md)
+- [0018 Shared SQLite connection](adr/0018-sqlite-shared-connection.md)

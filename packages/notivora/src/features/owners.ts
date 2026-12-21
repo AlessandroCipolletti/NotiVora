@@ -22,6 +22,7 @@ export const METHOD_OWNERS = {
   replyInbox: 'replies',
   repliesEnabled: 'replies',
   media: 'replies',
+  close: 'core',
 } as const
 
 export type ClientMethod = keyof typeof METHOD_OWNERS

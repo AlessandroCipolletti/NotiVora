@@ -41,6 +41,8 @@ const REQUIRED_ADRS = [
   'adr/0014-install-env-keys.md',
   'adr/0015-provider-live-suite.md',
   'adr/0016-provider-live-recorded.md',
+  'adr/0017-shared-database-driver.md',
+  'adr/0018-sqlite-shared-connection.md',
 ]
 
 const REQUIRED_LLMS_PHRASES = [

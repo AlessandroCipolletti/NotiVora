@@ -120,6 +120,7 @@ async function check(): Promise<void> {
     if (body.items?.[0]?.title !== 'Hello') throw new Error('Inbox item was not listed')
     console.log(JSON.stringify({ ok: true, example: 'express-minimal' }))
   } finally {
+    await notifications.close()
     await new Promise<void>((resolve, reject) => {
       server.close((error) => (error ? reject(error) : resolve()))
     })
