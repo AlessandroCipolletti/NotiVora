@@ -38,7 +38,7 @@ await notifications.send({
 })
 ```
 
-Tests pass a fake `fetch` to `createNotivora`. They never open a socket. The maintainer live suite is separate. It sends through Resend to `delivered+<run>@resend.dev`, `bounced+<run>@resend.dev`, and `complained+<run>@resend.dev`, then polls `GET /emails/:id` until `last_event` matches. A delivered poll also accepts a later `opened` or `clicked` event. That live path proves send accept and those three outcomes. It does not prove Svix delivery to `POST /notivora/webhooks/resend`. `providerLive` stays `skipped` until a real run exists.
+Tests pass a fake `fetch` to `createNotivora`. They never open a socket. The maintainer live suite is separate. It sends through Resend to `delivered+<run>@resend.dev`, `bounced+<run>@resend.dev`, and `complained+<run>@resend.dev`, then polls `GET /emails/:id` until `last_event` matches. A delivered poll also accepts a later `opened` or `clicked` event. That live path proves send accept and those three outcomes. It does not prove Svix delivery to `POST /notivora/webhooks/resend`. The inbound live path is separate. It sends to `notivora-live+<run>@<NOTIVORA_REPLY_DOMAIN>`, waits for the real `email.received` webhook on `POST /notivora/webhooks/resend`, and verifies `svix-id`, `svix-timestamp`, and `svix-signature` with the real webhook secret. A locally signed fixture is not a live claim. The public URL must be an HTTPS origin that reaches this suite process on port 8787, and the Resend webhook must post to that origin. Reports and logs omit the webhook secret. Inbound `providerLive` stays `skipped` until a real signed webhook run exists.
 
 ## Configure
 

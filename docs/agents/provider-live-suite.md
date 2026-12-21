@@ -17,7 +17,7 @@ Filters:
 - `--provider <id>` and `--scenario <id>` can be repeated
 - `--report <path>` writes a JSON report and a Markdown summary beside it
 
-Missing secrets skip that scenario and exit 0 when every selected scenario skipped. A missing SES peer also skips SES. A present but invalid secret fails. The workflow in `.github/workflows/provider-live.yml` runs on a push to `main` or `master`, once a month, and on manual dispatch. It does not run on pull requests. Secrets live in the GitHub Environment `provider-live`. Each phase 1 job runs only that provider's phase 1 scenarios and writes a report. The SMTP job runs `smtp-capture-send`. The Vonage job runs `vonage-sms-verified-send`. The Telegram job runs `telegram-getme-and-send`. The Web Push job runs `web-push-stored-subscription`. A missing secret skips those scenarios. A skipped job is not a passed live call.
+Missing secrets skip that scenario and exit 0 when every selected scenario skipped. A missing SES peer also skips SES. A present but invalid secret fails. The workflow in `.github/workflows/provider-live.yml` runs on a push to `main` or `master`, once a month, and on manual dispatch. It does not run on pull requests. Secrets live in the GitHub Environment `provider-live`. Each phase 1 job runs only that provider's phase 1 scenarios and writes a report. The SMTP job runs `smtp-capture-send`. The Vonage job runs `vonage-sms-verified-send`. The Telegram job runs `telegram-getme-and-send`. The Web Push job runs `web-push-stored-subscription`. The Resend inbound job runs `resend-inbound-signed`. A missing secret skips those scenarios. A skipped job is not a passed live call.
 
 ## Report
 
@@ -39,10 +39,10 @@ Phase 1 paths:
 - `vonage-sms-verified-send` — scenario exists. It posts to `https://rest.nexmo.com/sms/json` on the Vonage fake and on live Vonage to one verified E.164 number, and asserts delivery `sent` plus a stored provider message id. The suite refuses any other `To`. Doctor JSON and reports omit the API secret. `providerLive` stays `skipped: live run not recorded yet` until a real run exists. After that run, set `liveRecorded: true` on that catalog row and move the path to the verified limitations list. Delivery receipts and inbound SMS stay unclaimed.
 - `telegram-getme-and-send` — scenario exists. It calls Telegram `getMe` to prove the dedicated test bot token, stores the known chat id on a subject endpoint the same way a successful `/start` would, sends through NotiVora `sendMessage` on the Telegram fake and on live Telegram, and asserts delivery `sent`. The suite refuses any other chat id. List JSON omits the full chat id. Doctor JSON and reports omit the bot token. `providerLive` stays `skipped: live run not recorded yet` until a real run exists. After that run, set `liveRecorded: true` on that catalog row and move the path to the verified limitations list. That live path covers outbound only. Inbound `/start` and replies stay unclaimed.
 - `web-push-stored-subscription` — scenario exists. It stores a maintainer subscription through `pushSubscriptions.put`, sends `{ title, body }` with in-tree VAPID on the Web Push fake and on the live push service, and asserts delivery `sent` on HTTP 2xx. The suite refuses an endpoint host that is not `fcm.googleapis.com`, `android.googleapis.com`, `*.push.services.mozilla.com`, `*.push.apple.com`, or `*.notify.windows.com`. If the push service returns 404 or 410, the suite skips with `subscription expired`. List JSON, doctor JSON, and reports omit the VAPID private key, the subscription auth secret, and the endpoint. `providerLive` stays `skipped: live run not recorded yet` until a real run exists. After that run, set `liveRecorded: true` on that catalog row and move the path to the verified limitations list.
+- `resend-inbound-signed` — scenario exists. It sends to `notivora-live+<run>@<NOTIVORA_REPLY_DOMAIN>` on the Resend fake and on live Resend, waits for the real `email.received` webhook on `POST /notivora/webhooks/resend`, and verifies `svix-id`, `svix-timestamp`, and `svix-signature` with the real webhook secret. A locally signed fixture is not a live claim. The public URL must be an HTTPS origin that reaches this suite process on port 8787, and the Resend webhook must post to that origin. Reports omit the webhook secret. `providerLive` stays `skipped: live run not recorded yet` until a real run exists. After that run, set `liveRecorded: true` on that catalog row and move the path to the verified limitations list.
 
 Phase 2 paths, skipped until those steps:
 
-- `resend-inbound-signed`
 - `ses-sns-signed`
 
 Never claimed:
@@ -68,11 +68,13 @@ Phase 2:
 - Vonage: `NOTIVORA_VONAGE_API_KEY`, `NOTIVORA_VONAGE_API_SECRET`, `NOTIVORA_VONAGE_SMS_FROM`, `NOTIVORA_PROVIDER_LIVE_VONAGE_TO`
 - Telegram: `NOTIVORA_TELEGRAM_BOT_TOKEN`, `NOTIVORA_TELEGRAM_BOT_USERNAME`, `NOTIVORA_TELEGRAM_WEBHOOK_SECRET`, `NOTIVORA_PROVIDER_LIVE_TELEGRAM_CHAT_ID`
 - Web Push: `NOTIVORA_VAPID_PUBLIC_KEY`, `NOTIVORA_VAPID_PRIVATE_KEY`, `NOTIVORA_VAPID_SUBJECT`, `NOTIVORA_PROVIDER_LIVE_WEB_PUSH_SUBSCRIPTION`
-- Resend inbound and SES SNS: the send secrets plus `NOTIVORA_PROVIDER_LIVE_PUBLIC_BASE_URL`
+- Resend inbound: `NOTIVORA_RESEND_API_KEY`, `NOTIVORA_EMAIL_FROM`, `NOTIVORA_RESEND_WEBHOOK_SECRET`, `NOTIVORA_REPLY_DOMAIN`, `NOTIVORA_PROVIDER_LIVE_PUBLIC_BASE_URL`
+- SES SNS: the send secrets plus `NOTIVORA_PROVIDER_LIVE_PUBLIC_BASE_URL`
 
 ## Destination allowlists
 
 - Resend: `delivered+<run>@resend.dev`, `bounced+<run>@resend.dev`, `complained+<run>@resend.dev`
+- Resend inbound: `notivora-live+<run>@<NOTIVORA_REPLY_DOMAIN>`
 - SES: `success@simulator.amazonses.com`, `bounce@simulator.amazonses.com`
 - Twilio SMS test credentials: `From` `+15005550006`, success `To` `+15005550006`, invalid `To` `+15005550001`
 - Brevo sandbox: `notivora-live+<run>@example.com`; the suite fetch wrapper adds `X-Sib-Sandbox: drop` on the request and in the JSON `headers` object

@@ -1,6 +1,7 @@
 import { brevoLiveAllowlist, runBrevoSandbox } from './scenarios/brevo.js'
 import { discordLiveAllowlist, runDiscordWebhook } from './scenarios/discord.js'
 import { resendLiveAllowlist, runResendOutbound } from './scenarios/resend.js'
+import { runResendInboundSigned } from './scenarios/resend-inbound.js'
 import { runSesSimulator, sesSimulatorAllowlist } from './scenarios/ses.js'
 import { runSlackIncomingWebhook, slackLiveAllowlist } from './scenarios/slack.js'
 import { runSmtpCaptureSend } from './scenarios/smtp.js'
@@ -280,19 +281,21 @@ export const scenarios: Scenario[] = [
     claimSkipReason: WEB_PUSH_CLAIM,
     run: (env) => runWebPushStoredSubscription(env),
   },
-  skipped({
+  {
     id: 'resend-inbound-signed',
     provider: 'resend',
     features: ['resend', 'replies'],
     tier: 'webhook',
     requires: [
       'NOTIVORA_RESEND_API_KEY',
+      'NOTIVORA_EMAIL_FROM',
       'NOTIVORA_RESEND_WEBHOOK_SECRET',
       'NOTIVORA_REPLY_DOMAIN',
       'NOTIVORA_PROVIDER_LIVE_PUBLIC_BASE_URL',
     ],
-    skipReason: LATER,
-  }),
+    claimSkipReason: 'live run not recorded yet',
+    run: (env) => runResendInboundSigned(env),
+  },
   skipped({
     id: 'ses-sns-signed',
     provider: 'ses',

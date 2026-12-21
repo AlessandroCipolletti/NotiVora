@@ -1107,8 +1107,11 @@ for (const row of catalog.scenarios) {
     fail(`limitations.md must list unverified path ${id}.`)
   }
 }
-if (capabilitiesPkg.providerLive['resend-inbound-signed'] === 'tested') {
-  fail('Resend Svix webhook delivery stays unclaimed.')
+if (
+  capabilitiesPkg.providerLive['resend-inbound-signed'] === 'tested' &&
+  !limitations.includes('Verified with a live provider API')
+) {
+  fail('Resend inbound can be tested only after a real signed webhook run.')
 }
 if (capabilitiesPkg.providerLive['ses-sns-signed'] === 'tested') {
   fail('SES SNS webhook delivery stays unclaimed.')
@@ -1150,6 +1153,15 @@ if (!liveSuitePage.includes('Inbound `/start` and replies stay unclaimed')) {
 if (!liveSuitePage.includes('web-push-stored-subscription') || !liveSuitePage.includes('subscription expired')) {
   fail('the live-suite page must say the Web Push scenario skips an expired subscription.')
 }
+if (!liveSuitePage.includes('resend-inbound-signed') || !liveSuitePage.includes('email.received')) {
+  fail('the live-suite page must say the Resend inbound scenario waits for a real email.received webhook.')
+}
+if (!liveSuitePage.includes('locally signed fixture')) {
+  fail('the live-suite page must say a locally signed fixture is not a live claim.')
+}
+if (!liveSuitePage.includes('port 8787') || !liveSuitePage.includes('HTTPS origin')) {
+  fail('the live-suite page must say the Resend inbound public URL is an HTTPS origin that reaches this suite process.')
+}
 if (!liveSuitePage.includes('fcm.googleapis.com') || !liveSuitePage.includes('android.googleapis.com')) {
   fail('the live-suite page must name the allowlisted Web Push hosts.')
 }
@@ -1190,8 +1202,14 @@ for (const relativePath of providerPages) {
       fail('resend page must say a delivered poll accepts a later opened or clicked event.')
     }
     if (!page.includes('Svix')) fail('resend page must leave Svix webhook delivery unclaimed.')
+    if (!page.includes('email.received') || !page.includes('locally signed fixture')) {
+      fail('resend page must say the inbound live path verifies a real signed webhook.')
+    }
     if (capabilitiesPkg.providerLive['resend-send-delivered'] !== 'tested' && !page.includes('`skipped`')) {
       fail('resend page must say providerLive stays skipped until a real run exists.')
+    }
+    if (capabilitiesPkg.providerLive['resend-inbound-signed'] !== 'tested' && !page.includes('Inbound `providerLive` stays `skipped`')) {
+      fail('resend page must say inbound providerLive stays skipped until a real signed webhook run exists.')
     }
   } else if (relativePath === 'docs/agents/twilio-sms.md') {
     if (!page.includes('never open a socket')) fail('twilio-sms page must keep the fake-suite socket sentence.')
@@ -1374,6 +1392,7 @@ if (!workflow.includes('vonage-sms-verified-send')) fail('provider-live.yml must
 if (!workflow.includes('telegram-getme-and-send')) fail('provider-live.yml must pin telegram-getme-and-send.')
 if (!workflow.includes('web-push-stored-subscription')) fail('provider-live.yml must pin web-push-stored-subscription.')
 if (!workflow.includes('android\\.googleapis\\.com')) fail('provider-live.yml must refuse an Android Web Push endpoint in the job summary.')
-if (workflow.includes('resend-inbound-signed') || workflow.includes('ses-sns-signed') || workflow.includes('twilio-sms-live-delivery')) {
+if (!workflow.includes('resend-inbound-signed')) fail('provider-live.yml must pin resend-inbound-signed.')
+if (workflow.includes('ses-sns-signed') || workflow.includes('twilio-sms-live-delivery')) {
   fail('provider-live.yml must not run later phase 2 or never-claimed paths.')
 }

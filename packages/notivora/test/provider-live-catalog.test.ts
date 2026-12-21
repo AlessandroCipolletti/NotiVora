@@ -12,7 +12,7 @@ import { FEATURE_IDS } from '../dist/features/ids.js'
 import { PHASE1_PATHS, REQUIRED_PATHS, providerLiveMap, scenarios } from '../test-providers-dist/catalog.js'
 import { writeReport } from '../test-providers-dist/report.js'
 import { parseFlags, runSuite } from '../test-providers-dist/run.js'
-import { assertAllowlistedDestination, assertBrevoLiveDestination, assertDiscordLiveWebhook, assertResendLiveDestination, assertSesLiveDestination, assertSlackLiveWebhook, assertSmtpCaptureHost, assertSmtpLiveDestination, assertSmtpLiveUrl, assertTelegramLiveChatId, assertTwilioMagicDestination, assertTwilioMagicFrom, assertVonageLiveDestination, assertWebPushLiveEndpoint, invalidSecretReason, redact } from '../test-providers-dist/safety.js'
+import { assertAllowlistedDestination, assertBrevoLiveDestination, assertDiscordLiveWebhook, assertResendInboundDestination, assertResendLiveDestination, assertResendLivePublicBaseUrl, assertSesLiveDestination, assertSlackLiveWebhook, assertSmtpCaptureHost, assertSmtpLiveDestination, assertSmtpLiveUrl, assertTelegramLiveChatId, assertTwilioMagicDestination, assertTwilioMagicFrom, assertVonageLiveDestination, assertWebPushLiveEndpoint, invalidSecretReason, redact, resendInboundRecipient } from '../test-providers-dist/safety.js'
 import {
   assertResendEmailPost,
   pollLastEvent,
@@ -22,6 +22,11 @@ import {
   resendPollRetryable,
   runResendFakeSend,
 } from '../test-providers-dist/scenarios/resend.js'
+import {
+  assertResendInboundEmailPost,
+  assertResendInboundReceivingGet,
+  runResendInboundFakeSend,
+} from '../test-providers-dist/scenarios/resend-inbound.js'
 import { assertSesSendDestination, runSesFakeSend, sesSimulatorAllowlist, sesSimulatorRecipient } from '../test-providers-dist/scenarios/ses.js'
 import { assertTwilioSmsPost, runTwilioSmsFakeSend, twilioSmsLiveAllowlist, twilioSmsLiveRecipient } from '../test-providers-dist/scenarios/twilio-sms.js'
 import {
@@ -92,7 +97,8 @@ const SMTP_CAPTURE = new Set(['smtp-capture-send'])
 const VONAGE_SMS = new Set(['vonage-sms-verified-send'])
 const TELEGRAM = new Set(['telegram-getme-and-send'])
 const WEB_PUSH = new Set(['web-push-stored-subscription'])
-const LANDED = new Set([...RESEND_OUTBOUND, ...SES_SIMULATOR, ...TWILIO_SMS, ...BREVO_SANDBOX, ...SLACK_WEBHOOK, ...DISCORD_WEBHOOK, ...SMTP_CAPTURE, ...VONAGE_SMS, ...TELEGRAM, ...WEB_PUSH])
+const RESEND_INBOUND = new Set(['resend-inbound-signed'])
+const LANDED = new Set([...RESEND_OUTBOUND, ...SES_SIMULATOR, ...TWILIO_SMS, ...BREVO_SANDBOX, ...SLACK_WEBHOOK, ...DISCORD_WEBHOOK, ...SMTP_CAPTURE, ...VONAGE_SMS, ...TELEGRAM, ...WEB_PUSH, ...RESEND_INBOUND])
 
 const FEATURES = new Set<string>(FEATURE_IDS)
 
@@ -140,6 +146,7 @@ test('providerLive map is generated from the catalog and stays skipped', () => {
   assert.equal(expected['vonage-sms-verified-send'], 'skipped: live run not recorded yet')
   assert.equal(expected['telegram-getme-and-send'], 'skipped: live run not recorded yet')
   assert.equal(expected['web-push-stored-subscription'], 'skipped: live run not recorded yet')
+  assert.equal(expected['resend-inbound-signed'], 'skipped: live run not recorded yet')
   assert.equal(docs.features.resend?.tested, true)
   assert.equal(docs.features.ses?.tested, true)
   assert.equal(docs.features['twilio-sms']?.tested, true)
@@ -220,6 +227,13 @@ test('provider live catalog keeps unlanded paths skipped and does not call a pro
           assert.equal(scenario.requires.includes('NOTIVORA_VAPID_PRIVATE_KEY'), true)
           assert.equal(scenario.requires.includes('NOTIVORA_VAPID_SUBJECT'), true)
           assert.equal(scenario.requires.includes('NOTIVORA_PROVIDER_LIVE_WEB_PUSH_SUBSCRIPTION'), true)
+        }
+        if (RESEND_INBOUND.has(scenario.id)) {
+          assert.equal(scenario.requires.includes('NOTIVORA_RESEND_API_KEY'), true)
+          assert.equal(scenario.requires.includes('NOTIVORA_EMAIL_FROM'), true)
+          assert.equal(scenario.requires.includes('NOTIVORA_RESEND_WEBHOOK_SECRET'), true)
+          assert.equal(scenario.requires.includes('NOTIVORA_REPLY_DOMAIN'), true)
+          assert.equal(scenario.requires.includes('NOTIVORA_PROVIDER_LIVE_PUBLIC_BASE_URL'), true)
         }
         continue
       }
@@ -1206,6 +1220,115 @@ test('provider live Resend outbound skips with no secrets and does not open a so
   }
 })
 
+test('provider live Resend inbound fake send stays offline and stores a provider message id', async () => {
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = (async () => {
+    throw new Error('fake Resend inbound send must not open a network socket')
+  }) as typeof fetch
+  try {
+    const result = await runResendInboundFakeSend('offlineinbound')
+    assert.equal(result.providerMessageId, 're_1')
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('provider live Resend inbound skips with no secrets and does not open a socket', async () => {
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = (async () => {
+    throw new Error('missing Resend inbound secrets must not open a network socket')
+  }) as typeof fetch
+  const lines: string[] = []
+  const originalLog = console.log
+  console.log = (message?: unknown) => {
+    lines.push(String(message ?? ''))
+  }
+  try {
+    const code = await runSuite({ providers: ['resend'], scenarios: ['resend-inbound-signed'] }, {})
+    assert.equal(code, 0)
+    assert.equal(lines[0]?.startsWith('skipped: resend-inbound-signed'), true)
+    assert.equal(lines.join('\n').includes('NOTIVORA_REPLY_DOMAIN'), true)
+    assert.equal(lines.join('\n').includes('NOTIVORA_PROVIDER_LIVE_PUBLIC_BASE_URL'), true)
+    const missingDomain: string[] = []
+    console.log = (message?: unknown) => {
+      missingDomain.push(String(message ?? ''))
+    }
+    const missingCode = await runSuite(
+      { providers: ['resend'], scenarios: ['resend-inbound-signed'] },
+      {
+        NOTIVORA_RESEND_API_KEY: 're_live_suite_key',
+        NOTIVORA_EMAIL_FROM: 'suite@example.com',
+        NOTIVORA_RESEND_WEBHOOK_SECRET: 'whsec_live_suite_secret',
+        NOTIVORA_PROVIDER_LIVE_PUBLIC_BASE_URL: 'https://hooks.example.com',
+      },
+    )
+    assert.equal(missingCode, 0)
+    assert.equal(missingDomain[0]?.includes('NOTIVORA_REPLY_DOMAIN'), true)
+    assert.equal(missingDomain.join('\n').includes('whsec_live_suite_secret'), false)
+    const missingFrom: string[] = []
+    console.log = (message?: unknown) => {
+      missingFrom.push(String(message ?? ''))
+    }
+    const missingFromCode = await runSuite(
+      { providers: ['resend'], scenarios: ['resend-inbound-signed'] },
+      {
+        NOTIVORA_RESEND_API_KEY: 're_live_suite_key',
+        NOTIVORA_RESEND_WEBHOOK_SECRET: 'whsec_live_suite_secret',
+        NOTIVORA_REPLY_DOMAIN: 'reply.example.com',
+        NOTIVORA_PROVIDER_LIVE_PUBLIC_BASE_URL: 'https://hooks.example.com',
+      },
+    )
+    assert.equal(missingFromCode, 0)
+    assert.equal(missingFrom[0]?.includes('NOTIVORA_EMAIL_FROM'), true)
+    assert.equal(missingFrom.join('\n').includes('whsec_live_suite_secret'), false)
+    await assert.rejects(
+      () =>
+        runSuite(
+          { providers: ['resend'], scenarios: ['resend-inbound-signed'] },
+          {
+            NOTIVORA_RESEND_API_KEY: 're_live_suite_key',
+            NOTIVORA_EMAIL_FROM: 'suite@example.com',
+            NOTIVORA_RESEND_WEBHOOK_SECRET: 'not-a-webhook-secret',
+            NOTIVORA_REPLY_DOMAIN: 'reply.example.com',
+            NOTIVORA_PROVIDER_LIVE_PUBLIC_BASE_URL: 'https://hooks.example.com',
+          },
+        ),
+      /NOTIVORA_RESEND_WEBHOOK_SECRET is present but invalid/,
+    )
+    await assert.rejects(
+      () =>
+        runSuite(
+          { providers: ['resend'], scenarios: ['resend-inbound-signed'] },
+          {
+            NOTIVORA_RESEND_API_KEY: 're_live_suite_key',
+            NOTIVORA_EMAIL_FROM: 'suite@example.com',
+            NOTIVORA_RESEND_WEBHOOK_SECRET: 'whsec_live_suite_secret',
+            NOTIVORA_REPLY_DOMAIN: 'not a domain',
+            NOTIVORA_PROVIDER_LIVE_PUBLIC_BASE_URL: 'https://hooks.example.com',
+          },
+        ),
+      /NOTIVORA_REPLY_DOMAIN is present but invalid/,
+    )
+    await assert.rejects(
+      () =>
+        runSuite(
+          { providers: ['resend'], scenarios: ['resend-inbound-signed'] },
+          {
+            NOTIVORA_RESEND_API_KEY: 're_live_suite_key',
+            NOTIVORA_EMAIL_FROM: 'suite@example.com',
+            NOTIVORA_RESEND_WEBHOOK_SECRET: 'whsec_live_suite_secret',
+            NOTIVORA_REPLY_DOMAIN: 'reply.example.com',
+            NOTIVORA_PROVIDER_LIVE_PUBLIC_BASE_URL: 'http://127.0.0.1:8787',
+          },
+        ),
+      /NOTIVORA_PROVIDER_LIVE_PUBLIC_BASE_URL is present but invalid/,
+    )
+  } finally {
+    console.log = originalLog
+    globalThis.fetch = originalFetch
+  }
+})
+
 test('provider live suite skips one provider and refuses a present invalid secret', async () => {
   const lines: string[] = []
   const originalLog = console.log
@@ -1244,6 +1367,47 @@ test('provider live safety helpers refuse bad destinations and redact secrets', 
   assert.throws(() => assertResendLiveDestination('user@example.com', 'delivered'))
   assert.throws(() => assertResendLiveDestination('bounced+abc@resend.dev', 'delivered'))
   assertResendLiveDestination(resendLiveRecipient('delivered', 'abc123'), 'delivered')
+  assert.throws(() => assertResendInboundDestination('user@example.com', 'reply.example.com'))
+  assert.throws(() => assertResendInboundDestination('notivora-live+abc123@other.example.com', 'reply.example.com'))
+  assertResendInboundDestination(resendInboundRecipient('reply.example.com', 'abc123'), 'reply.example.com')
+  assert.throws(() => assertResendLivePublicBaseUrl('http://hooks.example.com'))
+  assert.throws(() => assertResendLivePublicBaseUrl('https://127.0.0.1:8787'))
+  assert.throws(() => assertResendLivePublicBaseUrl('https://user:pass@hooks.example.com'))
+  assert.throws(() => assertResendLivePublicBaseUrl('https://hooks.example.com/notivora'))
+  assert.throws(() => assertResendLivePublicBaseUrl('https://192.168.1.10'))
+  assertResendLivePublicBaseUrl('https://hooks.example.com')
+  assert.throws(() =>
+    assertResendInboundReceivingGet('https://api.resend.com/emails/receiving/abc', { method: 'POST' }),
+  )
+  assertResendInboundReceivingGet('https://api.resend.com/emails/receiving/abc', { method: 'GET' })
+  const inboundPost = {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ to: resendInboundRecipient('reply.example.com', 'abc123'), subject: 'check', text: 'check' }),
+  }
+  assert.throws(() =>
+    assertResendInboundEmailPost(
+      'https://api.resend.com/emails',
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ to: 'user@example.com', subject: 'check', text: 'check' }),
+      },
+      resendInboundRecipient('reply.example.com', 'abc123'),
+      'reply.example.com',
+    ),
+  )
+  assertResendInboundEmailPost(
+    'https://api.resend.com/emails',
+    inboundPost,
+    resendInboundRecipient('reply.example.com', 'abc123'),
+    'reply.example.com',
+  )
+  assert.equal(redact('secret whsec_live_suite_secret'), 'secret [redacted]')
+  assert.equal(
+    readFileSync(new URL('../test-providers/scenarios/resend-inbound.ts', import.meta.url), 'utf8').includes('signSvixPayload'),
+    false,
+  )
   const resendPost = {
     method: 'POST',
     headers: { 'content-type': 'application/json' },

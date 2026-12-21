@@ -67,6 +67,7 @@ export function redact(text: string, secrets: readonly string[] = []): string {
   }
   return next
     .replace(/\bre_[A-Za-z0-9_]+/g, '[redacted]')
+    .replace(/\bwhsec_[A-Za-z0-9+/=_-]+/g, '[redacted]')
     .replace(/\bxkeysib-[A-Za-z0-9_-]+/g, '[redacted]')
     .replace(/\bAC[a-zA-Z0-9]{32}\b/g, '[redacted]')
     .replace(/https:\/\/hooks\.slack\.com\/[^\s"'\\]+/gi, 'https://hooks.slack.com/[redacted]')
@@ -81,6 +82,51 @@ export function redact(text: string, secrets: readonly string[] = []): string {
 export function assertResendLiveDestination(value: string, event: 'delivered' | 'bounced' | 'complained'): void {
   if (!new RegExp(`^${event}\\+[A-Za-z0-9]+@resend\\.dev$`).test(value)) {
     throw new Error('refusing a destination that is not on the scenario allowlist')
+  }
+}
+
+export function isResendReplyDomain(value: string): boolean {
+  return /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/.test(value)
+}
+
+export function resendInboundRecipient(replyDomain: string, runId: string): string {
+  return `notivora-live+${runId}@${replyDomain}`
+}
+
+export function assertResendInboundDestination(value: string, replyDomain: string): void {
+  if (!isResendReplyDomain(replyDomain)) {
+    throw new Error('refusing a destination that is not on the scenario allowlist')
+  }
+  if (!new RegExp(`^notivora-live\\+[A-Za-z0-9]+@${replyDomain.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`).test(value)) {
+    throw new Error('refusing a destination that is not on the scenario allowlist')
+  }
+}
+
+export function isResendLivePublicBaseUrl(value: string): boolean {
+  try {
+    const parsed = new URL(value)
+    if (parsed.protocol !== 'https:') return false
+    if (parsed.username || parsed.password) return false
+    if (parsed.pathname !== '/' && parsed.pathname !== '') return false
+    if (parsed.search || parsed.hash) return false
+    const host = parsed.hostname.toLowerCase()
+    if (isUnreachableLiveHost(host)) return false
+    return Boolean(host)
+  } catch {
+    return false
+  }
+}
+
+function isUnreachableLiveHost(host: string): boolean {
+  if (host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '0.0.0.0' || host.endsWith('.localhost')) {
+    return true
+  }
+  return /^(?:10\.|192\.168\.|169\.254\.|127\.|0\.|172\.(?:1[6-9]|2\d|3[0-1])\.)/.test(host)
+}
+
+export function assertResendLivePublicBaseUrl(value: string): void {
+  if (!isResendLivePublicBaseUrl(value)) {
+    throw new Error('refusing a public webhook URL that Resend cannot reach')
   }
 }
 
@@ -448,8 +494,16 @@ export function invalidSecretReason(env: NodeJS.ProcessEnv, keys: readonly strin
       return 'NOTIVORA_PROVIDER_LIVE_WEB_PUSH_SUBSCRIPTION is present but invalid'
     }
   }
+  const webhookSecret = envValue(env, 'NOTIVORA_RESEND_WEBHOOK_SECRET')
+  if (check('NOTIVORA_RESEND_WEBHOOK_SECRET') && webhookSecret && !webhookSecret.startsWith('whsec_')) {
+    return 'NOTIVORA_RESEND_WEBHOOK_SECRET is present but invalid'
+  }
+  const replyDomain = envValue(env, 'NOTIVORA_REPLY_DOMAIN')
+  if (check('NOTIVORA_REPLY_DOMAIN') && replyDomain && !isResendReplyDomain(replyDomain)) {
+    return 'NOTIVORA_REPLY_DOMAIN is present but invalid'
+  }
   const publicBase = envValue(env, 'NOTIVORA_PROVIDER_LIVE_PUBLIC_BASE_URL')
-  if (check('NOTIVORA_PROVIDER_LIVE_PUBLIC_BASE_URL') && publicBase && !publicBase.startsWith('https://')) {
+  if (check('NOTIVORA_PROVIDER_LIVE_PUBLIC_BASE_URL') && publicBase && !isResendLivePublicBaseUrl(publicBase)) {
     return 'NOTIVORA_PROVIDER_LIVE_PUBLIC_BASE_URL is present but invalid'
   }
   const brevoKey = envValue(env, 'NOTIVORA_BREVO_API_KEY')

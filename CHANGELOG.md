@@ -18,6 +18,8 @@
 - Add the Web Push stored-subscription live scenario. Keep that `providerLive` path skipped until a real run exists, and skip with `subscription expired` when the push service returns 404 or 410.
 - Tighten the Web Push live send so it posts VAPID with TTL and an encrypted body only to an allowlisted push host, and keeps the private key, auth secret, and endpoint out of reports.
 - Tighten the Discord, SMTP, and Vonage live sends so doctor must be ready, a capture SMTP URL must include a password, and a credentialed Discord webhook is refused.
+- Add the Resend inbound signed-webhook live scenario. Keep that `providerLive` path skipped until a real run exists, and do not treat a locally signed fixture as a live claim.
+- Tighten the Resend inbound live check so the public URL must reach this suite process, only a signed `email.received` webhook counts, and the stored trigger destination must stay on the receiving-domain allowlist.
 - Use one install-wide environment API key per provider, keep feature selection at install level, isolate workspace inbox rows, allow personal Slack and Discord destination webhooks, and verify workspace webhook paths with the same install credentials.
 - Add Slack and Discord action buttons, SMS `reply 1`, `expectsReply.ttl`, `onReply` media fetch, doctor inbound URL, and disable live state.
 - Close the remaining master-plan gaps: ship `llms.txt`, implement `features enable --apply`, and mount signed Vonage, Slack, and Discord inbound webhooks.
