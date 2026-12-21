@@ -4,6 +4,7 @@ import type { OnReply, ReplyEvent } from '../replies.js'
 import { stampReplyEvent } from '../reply-event.js'
 import type { SqlDriver } from '../storage/driver.js'
 import { tableExists } from '../storage/migrate.js'
+import { inboundInsertColumns } from '../storage/schema.js'
 import { correlateResendInbound, extractEmailAddress } from './resend-inbound.js'
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -157,7 +158,7 @@ export async function storeSesInbound(options: {
   const inboundId = randomUUID()
   await options.driver.run(
     `INSERT INTO notivora_inbound_messages
-      (id, window_id, notification_id, subject_id, channel, correlation, text, media_json, provider, provider_event_id, created_at)
+      (${inboundInsertColumns(options.driver.dialect)})
      VALUES (?, ?, ?, ?, 'email', ?, ?, NULL, 'ses', ?, ?)`,
     [
       inboundId,

@@ -7,6 +7,7 @@ import { resolveEffectiveFeatures } from './runtime/secrets.js'
 import type { SendExpectsReply, SendInput } from './send/types.js'
 import type { SqlDriver } from './storage/driver.js'
 import { tableExists } from './storage/migrate.js'
+import { inboundInsertColumns } from './storage/schema.js'
 import { stampReplyEvent } from './reply-event.js'
 
 export const DEFAULT_REPLY_TTL_SECONDS = 7 * 24 * 60 * 60
@@ -323,7 +324,7 @@ export async function replyToInbox(options: {
       )
       await tx.run(
         `INSERT INTO notivora_inbound_messages
-          (id, window_id, notification_id, subject_id, channel, correlation, text, media_json, provider, provider_event_id, created_at)
+          (${inboundInsertColumns(tx.dialect)})
          VALUES (?, ?, ?, ?, 'in_app', 'in_app', ?, ?, NULL, NULL, ?)`,
         [
           inboundId,

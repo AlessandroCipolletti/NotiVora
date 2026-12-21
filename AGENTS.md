@@ -12,6 +12,7 @@ From the repository root, with pnpm and Node `>=22.13`:
 pnpm install
 pnpm run ci
 pnpm run verify
+pnpm test:docker
 node packages/notivora/bin/notivora.js --help
 ```
 
@@ -19,19 +20,21 @@ node packages/notivora/bin/notivora.js --help
 |--------|---------|
 | `pnpm run ci` | Typecheck, ESLint, branding check, `manifest:check`. **No tests.** Husky pre-commit runs this. |
 | `pnpm run verify` | `ci` + package tests + `test:release` + `recipes`. Run before opening a PR. |
-| `pnpm test` | Package tests under `packages/notivora/test/`. |
+| `pnpm test` | Package tests under `packages/notivora/test/`. Dialect tests skip unless `NOTIVORA_POSTGRES_URL` or `NOTIVORA_MYSQL_URL` is set. |
+| `pnpm test:docker` | Starts Postgres and MySQL, runs `pnpm test` with both URLs and `NOTIVORA_REQUIRE_EXTERNAL_DB=1`, then tears the stack down. |
 | `pnpm run test:providers` | Maintainer live suite. **Not part of `ci` or `verify`.** Missing secrets skip. |
 | `pnpm run recipes` | Runs `core-send`, `inbox-send`, `transactional-email`, `resend-send`, `resend-bounce`, `identity-send-mail`, `preference-opt-out`, `fallback-route`, `smtp-send`, `brevo-template-send`, `ses-send`, `workspace-fanout`, `owner-notice`, `actor-notice`, `twilio-sms-send`, `vonage-sms-send`, `telegram-bind`, `slack-send`, `discord-send`, `action-link`, `web-push-send`, `reply-in-app`, `reply-resend-fake`, `reply-twilio-fake`, `reply-vonage-fake`, `reply-telegram-fake`, `whatsapp-session`, `ses-inbound-fake`, `product-send`, `workspace-preset`, `interactive-preset`, `personal-send`, `platform-workspace-send`, and the express-minimal example check. |
 | `pnpm release` / `pnpm release:dry` | Maintainer publish flow (see [docs/releasing.md](docs/releasing.md)). |
 
-GitHub Actions: **`.github/workflows/ci.yml`** runs `pnpm run ci` on push/PR to `main` or `master`. **`.github/workflows/monthly.yml`** runs `pnpm run verify` on a schedule. **`.github/workflows/provider-live.yml`** runs `pnpm run test:providers` on push to `main` or `master` and on a monthly schedule. It does not run on pull requests. Missing secrets skip that provider job.
+GitHub Actions: **`.github/workflows/ci.yml`** runs `pnpm run ci` on push/PR to `main` or `master`. **`.github/workflows/monthly.yml`** runs `pnpm run verify` on a schedule, with Postgres and MySQL services and `NOTIVORA_REQUIRE_EXTERNAL_DB=1`. **`.github/workflows/provider-live.yml`** runs `pnpm run test:providers` on push to `main` or `master` and on a monthly schedule. It does not run on pull requests. Missing secrets skip that provider job.
 
 ## Layout
 
 - `packages/notivora` is the publishable package (`notivora`). Public imports are `notivora/server`, `notivora/http`, `notivora/types`, `notivora/testing`, `notivora/manifest`, and `notivora/mcp`.
 - Env prefix is `NOTIVORA_`. Table prefix is `notivora_`.
-- Architecture choices are accepted in `adr/` (0000–0020). Change a decision with a new ADR. Do not silently edit an accepted decision.
+- Architecture choices are accepted in `adr/` (0000–0021). Change a decision with a new ADR. Do not silently edit an accepted decision.
 - Postgres and MySQL reuse one pool per database URL. A SQLite file and a named in-memory URL reuse one connection. `createNotivora().close()` releases that driver. Anonymous `sqlite::memory:` still opens and closes a connection per operation.
+- MySQL migrate rewrites indexed `TEXT` keys to `VARCHAR`, quotes the inbound `text` column, and scopes catalog lookups to the current database. SQLite and Postgres keep `TEXT` keys. See `adr/0021-postgres-mysql-dialects.md`.
 - `tested` is the fake suite. `providerLive` is the real API path. `pnpm run test:providers` is the maintainer live suite. See `docs/agents/provider-live-suite.md`. WhatsApp live send, Twilio live SMS delivery, and production inboxes or phones stay skipped.
 - A personal install may omit `tenantId`. The parent project sets one environment API key per provider. Feature selection is install-wide. The host owns events, workspace on or off choices, and `send` content. See `docs/agents/deployment-modes.md`.
 - `packages/notivora/src/features/registry.ts` is the only list of feature ids, presets, tables, routes, and env keys. `resolveFeatureSelection` is the only way a feature set becomes real.

@@ -43,6 +43,7 @@ const REQUIRED_ADRS = [
   'adr/0018-sqlite-shared-connection.md',
   'adr/0019-standalone-host-hooks.md',
   'adr/0020-bounded-cluster-dispatch.md',
+  'adr/0021-postgres-mysql-dialects.md',
 ]
 
 const REQUIRED_LLMS_PHRASES = [

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Create indexable MySQL keys, quote the inbound `text` column, scope Postgres and MySQL catalog lookups, and cover those engines with a live dialect suite, including thread matching, long keys, and leftover `TEXT` rewrite. Run `migrate()` after upgrade so an existing MySQL database gets `VARCHAR` keys.
 - Bound each `dispatch()` and `notivora dispatch` call to 100 due rows, add due-row indexes and `claimed_at` reclaim after 15 minutes, and time out a hung send after 60 seconds. Run `migrate()` after upgrade so existing databases get the new column and indexes.
 - Align remaining agent copy, preset pages, README, and integration hints with the host boundary so a host may keep its own tables, routes, UI, and unrelated provider SDKs.
 - Rewrite agent stop lists as a host boundary so a host may add its own tables, routes, and UI beside NotiVora delivery.

@@ -12,6 +12,7 @@ import {
 import { stampReplyEvent } from '../reply-event.js'
 import type { SqlDriver } from '../storage/driver.js'
 import { tableExists } from '../storage/migrate.js'
+import { inboundInsertColumns } from '../storage/schema.js'
 import { normalizeEmailAddress } from '../suppressions.js'
 import { RESEND_RECEIVING_URL, resolveResendApiKey, type FetchLike, type ResendCredentials } from './resend.js'
 import { tenantNotificationSql } from './tenant-webhook.js'
@@ -246,8 +247,15 @@ async function matchProviderThread(
     const delivery = await driver.get<{ notification_id: string; provider_message_id: string }>(
       `SELECT notification_id, provider_message_id FROM notivora_deliveries
        WHERE channel = 'email' AND provider_message_id IS NOT NULL
-         AND (provider_message_id = ? OR ? LIKE provider_message_id || '@%')${tenant.sql}`,
-      [id, id, ...tenant.params],
+         AND (
+           provider_message_id = ?
+           OR (
+             length(?) > length(provider_message_id)
+             AND substr(?, 1, length(provider_message_id)) = provider_message_id
+             AND substr(?, length(provider_message_id) + 1, 1) = '@'
+           )
+         )${tenant.sql}`,
+      [id, id, id, id, ...tenant.params],
     )
     if (delivery && !threadMatches(delivery.provider_message_id, id)) continue
     if (!delivery) continue
@@ -390,7 +398,7 @@ export async function storeResendInbound(options: {
   const inboundId = randomUUID()
   await options.driver.run(
     `INSERT INTO notivora_inbound_messages
-      (id, window_id, notification_id, subject_id, channel, correlation, text, media_json, provider, provider_event_id, created_at)
+      (${inboundInsertColumns(options.driver.dialect)})
      VALUES (?, ?, ?, ?, 'email', ?, ?, NULL, 'resend', ?, ?)`,
     [
       inboundId,

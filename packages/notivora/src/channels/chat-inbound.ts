@@ -4,6 +4,7 @@ import { MAX_REPLY_TEXT, type ReplyCorrelation, type ReplyEvent, type ReplyWindo
 import { stampReplyEvent } from '../reply-event.js'
 import type { SqlDriver } from '../storage/driver.js'
 import { tableExists } from '../storage/migrate.js'
+import { inboundInsertColumns } from '../storage/schema.js'
 import { tenantNotificationSql } from './tenant-webhook.js'
 
 interface OpenChatWindow extends ReplyWindowRow {
@@ -88,7 +89,7 @@ export async function storeChatInbound(options: {
   const inboundId = randomUUID()
   await options.driver.run(
     `INSERT INTO notivora_inbound_messages
-      (id, window_id, notification_id, subject_id, channel, correlation, text, media_json, provider, provider_event_id, created_at)
+      (${inboundInsertColumns(options.driver.dialect)})
      VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`,
     [
       inboundId,

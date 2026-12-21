@@ -4,6 +4,7 @@ import { MAX_REPLY_TEXT, type ReplyAccept, type ReplyCorrelation, type ReplyEven
 import { stampReplyEvent } from '../reply-event.js'
 import type { SqlDriver } from '../storage/driver.js'
 import { tableExists } from '../storage/migrate.js'
+import { inboundInsertColumns } from '../storage/schema.js'
 import { phonesMatch, usablePhone } from '../send/channels.js'
 import { whatsappPhone } from './twilio-whatsapp.js'
 import { tenantNotificationSql } from './tenant-webhook.js'
@@ -182,7 +183,7 @@ export async function storeWhatsAppInbound(options: {
   const inboundId = randomUUID()
   await options.driver.run(
     `INSERT INTO notivora_inbound_messages
-      (id, window_id, notification_id, subject_id, channel, correlation, text, media_json, provider, provider_event_id, created_at)
+      (${inboundInsertColumns(options.driver.dialect)})
      VALUES (?, ?, ?, ?, 'whatsapp', ?, ?, ?, 'twilio-whatsapp', ?, ?)`,
     [
       inboundId,

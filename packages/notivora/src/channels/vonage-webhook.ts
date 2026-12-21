@@ -8,6 +8,7 @@ import { withDriver } from '../runtime/config-store.js'
 import { resolveEffectiveFeatures, resolveProviderCredentials } from '../runtime/secrets.js'
 import type { SqlDriver } from '../storage/driver.js'
 import { tableExists } from '../storage/migrate.js'
+import { inboundInsertColumns } from '../storage/schema.js'
 import { normalizePhone, phonesMatch, usablePhone } from '../send/channels.js'
 import { findOpenSmsWindows } from './twilio-webhook.js'
 import { tenantNotificationSql } from './tenant-webhook.js'
@@ -108,7 +109,7 @@ async function storeVonageInbound(options: {
   const inboundId = randomUUID()
   await options.driver.run(
     `INSERT INTO notivora_inbound_messages
-      (id, window_id, notification_id, subject_id, channel, correlation, text, media_json, provider, provider_event_id, created_at)
+      (${inboundInsertColumns(options.driver.dialect)})
      VALUES (?, ?, ?, ?, 'sms', ?, ?, NULL, 'vonage', ?, ?)`,
     [
       inboundId,

@@ -1,3 +1,5 @@
+import type { SchemaDialect } from './sql.js'
+
 export const TABLE_SQL: Record<string, string> = {
   notivora_schema_migrations: `CREATE TABLE IF NOT EXISTS notivora_schema_migrations (
     id TEXT PRIMARY KEY,
@@ -121,13 +123,68 @@ export const TABLE_SQL: Record<string, string> = {
     subject_id TEXT NOT NULL,
     channel TEXT NOT NULL,
     correlation TEXT NOT NULL,
-    text TEXT,
+    "text" TEXT,
     media_json TEXT,
     provider TEXT,
     provider_event_id TEXT,
     created_at TEXT NOT NULL,
     UNIQUE (provider, provider_event_id)
   )`,
+}
+
+export const MYSQL_KEY_COLUMNS: Record<string, readonly string[]> = {
+  notivora_schema_migrations: ['id'],
+  notivora_features: ['feature_id'],
+  notivora_feature_config: ['scope', 'tenant_id'],
+  notivora_provider_secrets: ['scope', 'tenant_id', 'provider'],
+  notivora_notifications: ['id', 'idempotency_key'],
+  notivora_deliveries: [
+    'id',
+    'notification_id',
+    'subject_id',
+    'channel',
+    'address',
+    'status',
+    'next_attempt_at',
+    'claimed_at',
+  ],
+  notivora_preferences: ['subject_id', 'tenant_id', 'category', 'channel'],
+  notivora_suppressions: ['address', 'kind'],
+  notivora_provider_events: ['provider', 'event_id'],
+  notivora_endpoints: ['id', 'address'],
+  notivora_link_tokens: ['token_hash'],
+  notivora_actions: ['token_hash'],
+  notivora_reply_windows: ['id', 'address'],
+  notivora_inbound_messages: ['id', 'provider', 'provider_event_id'],
+}
+
+const MYSQL_VARCHAR_LENGTH: Record<string, number> = {
+  idempotency_key: 255,
+  address: 320,
+}
+
+export function mysqlVarcharLength(column: string): number {
+  return MYSQL_VARCHAR_LENGTH[column] ?? 191
+}
+
+export function inboundTextColumn(dialect: SchemaDialect): string {
+  return dialect === 'mysql' ? '`text`' : '"text"'
+}
+
+export function inboundInsertColumns(dialect: SchemaDialect): string {
+  return `id, window_id, notification_id, subject_id, channel, correlation, ${inboundTextColumn(dialect)}, media_json, provider, provider_event_id, created_at`
+}
+
+export function schemaSql(table: string, dialect: SchemaDialect = 'sqlite'): string {
+  const sql = TABLE_SQL[table]
+  if (!sql) throw new Error(`No baseline SQL for ${table}.`)
+  if (dialect !== 'mysql') return sql
+  let output = sql.replace(/"text"/g, '`text`')
+  for (const column of MYSQL_KEY_COLUMNS[table] ?? []) {
+    const length = mysqlVarcharLength(column)
+    output = output.replace(new RegExp(`\\b${column} TEXT\\b`, 'g'), `${column} VARCHAR(${length})`)
+  }
+  return output
 }
 
 export const DELIVERY_STATUSES = [

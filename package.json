@@ -11,6 +11,7 @@
     "typecheck": "pnpm --filter ./packages/notivora build && tsc -p packages/notivora/test-providers/tsconfig.json && tsc -p tsconfig.json --noEmit && tsc -p examples/tsconfig.json --noEmit",
     "lint": "eslint .",
     "test": "pnpm --filter ./packages/notivora test",
+    "test:docker": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/test-docker.ts",
     "check:branding": "node scripts/check-branding.js",
     "manifest:check": "node scripts/manifest-check.mjs",
     "ci": "pnpm typecheck && pnpm lint && pnpm check:branding && pnpm manifest:check",

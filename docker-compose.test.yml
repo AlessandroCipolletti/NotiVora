@@ -1,0 +1,41 @@
+# Optional Postgres/MySQL for dialect tests (NOTIVORA_POSTGRES_URL / NOTIVORA_MYSQL_URL).
+# Host ports match LOCAL_DEV_PORTS.md (../LOCAL_DEV_PORTS.md).
+#
+#   docker compose -f docker-compose.test.yml up -d
+#   NOTIVORA_POSTGRES_URL=postgres://notivora:notivora@127.0.0.1:54461/notivora \
+#   NOTIVORA_MYSQL_URL=mysql://root:notivora@127.0.0.1:13461/notivora \
+#   pnpm test
+#
+name: notivora-test
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: notivora
+      POSTGRES_PASSWORD: notivora
+      POSTGRES_DB: notivora
+    ports:
+      - '127.0.0.1:54461:5432'
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U notivora -d notivora']
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: notivora
+      MYSQL_DATABASE: notivora
+    ports:
+      - '127.0.0.1:13461:3306'
+    tmpfs:
+      - /var/lib/mysql
+    healthcheck:
+      test: ['CMD-SHELL', 'mysqladmin ping -h 127.0.0.1 -uroot -pnotivora']
+      interval: 3s
+      timeout: 5s
+      retries: 40
