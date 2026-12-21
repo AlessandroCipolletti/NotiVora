@@ -4,16 +4,16 @@ import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import {
-  AUTHVORA_MAIL_TYPES,
-  createAuthvoraSendMail,
-  toNotivoraRecipient,
-  type AuthvoraMail,
+  IDENTITY_MAIL_TYPES,
+  createIdentitySendMail,
+  toRecipient,
+  type IdentityMail,
 } from '../dist/server/index.js'
-import { createAuthvoraSendMail as createAuthvoraSendMailFromTypes } from '../dist/types/index.js'
+import { createIdentitySendMail as createIdentitySendMailFromTypes } from '../dist/types/index.js'
 import { createNotivoraForTests } from '../dist/testing/index.js'
 import { openDriver } from '../dist/storage/driver.js'
 
-const fixtureDir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures/authvora-mail')
+const fixtureDir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures/identity-mail')
 const fixtures = readdirSync(fixtureDir)
   .filter((name) => name.endsWith('.json'))
   .sort()
@@ -25,8 +25,8 @@ const ACTION_SNIPPETS: Record<string, string | undefined> = {
   tenant_invite: 'https://app.example/invites/invite-token-1',
 }
 
-function loadFixture(name: string): AuthvoraMail {
-  return JSON.parse(readFileSync(path.join(fixtureDir, name), 'utf8')) as AuthvoraMail
+function loadFixture(name: string): IdentityMail {
+  return JSON.parse(readFileSync(path.join(fixtureDir, name), 'utf8')) as IdentityMail
 }
 
 async function notificationCategory(databaseUrl: string): Promise<string | undefined> {
@@ -39,11 +39,11 @@ async function notificationCategory(databaseUrl: string): Promise<string | undef
   }
 }
 
-test('the fixture directory has one file per AuthVora mail type', () => {
-  assert.equal(fixtures.length, AUTHVORA_MAIL_TYPES.length)
+test('the fixture directory has one file per identity mail type', () => {
+  assert.equal(fixtures.length, IDENTITY_MAIL_TYPES.length)
   assert.deepEqual(
     fixtures.map((file) => file.replace(/\.json$/, '')),
-    [...AUTHVORA_MAIL_TYPES].sort(),
+    [...IDENTITY_MAIL_TYPES].sort(),
   )
 })
 
@@ -53,7 +53,7 @@ for (const file of fixtures) {
     const { notifications, capture, resend, databaseUrl } = await createNotivoraForTests({
       features: 'transactional-email',
     })
-    const sendMail = createAuthvoraSendMail({
+    const sendMail = createIdentitySendMail({
       notifications,
       publicBaseUrl: 'https://app.example',
       appName: 'Example',
@@ -81,7 +81,7 @@ for (const file of fixtures) {
 
 test('replay of email_verification with the same token does not send again', async () => {
   const { notifications, resend } = await createNotivoraForTests({ features: 'transactional-email' })
-  const sendMail = createAuthvoraSendMail({
+  const sendMail = createIdentitySendMail({
     notifications,
     publicBaseUrl: 'https://app.example',
     appName: 'Example',
@@ -96,7 +96,7 @@ test('email_change_notice has no unsubscribe header', async () => {
   const { notifications, capture, resend } = await createNotivoraForTests({
     features: 'transactional-email',
   })
-  const sendMail = createAuthvoraSendMail({
+  const sendMail = createIdentitySendMail({
     notifications,
     publicBaseUrl: 'https://app.example',
     appName: 'Example',
@@ -108,7 +108,7 @@ test('email_change_notice has no unsubscribe header', async () => {
 
 test('email_verified replay without a token does not send again', async () => {
   const { notifications, resend } = await createNotivoraForTests({ features: 'transactional-email' })
-  const sendMail = createAuthvoraSendMail({
+  const sendMail = createIdentitySendMail({
     notifications,
     publicBaseUrl: 'https://app.example',
     appName: 'Example',
@@ -121,7 +121,7 @@ test('email_verified replay without a token does not send again', async () => {
 
 test('subjectIdFor overrides the default email subject id', async () => {
   const { notifications, capture } = await createNotivoraForTests({ features: 'transactional-email' })
-  const sendMail = createAuthvoraSendMail({
+  const sendMail = createIdentitySendMail({
     notifications,
     publicBaseUrl: 'https://app.example',
     appName: 'Example',
@@ -132,23 +132,78 @@ test('subjectIdFor overrides the default email subject id', async () => {
   assert.equal(capture.messages[0]?.to.email, 'ada@example.com')
 })
 
-test('toNotivoraRecipient maps id to subjectId', () => {
-  assert.deepEqual(toNotivoraRecipient({ id: 'user-1', email: 'ada@example.com', phone: '+15555550100' }), {
+test('actionPathFor overrides the default action path', async () => {
+  const { notifications, capture } = await createNotivoraForTests({ features: 'transactional-email' })
+  const sendMail = createIdentitySendMail({
+    notifications,
+    publicBaseUrl: 'https://app.example',
+    appName: 'Example',
+    actionPathFor: (type, token) => `/account/${type}?token=${encodeURIComponent(token)}`,
+  })
+  await sendMail(loadFixture('email_verification.json'))
+  assert.equal(
+    (capture.messages[0]?.body ?? '').includes('https://app.example/account/email_verification?token=verify-token-1'),
+    true,
+  )
+})
+
+test('unknown identity mail type throws INVALID_INPUT', async () => {
+  const { notifications } = await createNotivoraForTests({ features: 'transactional-email' })
+  const sendMail = createIdentitySendMail({
+    notifications,
+    publicBaseUrl: 'https://app.example',
+    appName: 'Example',
+  })
+  await assert.rejects(
+    () =>
+      sendMail({
+        type: 'not-a-mail-type' as IdentityMail['type'],
+        to: 'ada@example.com',
+        locale: 'en',
+        data: { firstName: 'Ada', lastName: 'Lovelace' },
+      }),
+    (error: unknown) =>
+      error instanceof Error &&
+      'code' in error &&
+      error.code === 'INVALID_INPUT' &&
+      error.message === 'Identity mail type is unknown.',
+  )
+})
+
+test('identity mail stores an identity idempotency key', async () => {
+  const { notifications, databaseUrl } = await createNotivoraForTests({ features: 'transactional-email' })
+  const sendMail = createIdentitySendMail({
+    notifications,
+    publicBaseUrl: 'https://app.example',
+    appName: 'Example',
+  })
+  await sendMail(loadFixture('email_verification.json'))
+  const driver = await openDriver(databaseUrl)
+  try {
+    const row = await driver.get<{ idempotency_key: string }>('SELECT idempotency_key FROM notivora_notifications')
+    assert.equal(row?.idempotency_key.startsWith('identity:email_verification:'), true)
+  } finally {
+    await driver.close()
+  }
+})
+
+test('toRecipient maps id to subjectId', () => {
+  assert.deepEqual(toRecipient({ id: 'user-1', email: 'ada@example.com', phone: '+15555550100' }), {
     subjectId: 'user-1',
     email: 'ada@example.com',
     phone: '+15555550100',
   })
 })
 
-test('notivora/types exports createAuthvoraSendMail', () => {
-  assert.equal(typeof createAuthvoraSendMailFromTypes, 'function')
+test('notivora/types exports createIdentitySendMail', () => {
+  assert.equal(typeof createIdentitySendMailFromTypes, 'function')
 })
 
 test('sendMail delivers through SMTP when smtp is the email provider', async () => {
   const { notifications, smtp } = await createNotivoraForTests({
     features: ['in-app', 'smtp', 'templates', 'preferences'],
   })
-  const sendMail = createAuthvoraSendMail({
+  const sendMail = createIdentitySendMail({
     notifications,
     publicBaseUrl: 'https://app.example',
     appName: 'Example',
@@ -162,7 +217,7 @@ test('sendMail with Brevo throws TEMPLATE_DATA_INVALID because the built-in copy
   const { notifications, brevo } = await createNotivoraForTests({
     features: ['in-app', 'brevo', 'templates', 'preferences'],
   })
-  const sendMail = createAuthvoraSendMail({
+  const sendMail = createIdentitySendMail({
     notifications,
     publicBaseUrl: 'https://app.example',
     appName: 'Example',
@@ -174,7 +229,7 @@ test('sendMail with Brevo throws TEMPLATE_DATA_INVALID because the built-in copy
   assert.equal(brevo.requests.length, 0)
 })
 
-test('the notivora package does not depend on authvora', () => {
+test('the notivora package depends only on its own drivers, peers, and test tools', () => {
   const pkg = JSON.parse(
     readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '../package.json'), 'utf8'),
   ) as {
@@ -183,11 +238,20 @@ test('the notivora package does not depend on authvora', () => {
     peerDependencies?: Record<string, string>
     devDependencies?: Record<string, string>
   }
+  const allowed = new Set([
+    'better-sqlite3',
+    'mysql2',
+    'pg',
+    '@aws-sdk/client-sesv2',
+    '@modelcontextprotocol/server',
+    '@types/node',
+    'typescript',
+  ])
   const names = [
     ...Object.keys(pkg.dependencies ?? {}),
     ...Object.keys(pkg.optionalDependencies ?? {}),
     ...Object.keys(pkg.peerDependencies ?? {}),
     ...Object.keys(pkg.devDependencies ?? {}),
   ]
-  assert.equal(names.includes('authvora'), false)
+  for (const name of names) assert.equal(allowed.has(name), true)
 })

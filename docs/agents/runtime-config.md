@@ -1,6 +1,6 @@
 # Runtime config
 
-The host does not let NotiVora decide who is an admin. `authenticate(request)` returns `{ subjectId, tenantId?, role?, configureScope?: 'install' | 'tenant' } | null`. Map the host admin, including an AuthVora role, onto `configureScope`.
+The host does not let NotiVora decide who is an admin. `authenticate(request)` returns `{ subjectId, tenantId?, role?, configureScope?: 'install' | 'tenant' } | null`. Map the host admin role onto `configureScope`.
 
 NotiVora does not ship the admin page.
 

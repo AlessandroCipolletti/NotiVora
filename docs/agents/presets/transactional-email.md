@@ -74,7 +74,7 @@ await notifications.send({
 })
 ```
 
-A host that already uses AuthVora assigns `sendMail` with `createAuthvoraSendMail`. See [AuthVora coexistence](../coexistence-authvora.md). AuthVora still issues the token. NotiVora only delivers.
+A host identity flow may assign `sendMail` with `createIdentitySendMail`. See [identity mail](../identity-mail.md). The host still issues the token. NotiVora only delivers.
 
 ## Tests
 
@@ -90,7 +90,7 @@ Host tests use this helper. Do not mock a live Resend socket. The helper uses a 
 
 ## Bridges
 
-A host that already uses AuthVora may assign `sendMail` with `createAuthvoraSendMail`. AuthVora works without NotiVora. See [AuthVora coexistence](../coexistence-authvora.md).
+A host identity flow may assign `sendMail` with `createIdentitySendMail`. See [identity mail](../identity-mail.md).
 
 ## Stop list
 
@@ -99,7 +99,7 @@ A host that already uses AuthVora may assign `sendMail` with `createAuthvoraSend
 - Do not write provider webhook signature checks in the host.
 - Do not build a settings UI inside this package.
 - Do not publish the package.
-- Do not import `authvora` from NotiVora.
+- Do not add a second mailer beside NotiVora.
 
 ## Configure
 

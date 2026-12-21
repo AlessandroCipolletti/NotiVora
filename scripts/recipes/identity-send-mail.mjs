@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
-import { createAuthvoraSendMail } from '../../packages/notivora/dist/server/index.js'
+import { createIdentitySendMail } from '../../packages/notivora/dist/server/index.js'
 import { createNotivoraForTests } from '../../packages/notivora/dist/testing/index.js'
 
 const { notifications, resend } = await createNotivoraForTests({
   features: 'transactional-email',
 })
-const sendMail = createAuthvoraSendMail({
+const sendMail = createIdentitySendMail({
   notifications,
   publicBaseUrl: 'https://app.example',
   appName: 'Example',
@@ -38,4 +38,4 @@ await sendMail({
 })
 assert.equal(resend.requests.length, 1)
 
-console.log('authvora-send-mail: ok')
+console.log('identity-send-mail: ok')

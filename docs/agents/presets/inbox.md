@@ -74,7 +74,7 @@ Host tests use this helper. Do not mock `fetch`. The helper uses in-memory SQLit
 
 ## Bridges
 
-This preset needs no sibling bridge. A host may still call `send` from its own code.
+A host may call `send` from its own code.
 
 ## Stop list
 

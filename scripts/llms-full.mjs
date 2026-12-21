@@ -72,7 +72,7 @@ export function renderLlmsFull() {
 
 Self-hosted notifications. No NotiVora account and no hosted control plane.
 
-AuthVora is identity. Payvora is money. Filevora is files. GenVora is generation. NotiVora is delivery. A host may use one library without the others.
+NotiVora is delivery. The host owns users, events, and message content, then calls \`send\`.
 
 This file is the self-contained agent digest. Setup, send rules, the configure catalog, and the unique text of the agent pages are below. \`llms.txt\` stays the short index.
 
@@ -162,17 +162,13 @@ ${inlinePage('docs/limitations.md')}
 
 ${inlinePage('docs/agents/provider-live-suite.md')}
 
-## Coexistence
+## Identity mail
 
-${inlinePage('docs/agents/coexistence.md')}
+${inlinePage('docs/agents/identity-mail.md')}
 
-${inlinePage('docs/agents/coexistence-authvora.md')}
+## Host notices
 
-${inlinePage('docs/agents/coexistence-payvora.md')}
-
-${inlinePage('docs/agents/coexistence-filevora.md')}
-
-${inlinePage('docs/agents/coexistence-genvora.md')}
+${inlinePage('docs/agents/host-notices.md')}
 
 ## Stop list
 

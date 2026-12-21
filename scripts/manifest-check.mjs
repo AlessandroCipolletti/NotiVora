@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -11,16 +11,13 @@ const REQUIRED_LLMS_LINKS = [
   'docs/agents/host-integration.md',
   'docs/agents/configure.md',
   'docs/limitations.md',
-  'docs/agents/coexistence.md',
+  'docs/agents/identity-mail.md',
+  'docs/agents/host-notices.md',
   'docs/agents/presets/inbox.md',
   'docs/agents/presets/transactional-email.md',
   'docs/agents/presets/product.md',
   'docs/agents/presets/workspace.md',
   'docs/agents/presets/interactive.md',
-  'docs/agents/coexistence-authvora.md',
-  'docs/agents/coexistence-payvora.md',
-  'docs/agents/coexistence-filevora.md',
-  'docs/agents/coexistence-genvora.md',
   'docs/agents/provider-live-suite.md',
 ]
 
@@ -44,6 +41,7 @@ const REQUIRED_ADRS = [
   'adr/0016-provider-live-recorded.md',
   'adr/0017-shared-database-driver.md',
   'adr/0018-sqlite-shared-connection.md',
+  'adr/0019-standalone-host-hooks.md',
 ]
 
 const REQUIRED_LLMS_PHRASES = [
@@ -51,13 +49,9 @@ const REQUIRED_LLMS_PHRASES = [
   'No NotiVora account and no hosted control plane.',
   'Subject id is the host user id.',
   'Tenant id is the host tenant id.',
-  'Payvora `accountId` is that tenant id when the host uses that mapping.',
-  'No package imports the others.',
-  'AuthVora is identity.',
-  'Payvora is money.',
-  'Filevora is files.',
-  'GenVora is generation.',
+  'The host maps its own ids onto those fields.',
   'NotiVora is delivery.',
+  'The host owns users, events, and message content, then calls `send`.',
   'Presets inbox, transactional-email, product, workspace, and interactive are tested',
   '`all` is not the suggested install.',
   'At most one email provider and at most one SMS provider for the install.',
@@ -132,7 +126,7 @@ const REQUIRED_TRANSACTIONAL_PAGE_PHRASES = [
   'notivora_preferences',
   'NOTIVORA_RESEND_API_KEY',
   'NOTIVORA_EMAIL_FROM',
-  'createAuthvoraSendMail',
+  'createIdentitySendMail',
   'createNotivoraForTests',
   '## Configure',
 ]
@@ -720,8 +714,8 @@ if (!integrationRoot.recipes.includes('resend-send')) {
 if (!integrationRoot.recipes.includes('resend-bounce')) {
   fail('integration recipes must include resend-bounce.')
 }
-if (!integrationRoot.recipes.includes('authvora-send-mail')) {
-  fail('integration recipes must include authvora-send-mail.')
+if (!integrationRoot.recipes.includes('identity-send-mail')) {
+  fail('integration recipes must include identity-send-mail.')
 }
 if (!integrationRoot.recipes.includes('smtp-send')) {
   fail('integration recipes must include smtp-send.')
@@ -747,8 +741,8 @@ if (!integrationRoot.recipes.includes('reply-telegram-fake')) {
 if (!integrationRoot.recipes.includes('workspace-fanout')) {
   fail('integration recipes must include workspace-fanout.')
 }
-if (!integrationRoot.recipes.includes('payvora-owner-notice')) {
-  fail('integration recipes must include payvora-owner-notice.')
+if (!integrationRoot.recipes.includes('owner-notice')) {
+  fail('integration recipes must include owner-notice.')
 }
 if (!integrationRoot.recipes.includes('actor-notice')) {
   fail('integration recipes must include actor-notice.')
@@ -838,11 +832,14 @@ if (!skill.includes('## Present and not tested')) {
 if (!skill.includes('## Configure')) {
   fail('the skill must contain a Configure section.')
 }
+for (const phrase of ['createIdentitySendMail', 'bindMemberRemoved', 'ownerNotice', 'actorNotice']) {
+  if (!skill.includes(phrase)) fail(`the skill must name host helper ${phrase}.`)
+}
 for (const phrase of [
   'config.setFeatures',
   'config.setSecret',
   'configureScope',
-  'does not import AuthVora',
+  'The host maps its admin check to `configureScope`.',
   'docs/agents/runtime-config.md',
   'docs/agents/deployment-modes.md',
   'Do not build that page inside NotiVora.',
@@ -855,62 +852,41 @@ if (skill.includes('| `all` | tested |')) {
 if (/resend[^\n]*tested|tested[^\n]*resend/i.test(skill)) {
   fail('the skill must not name Resend as tested.')
 }
-if (!existsSync(path.join(root, 'docs/agents/coexistence-authvora.md'))) {
-  fail('docs/agents/coexistence-authvora.md is missing.')
+if (!existsSync(path.join(root, 'docs/agents/identity-mail.md'))) {
+  fail('docs/agents/identity-mail.md is missing.')
 }
-const coexistenceAuthvora = readFileSync(path.join(root, 'docs/agents/coexistence-authvora.md'), 'utf8')
+const identityMailPage = readFileSync(path.join(root, 'docs/agents/identity-mail.md'), 'utf8')
 for (const phrase of [
-  'createAuthvoraSendMail',
+  'createIdentitySendMail',
   'email_verification',
   'tenant_invite',
-  'AuthVora still issues the token',
+  'The host owns tokens and action pages',
   'NotiVora only delivers',
-  'bindAuthvoraMemberRemoved',
-  'users.get',
-  'GET /v1/tenants/:id/members',
-  'audiences',
+  'toRecipient',
+  'actionPathFor',
+  'identity:<type>:<sha256>',
 ]) {
-  if (!coexistenceAuthvora.includes(phrase)) fail(`coexistence-authvora page must contain: ${phrase}`)
+  if (!identityMailPage.includes(phrase)) fail(`identity-mail page must contain: ${phrase}`)
 }
-const coexistence = readFileSync(path.join(root, 'docs/agents/coexistence.md'), 'utf8')
+if (!existsSync(path.join(root, 'docs/agents/host-notices.md'))) {
+  fail('docs/agents/host-notices.md is missing.')
+}
+const hostNoticesPage = readFileSync(path.join(root, 'docs/agents/host-notices.md'), 'utf8')
 for (const phrase of [
-  'coexistence-authvora.md',
-  'coexistence-payvora.md',
-  'coexistence-filevora.md',
-  'coexistence-genvora.md',
+  'ownerNotice',
+  'actorNotice',
+  'bindMemberRemoved',
+  'invoice-paid',
+  'payment-failed',
+  'trial-ending',
+  'file-ready',
+  'generation-ready',
+  'They pass `to`',
+  'founder',
+  'audiences',
+  'actorSubjectId',
 ]) {
-  if (!coexistence.includes(phrase)) fail(`coexistence page must link ${phrase}`)
-}
-for (const [file, phrases] of [
-  [
-    'docs/agents/coexistence-payvora.md',
-    [
-      'payvoraOwnerNotice',
-      'invoice-paid',
-      'payment-failed',
-      'trial-ending',
-      'does not import',
-      'same database URL',
-      'They pass `to`',
-      'founder',
-      'audiences',
-      'actorSubjectId',
-    ],
-  ],
-  [
-    'docs/agents/coexistence-filevora.md',
-    ['actorNotice', 'file-ready', 'does not import', 'same database URL', 'audiences'],
-  ],
-  [
-    'docs/agents/coexistence-genvora.md',
-    ['actorNotice', 'generation-ready', 'does not import', 'same database URL', 'audiences'],
-  ],
-]) {
-  if (!existsSync(path.join(root, file))) fail(`${file} is missing.`)
-  const page = readFileSync(path.join(root, file), 'utf8')
-  for (const phrase of phrases) {
-    if (!page.includes(phrase)) fail(`${file} must contain: ${phrase}`)
-  }
+  if (!hostNoticesPage.includes(phrase)) fail(`host-notices page must contain: ${phrase}`)
 }
 
 const presetPagePath = path.join(root, 'docs/agents/presets/inbox.md')
@@ -1067,6 +1043,8 @@ for (const relativePath of [
   'docs/agents/resend.md',
   'docs/agents/whatsapp.md',
   'docs/agents/replies.md',
+  'docs/agents/identity-mail.md',
+  'docs/agents/host-notices.md',
 ]) {
   if (!existsSync(path.join(root, relativePath))) fail(`${relativePath} is missing.`)
   if (!llmsFull.includes(relativePath)) fail(`llms-full.txt must link ${relativePath}.`)
@@ -1547,4 +1525,63 @@ if (!agentsPage.includes('providerLive') || !agentsPage.includes('WhatsApp live 
 }
 if (existsSync(path.join(root, 'packages/notivora/test-providers/scenarios/whatsapp.ts'))) {
   fail('there must be no WhatsApp live-send scenario.')
+}
+
+const FAMILY_NAMES = [
+  'AuthVora',
+  'Payvora',
+  'Filevora',
+  'GenVora',
+  'authvora',
+  'payvora',
+  'filevora',
+  'genvora',
+  'createAuthvoraSendMail',
+  'payvoraOwnerNotice',
+  'bindAuthvoraMemberRemoved',
+  'toNotivoraRecipient',
+]
+
+function walkScan(relativeDir, files) {
+  const absolute = path.join(root, relativeDir)
+  if (!existsSync(absolute)) return
+  for (const name of readdirSync(absolute)) {
+    if (name === 'node_modules' || name === 'dist' || name === '.git') continue
+    const relative = path.join(relativeDir, name)
+    const info = statSync(path.join(root, relative))
+    if (info.isDirectory()) walkScan(relative, files)
+    else files.push(relative)
+  }
+}
+
+const scanFiles = [
+  'README.md',
+  'AGENTS.md',
+  'skills/notivora/SKILL.md',
+  'llms.txt',
+  'llms-full.txt',
+  'notivora.integration.json',
+  'packages/notivora/README.md',
+  'packages/notivora/llms.txt',
+  'packages/notivora/notivora.integration.json',
+  'adr/0019-standalone-host-hooks.md',
+  'scripts/recipes.mjs',
+  'scripts/preset-pages.mjs',
+  'scripts/llms-full.mjs',
+  'docs/agents/capabilities.json',
+  'packages/notivora/capabilities.json',
+  '.env.example',
+]
+walkScan('packages/notivora/src', scanFiles)
+walkScan('packages/notivora/test', scanFiles)
+walkScan('packages/notivora/dist', scanFiles)
+walkScan('scripts/recipes', scanFiles)
+walkScan('docs', scanFiles)
+walkScan('examples', scanFiles)
+for (const relative of scanFiles) {
+  if (!existsSync(path.join(root, relative))) continue
+  const text = readFileSync(path.join(root, relative), 'utf8')
+  for (const name of FAMILY_NAMES) {
+    if (text.includes(name)) fail(`${relative} must not name ${name}.`)
+  }
 }

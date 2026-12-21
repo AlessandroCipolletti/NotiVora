@@ -2,7 +2,7 @@
 
 Self-hosted notifications. No NotiVora account and no hosted control plane.
 
-AuthVora is identity. Payvora is money. Filevora is files. GenVora is generation. NotiVora is delivery. A host may use one library without the others.
+NotiVora is delivery. The host owns users, events, and message content, then calls `send`.
 
 This file is the self-contained agent digest. Setup, send rules, the configure catalog, and the unique text of the agent pages are below. `llms.txt` stays the short index.
 
@@ -77,7 +77,7 @@ Presets `inbox`, `transactional-email`, `product`, `workspace`, and `interactive
 
 After `capabilities.json`, read `tested` and `providerLive`. `tested` is the fake suite. `providerLive` is the real API path. See [provider live suite](docs/agents/provider-live-suite.md). Do not claim production delivery, WhatsApp live send, or a skipped provider path. A `providerLive` value that starts with `skipped` is not live coverage. Host tests still use `createNotivoraForTests`.
 
-Read [llms.txt](llms.txt), then [host integration](docs/agents/host-integration.md), then the [inbox preset](docs/agents/presets/inbox.md) or the [transactional-email preset](docs/agents/presets/transactional-email.md). Templates and preferences are described in [templates](docs/agents/templates.md) and [preferences](docs/agents/preferences.md). AuthVora mail uses [coexistence-authvora](docs/agents/coexistence-authvora.md) and `createAuthvoraSendMail`. Member removal uses `bindAuthvoraMemberRemoved`. Payvora owner notices use `payvoraOwnerNotice`. Filevora and GenVora notices use `actorNotice`. See [coexistence](docs/agents/coexistence.md). Sibling libraries work without NotiVora. SMTP is described in [smtp](docs/agents/smtp.md). Brevo is described in [brevo](docs/agents/brevo.md). SES outbound and inbound are described in [ses](docs/agents/ses.md). Routing is described in [routing](docs/agents/routing.md). Audiences are described in [audiences](docs/agents/audiences.md). Twilio SMS outbound and inbound are described in [twilio-sms](docs/agents/twilio-sms.md). Twilio WhatsApp is described in [whatsapp](docs/agents/whatsapp.md). Vonage SMS outbound and inbound are described in [vonage-sms](docs/agents/vonage-sms.md). Telegram connect, outbound, and replies are described in [telegram](docs/agents/telegram.md). Slack outbound and inbound are described in [slack](docs/agents/slack.md). Discord outbound and inbound are described in [discord](docs/agents/discord.md). Action tokens are described in [actions](docs/agents/actions.md). In-app replies and provider replies are described in [replies](docs/agents/replies.md). Web Push is described in [web-push](docs/agents/web-push.md). Connection list, register, and revoke are described in [connections](docs/agents/connections.md). The [product preset](docs/agents/presets/product.md), the [workspace preset](docs/agents/presets/workspace.md), and the [interactive preset](docs/agents/presets/interactive.md) are tested. A question to one person uses `expectsReply`. A button any owner may press uses `actions`. Do not loop `send` per member.
+Read [llms.txt](llms.txt), then [host integration](docs/agents/host-integration.md), then the [inbox preset](docs/agents/presets/inbox.md) or the [transactional-email preset](docs/agents/presets/transactional-email.md). Templates and preferences are described in [templates](docs/agents/templates.md) and [preferences](docs/agents/preferences.md). Identity mail uses [identity-mail](docs/agents/identity-mail.md) and `createIdentitySendMail`. Member removal uses `bindMemberRemoved`. Owner notices use `ownerNotice`. Actor notices use `actorNotice`. See [host notices](docs/agents/host-notices.md). SMTP is described in [smtp](docs/agents/smtp.md). Brevo is described in [brevo](docs/agents/brevo.md). SES outbound and inbound are described in [ses](docs/agents/ses.md). Routing is described in [routing](docs/agents/routing.md). Audiences are described in [audiences](docs/agents/audiences.md). Twilio SMS outbound and inbound are described in [twilio-sms](docs/agents/twilio-sms.md). Twilio WhatsApp is described in [whatsapp](docs/agents/whatsapp.md). Vonage SMS outbound and inbound are described in [vonage-sms](docs/agents/vonage-sms.md). Telegram connect, outbound, and replies are described in [telegram](docs/agents/telegram.md). Slack outbound and inbound are described in [slack](docs/agents/slack.md). Discord outbound and inbound are described in [discord](docs/agents/discord.md). Action tokens are described in [actions](docs/agents/actions.md). In-app replies and provider replies are described in [replies](docs/agents/replies.md). Web Push is described in [web-push](docs/agents/web-push.md). Connection list, register, and revoke are described in [connections](docs/agents/connections.md). The [product preset](docs/agents/presets/product.md), the [workspace preset](docs/agents/presets/workspace.md), and the [interactive preset](docs/agents/presets/interactive.md) are tested. A question to one person uses `expectsReply`. A button any owner may press uses `actions`. Do not loop `send` per member.
 
 | Need | Preset | Status |
 |------|--------|--------|
@@ -95,7 +95,7 @@ Preset `all` is present and not tested. Other combinations of present features a
 
 - Environment variables set the install features and one API key per provider. Shared env keys, secrets, and webhook paths are in `docs/agents/configure.md` and `notivora features list --json`.
 - An install admin may override features with `config.setFeatures` and store an optional install secret with `config.setSecret`. A workspace does not pick a provider.
-- The host maps its admin check to `configureScope`. NotiVora does not import AuthVora.
+- The host maps its admin check to `configureScope`.
 - Never print a secret. `config.get` and doctor return only whether a provider is configured, and whether that credential came from the install secret or the environment.
 - Read `docs/agents/runtime-config.md` and `docs/agents/deployment-modes.md` before writing host event toggles.
 - The host owns events, workspace on or off choices, recipients, and message content. Call `send` from host code.
@@ -110,7 +110,7 @@ Preset `all` is present and not tested. Other combinations of present features a
 - Do not hand-roll an unsubscribe link or a mail retry loop.
 - Do not build a settings UI inside this package.
 - Do not add inbox UI components inside this package, or a chatbot that interprets reply text.
-- Do not add a second member directory beside AuthVora tenancy.
+- Do not add a second member directory beside the host tenancy.
 - Do not loop `send` per member. Use `audience` when `audiences` is selected.
 - A question to one person uses `expectsReply`. A button any owner may press uses `actions`.
 - NotiVora does not send newsletters, APNs, FCM, or a template-editor UI.
@@ -122,7 +122,7 @@ Source: docs/agents/host-integration.md
 
 ## Host integration
 
-The host keeps the database, auth, and UI. NotiVora keeps delivery.
+The host keeps the database, auth, and UI. NotiVora keeps delivery. Subject id is the host user id. Tenant id is the host tenant id. The host maps its own ids onto those fields, then calls `send`.
 
 Mount `createNotivoraHandler({ notifications, authenticate, prefix })` on the host HTTP server. Default `prefix` is `/notivora`. Pass the same prefix as `httpPrefix` on `createNotivora` so List-Unsubscribe URLs and workspace webhook URLs match. Call `migrate()` yourself. `autoMigrate` defaults to false. Importing the package does not migrate. Postgres and MySQL reuse one pool per database URL for the life of the client. A SQLite file and a named in-memory URL reuse one connection. Call `notifications.close()` on shutdown. Anonymous `sqlite::memory:` still opens and closes a connection per operation.
 
@@ -152,7 +152,7 @@ Connection routes mount when `telegram`, `slack`, `discord`, or `web-push` is se
 
 Host tests keep using `createNotivoraForTests`. The live suite is a NotiVora maintainer check, not a host test requirement. Read `providerLive` before claiming a live path. See [provider live suite](docs/agents/provider-live-suite.md).
 
-Presets `inbox`, `transactional-email`, `product`, `workspace`, and `interactive` are tested. See [inbox preset](docs/agents/presets/inbox.md), [transactional-email preset](docs/agents/presets/transactional-email.md), [product preset](docs/agents/presets/product.md), [workspace preset](docs/agents/presets/workspace.md), and [interactive preset](docs/agents/presets/interactive.md). Features marked tested in capabilities.json are tested. Preset `all` is present and not tested. AuthVora `sendMail` is described in [AuthVora coexistence](docs/agents/coexistence-authvora.md). Sibling notice helpers are described in [coexistence](docs/agents/coexistence.md). Sibling libraries work without NotiVora.
+Presets `inbox`, `transactional-email`, `product`, `workspace`, and `interactive` are tested. See [inbox preset](docs/agents/presets/inbox.md), [transactional-email preset](docs/agents/presets/transactional-email.md), [product preset](docs/agents/presets/product.md), [workspace preset](docs/agents/presets/workspace.md), and [interactive preset](docs/agents/presets/interactive.md). Features marked tested in capabilities.json are tested. Preset `all` is present and not tested. Identity mail is described in [identity mail](docs/agents/identity-mail.md). Host notice helpers are described in [host notices](docs/agents/host-notices.md).
 
 ## Configure
 
@@ -263,7 +263,7 @@ Host tests use this helper. Do not mock `fetch`. The helper uses in-memory SQLit
 
 ### Bridges
 
-This preset needs no sibling bridge. A host may still call `send` from its own code.
+A host may call `send` from its own code.
 
 ### Stop list
 
@@ -356,7 +356,7 @@ await notifications.send({
 })
 ```
 
-A host that already uses AuthVora assigns `sendMail` with `createAuthvoraSendMail`. See [AuthVora coexistence](docs/agents/coexistence-authvora.md). AuthVora still issues the token. NotiVora only delivers.
+A host identity flow may assign `sendMail` with `createIdentitySendMail`. See [identity mail](docs/agents/identity-mail.md). The host still issues the token. NotiVora only delivers.
 
 ### Tests
 
@@ -372,7 +372,7 @@ Host tests use this helper. Do not mock a live Resend socket. The helper uses a 
 
 ### Bridges
 
-A host that already uses AuthVora may assign `sendMail` with `createAuthvoraSendMail`. AuthVora works without NotiVora. See [AuthVora coexistence](docs/agents/coexistence-authvora.md).
+A host identity flow may assign `sendMail` with `createIdentitySendMail`. See [identity mail](docs/agents/identity-mail.md).
 
 ### Stop list
 
@@ -381,7 +381,7 @@ A host that already uses AuthVora may assign `sendMail` with `createAuthvoraSend
 - Do not write provider webhook signature checks in the host.
 - Do not build a settings UI inside this package.
 - Do not publish the package.
-- Do not import `authvora` from NotiVora.
+- Do not add a second mailer beside NotiVora.
 
 ### Configure
 
@@ -498,7 +498,7 @@ Host tests use this helper. Do not mock a live Resend socket. The helper uses a 
 
 ### Bridges
 
-A host that already uses a sibling library may pass a notice helper from `notivora/types`. Sibling libraries work without NotiVora. See [coexistence](docs/agents/coexistence.md).
+A host may pass a notice helper from `notivora/types`. See [host notices](docs/agents/host-notices.md).
 
 ### Stop list
 
@@ -630,7 +630,7 @@ Host tests use this helper. Do not mock a live Resend socket. The helper uses a 
 
 ### Bridges
 
-A host that already uses Payvora may map an owner notice with `payvoraOwnerNotice`. A host that already uses Filevora or GenVora may map a finished job with `actorNotice`. Those libraries work without NotiVora. See [coexistence](docs/agents/coexistence.md).
+A host may map an owner notice with `ownerNotice`. A host may map a finished job with `actorNotice`. See [host notices](docs/agents/host-notices.md).
 
 ### Stop list
 
@@ -798,7 +798,7 @@ Host tests use this helper. Do not mock a live Resend socket. The helper uses a 
 
 ### Bridges
 
-A host that already uses Payvora may map an owner notice with `payvoraOwnerNotice`. A host that already uses Filevora or GenVora may map a finished job with `actorNotice`. Those libraries work without NotiVora. See [coexistence](docs/agents/coexistence.md).
+A host may map an owner notice with `ownerNotice`. A host may map a finished job with `actorNotice`. See [host notices](docs/agents/host-notices.md).
 
 ### Stop list
 
@@ -952,7 +952,7 @@ Host tests use this helper. Preset `all` is present and not tested.
 
 ### Bridges
 
-A host that already uses a sibling library may pass a notice helper from `notivora/types`. Sibling libraries work without NotiVora. See [coexistence](docs/agents/coexistence.md).
+A host may pass a notice helper from `notivora/types`. See [host notices](docs/agents/host-notices.md).
 
 ### Stop list
 
@@ -1750,7 +1750,7 @@ Source: docs/agents/runtime-config.md
 
 ## Runtime config
 
-The host does not let NotiVora decide who is an admin. `authenticate(request)` returns `{ subjectId, tenantId?, role?, configureScope?: 'install' | 'tenant' } | null`. Map the host admin, including an AuthVora role, onto `configureScope`.
+The host does not let NotiVora decide who is an admin. `authenticate(request)` returns `{ subjectId, tenantId?, role?, configureScope?: 'install' | 'tenant' } | null`. Map the host admin role onto `configureScope`.
 
 NotiVora does not ship the admin page.
 
@@ -2064,10 +2064,10 @@ Source: docs/reference/cli.md
 
 | Command | What it does |
 |---------|----------------|
-| `inspect --json` | Reads the host `package.json` and suggests a preset. Never suggests `all`. |
+| `inspect --json` | Suggests the `inbox` preset and the generic host helpers. Never suggests `all`. The host chooses another preset. |
 | `init --preset <name> --dry-run` | Prints env lines and a host module. `--apply` writes files and refuses to overwrite unless `--force`. |
 | `doctor --json` | Checks configuration. See [doctor](docs/agents/doctor.md). |
-| `manifest --json` | Prints tested ids, presets, bridges, `providerLiveSuite`, and `providerLive`. |
+| `manifest --json` | Prints tested ids, presets, `providerLiveSuite`, and `providerLive`. |
 | `features list --json` | Route, env, table, webhook, and secret catalog. This output wins over README prose. |
 | `features enable <id> --plan` | Lists tables, routes, and env keys that would be added. Writes nothing. |
 | `features enable <id> --apply` | Migrates the new tables and prints the new `NOTIVORA_FEATURES` line. Does not drop tables. |
@@ -2240,54 +2240,39 @@ When a scenario exists, the same public `send` path runs on the existing fake an
 - Twilio live SMS delivery or inbound
 - A skipped path as if it had been live-tested
 
-## Coexistence
+## Identity mail
 
-Source: docs/agents/coexistence.md
+Source: docs/agents/identity-mail.md
 
-## Coexistence
+## Identity mail
 
-A host may run NotiVora next to AuthVora, Payvora, Filevora, or GenVora.
+`createIdentitySendMail` maps a host mail callback onto `send`. The host owns tokens and action pages. NotiVora only delivers.
 
-- The same database URL is allowed.
-- Table prefixes differ.
-- Env prefixes differ.
-- HTTP mounts differ.
-- NotiVora does not import the other packages.
-- AuthVora, Payvora, Filevora, and GenVora do not depend on NotiVora.
-- AuthVora mail uses `createAuthvoraSendMail`. See [AuthVora coexistence](docs/agents/coexistence-authvora.md).
-- Payvora owner notices use `payvoraOwnerNotice`. See [Payvora coexistence](docs/agents/coexistence-payvora.md).
-- Filevora completion notices use `actorNotice`. See [Filevora coexistence](docs/agents/coexistence-filevora.md).
-- GenVora job notices use `actorNotice`. See [GenVora coexistence](docs/agents/coexistence-genvora.md).
-
-Source: docs/agents/coexistence-authvora.md
-
-## AuthVora coexistence
-
-AuthVora still issues the token. NotiVora only delivers. The host assigns `sendMail`. NotiVora does not import `authvora`. AuthVora does not depend on NotiVora.
+The callback shape is `{ type, to, locale, data }`. Any identity library can map onto that shape.
 
 ```ts
-import { createNotivora, createAuthvoraSendMail } from 'notivora/server'
+import { createNotivora, createIdentitySendMail } from 'notivora/server'
 
 export const notivora = createNotivora({
   databaseUrl: process.env.NOTIVORA_DATABASE_URL ?? '',
   features: 'transactional-email',
 })
 
-export const sendMail = createAuthvoraSendMail({
+export const sendMail = createIdentitySendMail({
   notifications: notivora,
   publicBaseUrl: process.env.PUBLIC_BASE_URL ?? '',
   appName: process.env.APP_NAME ?? 'App',
 })
 ```
 
-Pass `sendMail` to AuthVora. A host with real user ids can pass `subjectIdFor`. When that option is omitted, the subject id is the email address.
+Pass `sendMail` to the host identity flow. `notivora init` does not write this adapter. The host adds `createIdentitySendMail` if it wants it. A host with real user ids can pass `subjectIdFor`. When that option is omitted, the subject id is the email address. The host may also pass `actionPathFor(type, token)` when the default paths do not match the app.
 
-The built-in templates are inline email copy. Use `resend` or `smtp`. `brevo` rejects inline copy with `TEMPLATE_DATA_INVALID`.
+The built-in templates are inline email copy. Use `resend`, `smtp`, or `ses`. `brevo` rejects inline copy with `TEMPLATE_DATA_INVALID`.
 
 ### Mail types
 
-| Type | Category | Action URL |
-|------|----------|------------|
+| Type | Category | Default action path |
+|------|----------|---------------------|
 | `email_verification` | `security` | `/verify-email?token=` |
 | `email_verified` | `security` | none |
 | `email_change` | `security` | `/confirm-email-change?token=` |
@@ -2296,89 +2281,80 @@ The built-in templates are inline email copy. Use `resend` or `smtp`. `brevo` re
 | `email_otp` | `security` | none |
 | `tenant_invite` | `transactional` | `/invites/<token>` |
 
-Security mail has no `List-Unsubscribe` header. The idempotency key is `authvora:<type>:<sha256>`. A replay of the same token does not send a second email.
+Security mail has no `List-Unsubscribe` header. The idempotency key is `identity:<type>:<sha256>`. A replay of the same token does not send a second email.
 
-`toNotivoraRecipient({ id, email, phone })` returns `{ subjectId: id, email, phone }`. `resolveRecipient` and `resolveTenantRecipients` stay host hooks. NotiVora does not open AuthVora storage and does not import `authvora`.
+`toRecipient({ id, email, phone })` returns `{ subjectId: id, email, phone }`. `resolveRecipient` and `resolveTenantRecipients` stay host hooks.
+
+## Host notices
+
+Source: docs/agents/host-notices.md
+
+## Host notices
+
+The host decides when a notice is due and then calls `send`. Optional helpers from `notivora/types` only shape that call. They do not send.
+
+Subject id is the host user id. Tenant id is the host tenant id.
+
+### Recipients
 
 ```ts
-import { createNotivora, bindAuthvoraMemberRemoved, toNotivoraRecipient } from 'notivora/server'
+import { createNotivora, bindMemberRemoved, toRecipient } from 'notivora/server'
 
-// Host AuthVora client and a tenant access token. NotiVora does not import authvora.
-const auth = hostAuth
-const accessToken = hostAccessToken
+const hostUsers = {
+  async get(subjectId: string) {
+    return { id: subjectId, email: 'ada@example.com' }
+  },
+}
 
 export const notivora = createNotivora({
   databaseUrl: process.env.NOTIVORA_DATABASE_URL ?? '',
   features: ['in-app', 'resend', 'templates', 'preferences', 'audiences'],
   async resolveRecipient(subjectId) {
-    const user = await auth.users.get(subjectId)
-    return user ? toNotivoraRecipient({ id: user.id, email: user.email }) : null
+    const user = await hostUsers.get(subjectId)
+    return user ? toRecipient({ id: user.id, email: user.email }) : null
   },
-  async resolveTenantRecipients(tenantId) {
-    const response = await fetch(`${process.env.AUTHVORA_BASE_URL}/v1/tenants/${tenantId}/members`, {
-      headers: { authorization: `Bearer ${accessToken}` },
-    })
-    const body = (await response.json()) as {
-      members: Array<{ userId: string; role: string; email: string }>
-    }
-    return body.members.map((member) => ({
-      subjectId: member.userId,
-      role: member.role === 'founder' ? 'owner' : member.role,
-      email: member.email,
-    }))
+  async resolveTenantRecipients(_tenantId) {
+    return [
+      { subjectId: 'user-owner', role: 'owner', email: 'owner@example.com' },
+      { subjectId: 'user-member', role: 'member', email: 'member@example.com' },
+    ]
   },
 })
 
-export const onMemberRemoved = bindAuthvoraMemberRemoved(notivora)
+export const onMemberRemoved = bindMemberRemoved(notivora)
 ```
 
-`auth.users.get` is the host user get. `GET /v1/tenants/:id/members` is the tenant member list. AuthVora already returns `owner` for the founder on that list. If the host reads a raw membership row, map founder to `owner`. NotiVora does not map founder to owner.
+If the host membership row uses `founder`, map that person to `owner` before returning the role. NotiVora does not map founder to owner.
 
-`bindAuthvoraMemberRemoved(notifications)` returns the `onMemberRemoved` body. It calls `revokeUndelivered({ tenantId, subjectId: userId })`. Queued work is cancelled. Mail already `sent` stays sent. `audiences` must be selected, otherwise revoke throws `FEATURE_NOT_ENABLED`. Preset `transactional-email` does not include `audiences`.
+`bindMemberRemoved(notifications)` returns the `onMemberRemoved` body. It calls `revokeUndelivered({ tenantId, subjectId: userId })`. Queued work is cancelled. Mail already `sent` stays sent. `audiences` must be selected, otherwise revoke throws `FEATURE_NOT_ENABLED`. Preset `transactional-email` does not include `audiences`.
 
-Source: docs/agents/coexistence-payvora.md
-
-## Payvora coexistence
-
-Payvora is money. NotiVora is delivery. NotiVora does not import `payvora` and does not read Payvora events. The host calls `send` from the Payvora handler it already has. Payvora does not depend on NotiVora.
-
-The same database URL is allowed. Table prefixes differ. Env prefixes differ. HTTP mounts differ.
-
-Subject id is the host user id. Tenant id is the host tenant id. Payvora `accountId` is that tenant id when the host chooses that mapping.
+### Owner notice
 
 ```ts
-import { payvoraOwnerNotice } from 'notivora/types'
+import { ownerNotice } from 'notivora/types'
 
 await notifications.send({
-  ...payvoraOwnerNotice(accountId),
-  idempotencyKey: `payvora:invoice-paid:${invoiceId}`,
+  ...ownerNotice(tenantId),
+  idempotencyKey: `invoice-paid:${invoiceId}`,
   template: 'invoice-paid',
   data: { invoiceId },
 })
 ```
 
-`payvoraOwnerNotice(accountId)` returns `{ tenantId: accountId, audience: { roles: ['owner'], exceptActor: true }, category: 'transactional' }`. It does not call `send`. The host adds `idempotencyKey` and `template`. `audiences` must be selected, and `resolveTenantRecipients` must be set. Pass `actorSubjectId` when the person who started the payment should be skipped. `resolveTenantRecipients` must return `owner` for a founder if that person should receive owner mail. NotiVora does not map founder to owner.
+`ownerNotice(tenantId)` returns `{ tenantId, audience: { roles: ['owner'], exceptActor: true }, category: 'transactional' }`. It does not call `send`. The host adds `idempotencyKey` and `template`. `audiences` must be selected, and `resolveTenantRecipients` must be set. Pass `actorSubjectId` when the person who started the event should be skipped. `resolveTenantRecipients` must return `owner` for a founder if that person should receive owner mail.
 
 Suggested template ids, written by the host and not registered by this package: `invoice-paid`, `payment-failed`, `trial-ending`.
 
-A host that wants one specific user, not every owner, does not use `payvoraOwnerNotice`. They pass `to`. Billing mail to the person who started a trial stays a single recipient.
+A host that wants one specific user, not every owner, does not use `ownerNotice`. They pass `to`. Mail to the person who started a trial stays a single recipient.
 
-Source: docs/agents/coexistence-filevora.md
-
-## Filevora coexistence
-
-Filevora is files. NotiVora is delivery. NotiVora does not import `filevora` and does not subscribe to Filevora events. The host calls `send` from the Filevora completion callback it already has. Filevora does not depend on NotiVora.
-
-The same database URL is allowed. Table prefixes differ. Env prefixes differ. HTTP mounts differ.
-
-Subject id is the host user id. Tenant id is the host tenant id.
+### Actor notice
 
 ```ts
 import { actorNotice } from 'notivora/types'
 
 await notifications.send({
   ...actorNotice({ subjectId, tenantId, shared }),
-  idempotencyKey: `filevora:file-ready:${fileId}`,
+  idempotencyKey: `file-ready:${fileId}`,
   template: 'file-ready',
   data: { fileId },
 })
@@ -2386,32 +2362,7 @@ await notifications.send({
 
 `actorNotice({ subjectId, tenantId, shared })` returns `{ to: { subjectId }, tenantId, category: 'product' }` when `shared` is false. When `shared` is true it returns `{ actorSubjectId: subjectId, tenantId, audience: { roles: ['owner', 'member'], exceptActor: true }, category: 'product' }`. `shared: false` works with preset `inbox`. `shared: true` needs `audiences` and `resolveTenantRecipients`.
 
-Suggested template id, written by the host and not registered by this package: `file-ready`.
-
-Source: docs/agents/coexistence-genvora.md
-
-## GenVora coexistence
-
-GenVora is generation. NotiVora is delivery. NotiVora does not import `genvora` and does not subscribe to GenVora events. The host calls `send` from the GenVora job result handler it already has. GenVora does not depend on NotiVora.
-
-The same database URL is allowed. Table prefixes differ. Env prefixes differ. HTTP mounts differ.
-
-Subject id is the host user id. Tenant id is the host tenant id.
-
-```ts
-import { actorNotice } from 'notivora/types'
-
-await notifications.send({
-  ...actorNotice({ subjectId, tenantId, shared }),
-  idempotencyKey: `genvora:generation-ready:${jobId}`,
-  template: 'generation-ready',
-  data: { jobId },
-})
-```
-
-`actorNotice({ subjectId, tenantId, shared })` returns `{ to: { subjectId }, tenantId, category: 'product' }` when `shared` is false. When `shared` is true it returns `{ actorSubjectId: subjectId, tenantId, audience: { roles: ['owner', 'member'], exceptActor: true }, category: 'product' }`. `shared: false` works with preset `inbox`. `shared: true` needs `audiences` and `resolveTenantRecipients`.
-
-Suggested template id, written by the host and not registered by this package: `generation-ready`.
+Suggested template ids, written by the host and not registered by this package: `file-ready`, `generation-ready`.
 
 ## Stop list
 

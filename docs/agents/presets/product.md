@@ -107,7 +107,7 @@ Host tests use this helper. Do not mock a live Resend socket. The helper uses a 
 
 ## Bridges
 
-A host that already uses a sibling library may pass a notice helper from `notivora/types`. Sibling libraries work without NotiVora. See [coexistence](../coexistence.md).
+A host may pass a notice helper from `notivora/types`. See [host notices](../host-notices.md).
 
 ## Stop list
 

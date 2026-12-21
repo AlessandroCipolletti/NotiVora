@@ -28,9 +28,16 @@ test('init with no preset and no features throws FEATURES_NOT_CONFIGURED', () =>
   assert.match(result.stdout + result.stderr, /inbox/)
 })
 
-test('inspect on authvora package.json suggests transactional-email and writes nothing', () => {
+test('CLI help describes inspect as a preset and helper suggestion', () => {
+  const result = run(['--help'])
+  assert.equal(result.status, 0)
+  assert.match(result.stdout, /Suggest the inbox preset and host helpers/)
+  assert.equal(result.stdout.includes('Inspect the host package.json'), false)
+})
+
+test('inspect on any package.json suggests inbox and returns the generic helper list', () => {
   const cwd = mkdtempSync(path.join(tmpdir(), 'notivora-inspect-'))
-  writeFileSync(path.join(cwd, 'package.json'), JSON.stringify({ dependencies: { authvora: '1.0.0' } }))
+  writeFileSync(path.join(cwd, 'package.json'), JSON.stringify({ dependencies: { 'host-identity': '1.0.0' } }))
   const result = run(['inspect', '--json', '--cwd', cwd])
   assert.equal(result.status, 0)
   const report = JSON.parse(result.stdout) as {
@@ -40,13 +47,17 @@ test('inspect on authvora package.json suggests transactional-email and writes n
     next: string[]
     warning: string | null
   }
-  assert.equal(report.preset, 'transactional-email')
+  assert.equal(report.preset, 'inbox')
   assert.equal(typeof report.why, 'string')
-  assert.equal(report.bridges.includes('createAuthvoraSendMail'), true)
-  assert.equal(report.bridges.includes('bindAuthvoraMemberRemoved'), true)
-  assert.equal(report.next.includes('notivora init --preset transactional-email --dry-run'), true)
+  assert.deepEqual(report.bridges, [
+    'createIdentitySendMail',
+    'bindMemberRemoved',
+    'ownerNotice',
+    'actorNotice',
+  ])
+  assert.equal(report.next.includes('notivora init --preset inbox --dry-run'), true)
   assert.equal(report.next.includes('notivora migrate'), true)
-  assert.equal(report.warning, null)
+  assert.equal(typeof report.warning, 'string')
   assert.equal(existsSync(path.join(cwd, 'notivora.host.ts')), false)
 })
 
@@ -62,33 +73,24 @@ test('inspect on an empty package.json returns inbox', () => {
   assert.equal(report.next.includes('notivora doctor --json'), true)
 })
 
-test('inspect on payvora suggests workspace and filevora adds actorNotice', () => {
-  const payvoraDir = mkdtempSync(path.join(tmpdir(), 'notivora-inspect-payvora-'))
-  writeFileSync(path.join(payvoraDir, 'package.json'), JSON.stringify({ dependencies: { payvora: '1.0.0' } }))
-  const payvora = JSON.parse(run(['inspect', '--json', '--cwd', payvoraDir]).stdout) as {
+test('inspect does not infer a preset from another package name', () => {
+  const billingDir = mkdtempSync(path.join(tmpdir(), 'notivora-inspect-billing-'))
+  writeFileSync(path.join(billingDir, 'package.json'), JSON.stringify({ dependencies: { 'host-billing': '1.0.0' } }))
+  const billing = JSON.parse(run(['inspect', '--json', '--cwd', billingDir]).stdout) as {
     preset: string
     bridges: string[]
   }
-  assert.equal(payvora.preset, 'workspace')
-  assert.equal(payvora.bridges.includes('payvoraOwnerNotice'), true)
+  assert.equal(billing.preset, 'inbox')
+  assert.equal(billing.bridges.includes('ownerNotice'), true)
 
-  const filevoraDir = mkdtempSync(path.join(tmpdir(), 'notivora-inspect-filevora-'))
-  writeFileSync(path.join(filevoraDir, 'package.json'), JSON.stringify({ dependencies: { filevora: '1.0.0' } }))
-  const filevora = JSON.parse(run(['inspect', '--json', '--cwd', filevoraDir]).stdout) as {
+  const filesDir = mkdtempSync(path.join(tmpdir(), 'notivora-inspect-files-'))
+  writeFileSync(path.join(filesDir, 'package.json'), JSON.stringify({ dependencies: { 'host-files': '1.0.0' } }))
+  const files = JSON.parse(run(['inspect', '--json', '--cwd', filesDir]).stdout) as {
     preset: string
     bridges: string[]
   }
-  assert.equal(filevora.preset, 'inbox')
-  assert.equal(filevora.bridges.includes('actorNotice'), true)
-
-  const genvoraDir = mkdtempSync(path.join(tmpdir(), 'notivora-inspect-genvora-'))
-  writeFileSync(path.join(genvoraDir, 'package.json'), JSON.stringify({ dependencies: { genvora: '1.0.0' } }))
-  const genvora = JSON.parse(run(['inspect', '--json', '--cwd', genvoraDir]).stdout) as {
-    preset: string
-    bridges: string[]
-  }
-  assert.equal(genvora.preset, 'inbox')
-  assert.equal(genvora.bridges.includes('actorNotice'), true)
+  assert.equal(files.preset, 'inbox')
+  assert.equal(files.bridges.includes('actorNotice'), true)
 })
 
 test('doctor JSON has ok true and does not leak a URL or api_key', async () => {
@@ -277,14 +279,14 @@ test('init apply does not overwrite an existing .env', () => {
   assert.equal(existsSync(path.join(cwd, '.env.example')), true)
 })
 
-test('init dry-run for authvora transactional-email assigns the sendMail bridge', () => {
-  const cwd = mkdtempSync(path.join(tmpdir(), 'notivora-init-authvora-'))
-  writeFileSync(path.join(cwd, 'package.json'), JSON.stringify({ dependencies: { authvora: '1.0.0' } }))
+test('init dry-run writes only NotiVora host wiring', () => {
+  const cwd = mkdtempSync(path.join(tmpdir(), 'notivora-init-identity-'))
+  writeFileSync(path.join(cwd, 'package.json'), JSON.stringify({ dependencies: { 'host-identity': '1.0.0' } }))
   const result = run(['init', '--preset', 'transactional-email', '--dry-run'], {}, cwd)
   assert.equal(result.status, 0)
   assert.match(result.stdout, /NOTIVORA_DATABASE_URL=/)
-  assert.match(result.stdout, /sendMail = createAuthvoraSendMail/)
-  assert.equal(result.stdout.includes("from 'authvora"), false)
+  assert.match(result.stdout, /createNotivora/)
+  assert.equal(result.stdout.includes('createIdentitySendMail'), false)
   assert.equal(existsSync(path.join(cwd, 'notivora.host.ts')), false)
 })
 

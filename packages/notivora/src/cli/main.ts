@@ -16,7 +16,7 @@ const HELP = `Usage: notivora <command> [--json]
 Self-hosted notification SDK. No NotiVora account and no hosted control plane.
 
 Commands:
-  inspect     Inspect the host package.json
+  inspect     Suggest the inbox preset and host helpers
   init        Plan or write host files for a preset
   doctor      Check configuration
   manifest    Print the capability manifest

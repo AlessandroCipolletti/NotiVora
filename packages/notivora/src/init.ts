@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { CORE_FEATURE, FEATURES, FEATURE_PRESETS, resolveFeatureSelection } from './features/registry.js'
 import { FeatureSelectionError } from './features/selection.js'
@@ -19,18 +19,6 @@ function envKeys(features: string | readonly string[]): string[] {
     for (const key of FEATURES[id].env) keys.add(key)
   }
   return [...keys]
-}
-
-function hostDependsOnAuthvora(cwd: string): boolean {
-  try {
-    const pkg = JSON.parse(readFileSync(path.join(cwd, 'package.json'), 'utf8')) as {
-      dependencies?: Record<string, string>
-      devDependencies?: Record<string, string>
-    }
-    return Boolean(pkg.dependencies?.authvora || pkg.devDependencies?.authvora)
-  } catch {
-    return false
-  }
 }
 
 function featuresLiteral(preset: string | undefined, features: string | undefined): string {
@@ -56,28 +44,12 @@ export function planInit(options: {
   const env = envKeys(selection)
     .map((key) => `${key}=`)
     .join('\n')
-  const assignSendMail =
-    hostDependsOnAuthvora(options.cwd) &&
-    (selected.includes('resend') || selected.includes('smtp') || selected.includes('ses')) &&
-    selected.includes('templates')
   const recipeNote =
     recipe === 'express'
       ? '// Mount the handler with the host Express app. This recipe is host wiring, not a second API.\n'
       : recipe === 'next'
         ? '// Mount the handler from a Next.js route. This recipe is host wiring, not a second API.\n'
         : '// Mount the handler on the host HTTP server.\n'
-  const serverImport = assignSendMail
-    ? "import { createNotivora, createAuthvoraSendMail } from 'notivora/server'"
-    : "import { createNotivora } from 'notivora/server'"
-  const sendMailExport = assignSendMail
-    ? `
-export const sendMail = createAuthvoraSendMail({
-  notifications: notivora,
-  publicBaseUrl: process.env.PUBLIC_BASE_URL ?? '',
-  appName: process.env.APP_NAME ?? 'App',
-})
-`
-    : ''
   const routingBlock = selected.includes('routing')
     ? `,
   routing: {
@@ -108,14 +80,14 @@ export const sendMail = createAuthvoraSendMail({
     throw new Error('Handle the reply once. This callback must be idempotent.')
   }`
     : ''
-  const module = `${recipeNote}${serverImport}
+  const module = `${recipeNote}import { createNotivora } from 'notivora/server'
 import { createNotivoraHandler } from 'notivora/http'
 
 export const notivora = createNotivora({
   databaseUrl: process.env.NOTIVORA_DATABASE_URL ?? '',
   features: ${featuresLiteral(options.preset, options.features)}${routingBlock}${audiencesBlock}${publicBaseUrlBlock}${onActionBlock}${onReplyBlock},
 })
-${sendMailExport}
+
 export const notivoraHandler = createNotivoraHandler({
   notifications: notivora,
   authenticate: async () => null, // Host maps its admin onto configureScope.

@@ -5,7 +5,7 @@ import type { SendRecipient } from './send/types.js'
 import { registerTemplates } from './template-store.js'
 import { defineTemplates, type TemplateRegistry } from './templates.js'
 
-export const AUTHVORA_MAIL_TYPES = [
+export const IDENTITY_MAIL_TYPES = [
   'email_verification',
   'email_verified',
   'email_change',
@@ -15,9 +15,9 @@ export const AUTHVORA_MAIL_TYPES = [
   'tenant_invite',
 ] as const
 
-export type AuthvoraMailType = (typeof AUTHVORA_MAIL_TYPES)[number]
+export type IdentityMailType = (typeof IDENTITY_MAIL_TYPES)[number]
 
-export interface AuthvoraMailData {
+export interface IdentityMailData {
   firstName: string | null
   lastName: string | null
   token?: string
@@ -26,21 +26,22 @@ export interface AuthvoraMailData {
   tenantName?: string
 }
 
-export interface AuthvoraMail {
-  type: AuthvoraMailType
+export interface IdentityMail {
+  type: IdentityMailType
   to: string
   locale: string | null
-  data: AuthvoraMailData
+  data: IdentityMailData
 }
 
-export interface CreateAuthvoraSendMailOptions {
+export interface CreateIdentitySendMailOptions {
   notifications: NotivoraClient
   publicBaseUrl: string
   appName: string
-  subjectIdFor?(message: AuthvoraMail): string
+  subjectIdFor?(message: IdentityMail): string
+  actionPathFor?(type: IdentityMailType, token: string): string
 }
 
-const ACTION_PATHS: Partial<Record<AuthvoraMailType, (token: string) => string>> = {
+const ACTION_PATHS: Partial<Record<IdentityMailType, (token: string) => string>> = {
   email_verification: (token) => `/verify-email?token=${encodeURIComponent(token)}`,
   password_reset: (token) => `/reset-password?token=${encodeURIComponent(token)}`,
   email_change: (token) => `/confirm-email-change?token=${encodeURIComponent(token)}`,
@@ -57,7 +58,7 @@ function emailTemplate(subject: string, text: string, html: string) {
   }
 }
 
-export const AUTHVORA_MAIL_TEMPLATES: TemplateRegistry = defineTemplates({
+export const IDENTITY_MAIL_TEMPLATES: TemplateRegistry = defineTemplates({
   email_verification: emailTemplate(
     'Verify your {{appName}} email',
     'Hi {{firstName}}, verify your email: {{actionUrl}}',
@@ -95,33 +96,40 @@ export const AUTHVORA_MAIL_TEMPLATES: TemplateRegistry = defineTemplates({
   ),
 })
 
-function isMailType(value: string): value is AuthvoraMailType {
-  return (AUTHVORA_MAIL_TYPES as readonly string[]).includes(value)
+function isMailType(value: string): value is IdentityMailType {
+  return (IDENTITY_MAIL_TYPES as readonly string[]).includes(value)
 }
 
 function sha256Hex(value: string): string {
   return createHash('sha256').update(value).digest('hex')
 }
 
-export function authvoraIdempotencyKey(message: AuthvoraMail): string {
+export function identityIdempotencyKey(message: IdentityMail): string {
   const token = message.data.token?.trim()
   const material = token ? token : `${message.to}${message.data.expiresAt ?? ''}${message.type}`
-  return `authvora:${message.type}:${sha256Hex(material)}`
+  return `identity:${message.type}:${sha256Hex(material)}`
 }
 
-export function authvoraActionUrl(publicBaseUrl: string, message: AuthvoraMail): string {
+export function identityActionUrl(
+  publicBaseUrl: string,
+  message: IdentityMail,
+  actionPathFor?: (type: IdentityMailType, token: string) => string,
+): string {
   const token = message.data.token?.trim()
+  if (!token) return ''
+  const custom = actionPathFor?.(message.type, token)?.trim()
   const pathFor = ACTION_PATHS[message.type]
-  if (!token || !pathFor) return ''
+  const path = custom || (pathFor ? pathFor(token) : '')
+  if (!path) return ''
   const base = publicBaseUrl.replace(/\/+$/, '')
-  return `${base}${pathFor(token)}`
+  return path.startsWith('http://') || path.startsWith('https://') ? path : `${base}${path.startsWith('/') ? path : `/${path}`}`
 }
 
-export function authvoraCategory(type: AuthvoraMailType): 'security' | 'transactional' {
+export function identityCategory(type: IdentityMailType): 'security' | 'transactional' {
   return type === 'tenant_invite' ? 'transactional' : 'security'
 }
 
-export function toNotivoraRecipient(input: { id: string; email?: string; phone?: string }): SendRecipient {
+export function toRecipient(input: { id: string; email?: string; phone?: string }): SendRecipient {
   return {
     subjectId: input.id,
     ...(input.email !== undefined ? { email: input.email } : {}),
@@ -137,31 +145,31 @@ function firstNameOf(value: string | null | undefined): string {
   return text(value) || 'there'
 }
 
-export function createAuthvoraSendMail(
-  options: CreateAuthvoraSendMailOptions,
-): (message: AuthvoraMail) => Promise<void> {
-  registerTemplates(options.notifications, AUTHVORA_MAIL_TEMPLATES)
+export function createIdentitySendMail(
+  options: CreateIdentitySendMailOptions,
+): (message: IdentityMail) => Promise<void> {
+  registerTemplates(options.notifications, IDENTITY_MAIL_TEMPLATES)
   return async (message) => {
     if (!message || typeof message !== 'object' || !isMailType(message.type)) {
-      throw new NotivoraError('INVALID_INPUT', 'AuthVora mail type is unknown.')
+      throw new NotivoraError('INVALID_INPUT', 'Identity mail type is unknown.')
     }
     if (typeof message.to !== 'string' || message.to.trim() === '') {
-      throw new NotivoraError('INVALID_INPUT', 'AuthVora mail requires to.')
+      throw new NotivoraError('INVALID_INPUT', 'Identity mail requires to.')
     }
     const subjectId = options.subjectIdFor?.(message)?.trim() || message.to
     await options.notifications.send({
-      idempotencyKey: authvoraIdempotencyKey(message),
+      idempotencyKey: identityIdempotencyKey(message),
       to: {
         subjectId,
         email: message.to,
         ...(message.locale ? { locale: message.locale } : {}),
       },
-      category: authvoraCategory(message.type),
+      category: identityCategory(message.type),
       channels: ['email'],
       template: message.type,
       data: {
         appName: options.appName,
-        actionUrl: authvoraActionUrl(options.publicBaseUrl, message),
+        actionUrl: identityActionUrl(options.publicBaseUrl, message, options.actionPathFor),
         tenantName: text(message.data.tenantName),
         firstName: firstNameOf(message.data.firstName),
         code: text(message.data.token),

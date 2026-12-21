@@ -3,16 +3,16 @@ import { PACKAGE_VERSION } from '../version.js'
 export { PACKAGE_VERSION }
 export { createNotivora } from './create.js'
 export {
-  createAuthvoraSendMail,
-  toNotivoraRecipient,
-  AUTHVORA_MAIL_TYPES,
-} from '../authvora-mail.js'
+  createIdentitySendMail,
+  toRecipient,
+  IDENTITY_MAIL_TYPES,
+} from '../identity-mail.js'
 export type {
-  AuthvoraMail,
-  AuthvoraMailData,
-  AuthvoraMailType,
-  CreateAuthvoraSendMailOptions,
-} from '../authvora-mail.js'
+  IdentityMail,
+  IdentityMailData,
+  IdentityMailType,
+  CreateIdentitySendMailOptions,
+} from '../identity-mail.js'
 export type { CreateNotivoraConfig, NotivoraClient, NotivoraClientFor, SendInputFor } from './create.js'
 export type { DoctorReport } from '../doctor.js'
 export type { FetchLike } from '../channels/resend.js'
@@ -56,14 +56,14 @@ export type { EndpointView, EndpointsApi, EndpointRole, RegisterChannel } from '
 export type { PushSubscriptionsApi, PushSubscriptionInput } from '../push-subscriptions.js'
 export type { LinksApi } from '../links.js'
 export {
-  bindAuthvoraMemberRemoved,
-  payvoraOwnerNotice,
+  bindMemberRemoved,
+  ownerNotice,
   actorNotice,
-} from '../sibling-notices.js'
+} from '../host-notices.js'
 export type {
-  AuthvoraMemberRemovedClient,
-  PayvoraOwnerNotice,
+  MemberRemovedClient,
+  OwnerNotice,
   ActorNotice,
   ActorNoticeSingle,
   ActorNoticeShared,
-} from '../sibling-notices.js'
+} from '../host-notices.js'

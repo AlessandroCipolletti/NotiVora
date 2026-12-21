@@ -101,7 +101,7 @@ await notifications.send({
 })
 \`\`\`
 
-A host that already uses AuthVora assigns \`sendMail\` with \`createAuthvoraSendMail\`. See [AuthVora coexistence](../coexistence-authvora.md). AuthVora still issues the token. NotiVora only delivers.`
+A host identity flow may assign \`sendMail\` with \`createIdentitySendMail\`. See [identity mail](../identity-mail.md). The host still issues the token. NotiVora only delivers.`
   }
   if (preset === 'interactive') {
     return `Pass \`resolveTenantRecipients\`, a \`routing\` policy, \`onAction\`, and \`onReply\` on \`createNotivora\`. See [audiences](../audiences.md). See [actions](../actions.md). See [replies](../replies.md). A question to one person uses \`expectsReply\`. A button any owner may press uses \`actions\`. Do not loop \`send\` per member.
@@ -261,20 +261,20 @@ Host tests use this helper. Do not mock a live Resend socket. The helper uses a 
 
 function bridgesText(preset) {
   if (preset === 'inbox') {
-    return 'This preset needs no sibling bridge. A host may still call `send` from its own code.'
+    return 'A host may call `send` from its own code.'
   }
   if (preset === 'transactional-email') {
-    return 'A host that already uses AuthVora may assign `sendMail` with `createAuthvoraSendMail`. AuthVora works without NotiVora. See [AuthVora coexistence](../coexistence-authvora.md).'
+    return 'A host identity flow may assign `sendMail` with `createIdentitySendMail`. See [identity mail](../identity-mail.md).'
   }
   if (preset === 'workspace' || preset === 'interactive') {
-    return 'A host that already uses Payvora may map an owner notice with `payvoraOwnerNotice`. A host that already uses Filevora or GenVora may map a finished job with `actorNotice`. Those libraries work without NotiVora. See [coexistence](../coexistence.md).'
+    return 'A host may map an owner notice with `ownerNotice`. A host may map a finished job with `actorNotice`. See [host notices](../host-notices.md).'
   }
-  return 'A host that already uses a sibling library may pass a notice helper from `notivora/types`. Sibling libraries work without NotiVora. See [coexistence](../coexistence.md).'
+  return 'A host may pass a notice helper from `notivora/types`. See [host notices](../host-notices.md).'
 }
 
 function stopList(preset) {
   if (preset === 'inbox') return [...STOP_LIST, 'Do not add an email provider for this preset.']
-  if (preset === 'transactional-email') return [...STOP_LIST, 'Do not import `authvora` from NotiVora.']
+  if (preset === 'transactional-email') return [...STOP_LIST, 'Do not add a second mailer beside NotiVora.']
   if (preset === 'interactive') {
     return [
       ...STOP_LIST,

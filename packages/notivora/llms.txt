@@ -2,9 +2,9 @@
 
 Self-hosted notifications. No NotiVora account and no hosted control plane.
 
-Subject id is the host user id. Tenant id is the host tenant id. Payvora `accountId` is that tenant id when the host uses that mapping. No package imports the others.
+Subject id is the host user id. Tenant id is the host tenant id. The host maps its own ids onto those fields. See [llms-full.txt](llms-full.txt).
 
-AuthVora is identity. Payvora is money. Filevora is files. GenVora is generation. NotiVora is delivery. A host may use one library without the others. See [llms-full.txt](llms-full.txt).
+NotiVora is delivery. The host owns users, events, and message content, then calls `send`.
 
 Presets inbox, transactional-email, product, workspace, and interactive are tested. `all` is not the suggested install. At most one email provider and at most one SMS provider for the install. Zero of either is valid. The parent project sets one environment API key per provider. The host owns events and workspace on or off choices. NotiVora delivers.
 
@@ -26,6 +26,8 @@ Personal and multi-workspace installs are documented at `docs/agents/deployment-
 - [Skill](skills/notivora/SKILL.md)
 - [Host integration](docs/agents/host-integration.md)
 - [Configure](docs/agents/configure.md)
+- [Identity mail](docs/agents/identity-mail.md)
+- [Host notices](docs/agents/host-notices.md)
 - [Preset pages](docs/agents/presets/)
 - [Inbox preset](docs/agents/presets/inbox.md)
 - [Transactional email preset](docs/agents/presets/transactional-email.md)
@@ -34,11 +36,6 @@ Personal and multi-workspace installs are documented at `docs/agents/deployment-
 - [Interactive preset](docs/agents/presets/interactive.md)
 - [Limitations](docs/limitations.md)
 - [Provider live suite](docs/agents/provider-live-suite.md)
-- [Coexistence](docs/agents/coexistence.md)
-- [AuthVora coexistence](docs/agents/coexistence-authvora.md)
-- [Payvora coexistence](docs/agents/coexistence-payvora.md)
-- [Filevora coexistence](docs/agents/coexistence-filevora.md)
-- [GenVora coexistence](docs/agents/coexistence-genvora.md)
 - [Runtime config](docs/agents/runtime-config.md)
 - [Deployment modes](docs/agents/deployment-modes.md)
 - [Errors](docs/agents/errors.md)
@@ -54,7 +51,7 @@ Personal and multi-workspace installs are documented at `docs/agents/deployment-
 
 ## ADRs
 
-Decisions below are accepted. Code that contradicts them needs a new ADR.
+Decisions below are accepted. Code that contradicts them needs a new ADR. ADR 0019 is the current decision for host hooks.
 
 - [0000 Package name](adr/0000-package-name.md)
 - [0001 Package layout](adr/0001-package-layout.md)
@@ -75,3 +72,4 @@ Decisions below are accepted. Code that contradicts them needs a new ADR.
 - [0016 Live provider claims](adr/0016-provider-live-recorded.md)
 - [0017 Shared database driver](adr/0017-shared-database-driver.md)
 - [0018 Shared SQLite connection](adr/0018-sqlite-shared-connection.md)
+- [0019 Standalone host hooks](adr/0019-standalone-host-hooks.md)

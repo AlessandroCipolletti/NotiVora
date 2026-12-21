@@ -1,11 +1,11 @@
 import { NotivoraError } from './errors.js'
 import type { SendRecipient } from './send/types.js'
 
-export interface AuthvoraMemberRemovedClient {
+export interface MemberRemovedClient {
   revokeUndelivered(input: { tenantId: string; subjectId: string }): Promise<unknown>
 }
 
-export interface PayvoraOwnerNotice {
+export interface OwnerNotice {
   tenantId: string
   audience: { roles: ['owner']; exceptActor: true }
   category: 'transactional'
@@ -33,8 +33,8 @@ function requireId(value: string, field: string): string {
   return value.trim()
 }
 
-export function bindAuthvoraMemberRemoved(
-  notifications: AuthvoraMemberRemovedClient,
+export function bindMemberRemoved(
+  notifications: MemberRemovedClient,
 ): (input: { tenantId: string; userId: string }) => Promise<void> {
   return async (input) => {
     await notifications.revokeUndelivered({
@@ -44,9 +44,9 @@ export function bindAuthvoraMemberRemoved(
   }
 }
 
-export function payvoraOwnerNotice(accountId: string): PayvoraOwnerNotice {
+export function ownerNotice(tenantId: string): OwnerNotice {
   return {
-    tenantId: requireId(accountId, 'accountId'),
+    tenantId: requireId(tenantId, 'tenantId'),
     audience: { roles: ['owner'], exceptActor: true },
     category: 'transactional',
   }

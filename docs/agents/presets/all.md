@@ -134,7 +134,7 @@ Host tests use this helper. Preset `all` is present and not tested.
 
 ## Bridges
 
-A host that already uses a sibling library may pass a notice helper from `notivora/types`. Sibling libraries work without NotiVora. See [coexistence](../coexistence.md).
+A host may pass a notice helper from `notivora/types`. See [host notices](../host-notices.md).
 
 ## Stop list
 

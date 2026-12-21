@@ -149,7 +149,7 @@ Host tests use this helper. Do not mock a live Resend socket. The helper uses a 
 
 ## Bridges
 
-A host that already uses Payvora may map an owner notice with `payvoraOwnerNotice`. A host that already uses Filevora or GenVora may map a finished job with `actorNotice`. Those libraries work without NotiVora. See [coexistence](../coexistence.md).
+A host may map an owner notice with `ownerNotice`. A host may map a finished job with `actorNotice`. See [host notices](../host-notices.md).
 
 ## Stop list
 

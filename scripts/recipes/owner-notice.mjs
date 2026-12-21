@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { payvoraOwnerNotice } from '../../packages/notivora/dist/types/index.js'
+import { ownerNotice } from '../../packages/notivora/dist/types/index.js'
 import { createNotivoraForTests } from '../../packages/notivora/dist/testing/index.js'
 
 const members = [
@@ -14,8 +14,8 @@ const { notifications } = await createNotivoraForTests({
 })
 
 const sent = await notifications.send({
-  ...payvoraOwnerNotice('tenant-1'),
-  idempotencyKey: 'payvora-owner-notice:recipe',
+  ...ownerNotice('tenant-1'),
+  idempotencyKey: 'owner-notice:recipe',
   inline: { title: 'Invoice paid', body: 'Thanks' },
 })
 
@@ -26,4 +26,4 @@ assert.equal(
   false,
 )
 
-console.log('payvora-owner-notice: ok')
+console.log('owner-notice: ok')

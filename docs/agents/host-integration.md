@@ -1,6 +1,6 @@
 # Host integration
 
-The host keeps the database, auth, and UI. NotiVora keeps delivery.
+The host keeps the database, auth, and UI. NotiVora keeps delivery. Subject id is the host user id. Tenant id is the host tenant id. The host maps its own ids onto those fields, then calls `send`.
 
 Mount `createNotivoraHandler({ notifications, authenticate, prefix })` on the host HTTP server. Default `prefix` is `/notivora`. Pass the same prefix as `httpPrefix` on `createNotivora` so List-Unsubscribe URLs and workspace webhook URLs match. Call `migrate()` yourself. `autoMigrate` defaults to false. Importing the package does not migrate. Postgres and MySQL reuse one pool per database URL for the life of the client. A SQLite file and a named in-memory URL reuse one connection. Call `notifications.close()` on shutdown. Anonymous `sqlite::memory:` still opens and closes a connection per operation.
 
@@ -30,4 +30,4 @@ Connection routes mount when `telegram`, `slack`, `discord`, or `web-push` is se
 
 Host tests keep using `createNotivoraForTests`. The live suite is a NotiVora maintainer check, not a host test requirement. Read `providerLive` before claiming a live path. See [provider live suite](provider-live-suite.md).
 
-Presets `inbox`, `transactional-email`, `product`, `workspace`, and `interactive` are tested. See [inbox preset](presets/inbox.md), [transactional-email preset](presets/transactional-email.md), [product preset](presets/product.md), [workspace preset](presets/workspace.md), and [interactive preset](presets/interactive.md). Features marked tested in capabilities.json are tested. Preset `all` is present and not tested. AuthVora `sendMail` is described in [AuthVora coexistence](coexistence-authvora.md). Sibling notice helpers are described in [coexistence](coexistence.md). Sibling libraries work without NotiVora.
+Presets `inbox`, `transactional-email`, `product`, `workspace`, and `interactive` are tested. See [inbox preset](presets/inbox.md), [transactional-email preset](presets/transactional-email.md), [product preset](presets/product.md), [workspace preset](presets/workspace.md), and [interactive preset](presets/interactive.md). Features marked tested in capabilities.json are tested. Preset `all` is present and not tested. Identity mail is described in [identity mail](identity-mail.md). Host notice helpers are described in [host notices](host-notices.md).
