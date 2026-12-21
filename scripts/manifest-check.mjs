@@ -40,6 +40,7 @@ const REQUIRED_ADRS = [
   'adr/0013-deployment-modes.md',
   'adr/0014-install-env-keys.md',
   'adr/0015-provider-live-suite.md',
+  'adr/0016-provider-live-recorded.md',
 ]
 
 const REQUIRED_LLMS_PHRASES = [
@@ -1085,6 +1086,10 @@ const expectedLive = catalog.providerLiveMap()
 if (!capabilitiesPkg.providerLive || typeof capabilitiesPkg.providerLive !== 'object') {
   fail('capabilities.json must contain providerLive.')
 }
+const liveKeys = Object.keys(capabilitiesPkg.providerLive)
+if (liveKeys.length !== catalog.scenarios.length) {
+  fail('providerLive must list every catalog path and no extra path.')
+}
 for (const row of catalog.scenarios) {
   const id = row.id
   const claim = capabilitiesPkg.providerLive[id]
@@ -1165,6 +1170,12 @@ if (!limitations.includes('never claimed')) {
 const liveSuitePage = readFileSync(path.join(root, 'docs/agents/provider-live-suite.md'), 'utf8')
 if (!liveSuitePage.includes('providerLive') || !liveSuitePage.includes('tested')) {
   fail('the live-suite page must distinguish tested from providerLive.')
+}
+if (!liveSuitePage.includes('ADR 0016')) {
+  fail('the live-suite page must name ADR 0016.')
+}
+if (!liveSuitePage.includes('A missing secret skips that provider job')) {
+  fail('the live-suite page must say a missing secret skips that provider job.')
 }
 if (!liveSuitePage.includes('brevo-sandbox-template-send') || !liveSuitePage.includes('JSON `headers`')) {
   fail('the live-suite page must say the Brevo sandbox drop is posted in the JSON headers object.')
@@ -1443,6 +1454,11 @@ if (!existsSync(workflowPath)) fail('.github/workflows/provider-live.yml is miss
 const workflow = readFileSync(workflowPath, 'utf8')
 if (workflow.includes('pull_request')) fail('provider-live.yml must not run on pull requests.')
 if (!workflow.includes('environment: provider-live')) fail('provider-live.yml must use the provider-live environment.')
+if (!workflow.includes('secrets-gate:')) fail('provider-live.yml must gate provider jobs on configured secrets.')
+if (!workflow.includes('needs: secrets-gate')) fail('provider-live.yml must skip a provider job when that provider secrets are missing.')
+if (!workflow.includes("needs.secrets-gate.outputs.resend == 'true'")) {
+  fail('provider-live.yml must skip the Resend job when Resend secrets are missing.')
+}
 if (workflow.includes('pnpm add')) fail('provider-live.yml must not mutate the lockfile with pnpm add.')
 if (!workflow.includes('--provider resend')) fail('provider-live.yml must pass --provider resend.')
 if (!workflow.includes('--provider ses')) fail('provider-live.yml must pass --provider ses.')

@@ -273,6 +273,27 @@ test('provider live catalog keeps permanent skips skipped and does not call a pr
   }
 })
 
+test('landed live scenarios refuse a destination that is not on the allowlist', () => {
+  const files: Record<string, string> = {
+    'resend.ts': 'assertResendLiveDestination',
+    'ses.ts': 'assertSesLiveDestination',
+    'twilio-sms.ts': 'assertTwilioMagicDestination',
+    'brevo.ts': 'assertBrevoLiveDestination',
+    'slack.ts': 'assertSlackLiveWebhook',
+    'discord.ts': 'assertDiscordLiveWebhook',
+    'smtp.ts': 'assertSmtpLiveDestination',
+    'vonage-sms.ts': 'assertVonageLiveDestination',
+    'telegram.ts': 'assertTelegramLiveChatId',
+    'web-push.ts': 'assertWebPushLiveEndpoint',
+    'resend-inbound.ts': 'assertResendInboundDestination',
+    'ses-sns.ts': 'assertSesLiveDestination',
+  }
+  for (const [file, helper] of Object.entries(files)) {
+    const text = readFileSync(new URL(`../test-providers/scenarios/${file}`, import.meta.url), 'utf8')
+    assert.equal(text.includes(helper), true, `${file} must refuse a destination that is not on the allowlist`)
+  }
+})
+
 test('provider live suite skips every path with no secrets and writes a redacted report', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'notivora-provider-live-'))
   const report = join(dir, 'report.json')
@@ -580,13 +601,13 @@ test('provider live Twilio SMS skips with no secrets or a missing test flag', as
       { providers: ['twilio-sms'], scenarios: ['twilio-sms-test-credentials-success'] },
       {
         NOTIVORA_TWILIO_ACCOUNT_SID: 'ACaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
-        NOTIVORA_TWILIO_AUTH_TOKEN: 'twilio_test_token_value',
+        NOTIVORA_TWILIO_AUTH_TOKEN: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
         NOTIVORA_TWILIO_SMS_FROM: '+15005550006',
       },
     )
     assert.equal(missingFlagCode, 0)
     assert.equal(missingFlag[0]?.includes('NOTIVORA_PROVIDER_LIVE_TWILIO_TEST'), true)
-    assert.equal(missingFlag.join('\n').includes('twilio_test_token_value'), false)
+    assert.equal(missingFlag.join('\n').includes('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'), false)
   } finally {
     console.log = originalLog
     globalThis.fetch = originalFetch
@@ -598,7 +619,7 @@ test('provider live Twilio SMS skips with no secrets or a missing test flag', as
         { providers: ['twilio-sms'], scenarios: ['twilio-sms-test-credentials-success'] },
         {
           NOTIVORA_TWILIO_ACCOUNT_SID: 'ACaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
-          NOTIVORA_TWILIO_AUTH_TOKEN: 'twilio_test_token_value',
+          NOTIVORA_TWILIO_AUTH_TOKEN: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
           NOTIVORA_TWILIO_SMS_FROM: '+15555550100',
           NOTIVORA_PROVIDER_LIVE_TWILIO_TEST: '1',
         },
@@ -612,7 +633,7 @@ test('provider live Twilio SMS skips with no secrets or a missing test flag', as
         { providers: ['twilio-sms'], scenarios: ['twilio-sms-test-credentials-success'] },
         {
           NOTIVORA_TWILIO_ACCOUNT_SID: 'ACaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
-          NOTIVORA_TWILIO_AUTH_TOKEN: 'twilio_test_token_value',
+          NOTIVORA_TWILIO_AUTH_TOKEN: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
           NOTIVORA_TWILIO_SMS_FROM: '+15005550006',
           NOTIVORA_PROVIDER_LIVE_TWILIO_TEST: '0',
         },
@@ -626,12 +647,26 @@ test('provider live Twilio SMS skips with no secrets or a missing test flag', as
         { providers: ['twilio-sms'], scenarios: ['twilio-sms-test-credentials-success'] },
         {
           NOTIVORA_TWILIO_ACCOUNT_SID: 'not-a-sid',
-          NOTIVORA_TWILIO_AUTH_TOKEN: 'twilio_test_token_value',
+          NOTIVORA_TWILIO_AUTH_TOKEN: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
           NOTIVORA_TWILIO_SMS_FROM: '+15005550006',
           NOTIVORA_PROVIDER_LIVE_TWILIO_TEST: '1',
         },
       ),
     /NOTIVORA_TWILIO_ACCOUNT_SID is present but invalid/,
+  )
+
+  await assert.rejects(
+    () =>
+      runSuite(
+        { providers: ['twilio-sms'], scenarios: ['twilio-sms-test-credentials-success'] },
+        {
+          NOTIVORA_TWILIO_ACCOUNT_SID: 'ACaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+          NOTIVORA_TWILIO_AUTH_TOKEN: 'not-a-twilio-token',
+          NOTIVORA_TWILIO_SMS_FROM: '+15005550006',
+          NOTIVORA_PROVIDER_LIVE_TWILIO_TEST: '1',
+        },
+      ),
+    /NOTIVORA_TWILIO_AUTH_TOKEN is present but invalid/,
   )
 })
 
@@ -1690,6 +1725,10 @@ test('provider live safety helpers refuse bad destinations and redact secrets', 
   assert.equal(
     invalidSecretReason({ NOTIVORA_TWILIO_ACCOUNT_SID: 'not-a-sid' }, ['NOTIVORA_TWILIO_ACCOUNT_SID']),
     'NOTIVORA_TWILIO_ACCOUNT_SID is present but invalid',
+  )
+  assert.equal(
+    invalidSecretReason({ NOTIVORA_TWILIO_AUTH_TOKEN: 'not-a-twilio-token' }, ['NOTIVORA_TWILIO_AUTH_TOKEN']),
+    'NOTIVORA_TWILIO_AUTH_TOKEN is present but invalid',
   )
   assert.equal(redact('token twilio_test_token_value', ['twilio_test_token_value']), 'token [redacted]')
   assert.throws(() => assertBrevoLiveDestination('user@example.com'))

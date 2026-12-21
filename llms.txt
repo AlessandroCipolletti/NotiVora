@@ -71,3 +71,4 @@ Decisions below are accepted. Code that contradicts them needs a new ADR.
 - [0013 Deployment modes](adr/0013-deployment-modes.md)
 - [0014 Install env keys](adr/0014-install-env-keys.md)
 - [0015 Provider live suite](adr/0015-provider-live-suite.md)
+- [0016 Live provider claims](adr/0016-provider-live-recorded.md)

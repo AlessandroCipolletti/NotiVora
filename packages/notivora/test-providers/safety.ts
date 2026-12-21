@@ -429,6 +429,10 @@ export function invalidSecretReason(env: NodeJS.ProcessEnv, keys: readonly strin
   if (check('NOTIVORA_TWILIO_ACCOUNT_SID') && twilioSid && !/^AC[a-zA-Z0-9]{32}$/.test(twilioSid)) {
     return 'NOTIVORA_TWILIO_ACCOUNT_SID is present but invalid'
   }
+  const twilioToken = envValue(env, 'NOTIVORA_TWILIO_AUTH_TOKEN')
+  if (check('NOTIVORA_TWILIO_AUTH_TOKEN') && twilioToken && !/^[a-fA-F0-9]{32}$/.test(twilioToken)) {
+    return 'NOTIVORA_TWILIO_AUTH_TOKEN is present but invalid'
+  }
   const twilioTest = envValue(env, 'NOTIVORA_PROVIDER_LIVE_TWILIO_TEST')
   if (check('NOTIVORA_PROVIDER_LIVE_TWILIO_TEST') && twilioTest && twilioTest !== '1') {
     return 'NOTIVORA_PROVIDER_LIVE_TWILIO_TEST is present but invalid'

@@ -17,7 +17,7 @@ Filters:
 - `--provider <id>` and `--scenario <id>` can be repeated
 - `--report <path>` writes a JSON report and a Markdown summary beside it
 
-Missing secrets skip that scenario and exit 0 when every selected scenario skipped. A missing SES peer also skips SES. A present but invalid secret fails. The workflow in `.github/workflows/provider-live.yml` runs on a push to `main` or `master`, once a month, and on manual dispatch. It does not run on pull requests. Secrets live in the GitHub Environment `provider-live`. Each phase 1 job runs only that provider's phase 1 scenarios and writes a report. The SMTP job runs `smtp-capture-send`. The Vonage job runs `vonage-sms-verified-send`. The Telegram job runs `telegram-getme-and-send`. The Web Push job runs `web-push-stored-subscription`. The Resend inbound job runs `resend-inbound-signed`. The SES SNS job runs `ses-sns-signed`. A missing secret skips those scenarios. A skipped job is not a passed live call.
+Missing secrets skip that scenario and exit 0 when every selected scenario skipped. A missing SES peer also skips SES. A present but invalid secret fails. The workflow in `.github/workflows/provider-live.yml` runs on a push to `main` or `master`, once a month, and on manual dispatch. It does not run on pull requests. Secrets live in the GitHub Environment `provider-live`. Each phase 1 job runs only that provider's phase 1 scenarios and writes a report. The SMTP job runs `smtp-capture-send`. The Vonage job runs `vonage-sms-verified-send`. The Telegram job runs `telegram-getme-and-send`. The Web Push job runs `web-push-stored-subscription`. The Resend inbound job runs `resend-inbound-signed`. The SES SNS job runs `ses-sns-signed`. A missing secret skips that provider job. A skipped job is not a passed live call.
 
 ## Report
 
@@ -25,7 +25,7 @@ Each entry is one scenario: `passed`, `failed`, or `skipped`, plus the reason, d
 
 ## Catalog
 
-`providerLive` is generated from `packages/notivora/test-providers/catalog.ts`. A scenario with a skip reason does not count as live coverage. A landed scenario stays `skipped` until a real run is recorded.
+`providerLive` is generated from `packages/notivora/test-providers/catalog.ts`. A scenario with a skip reason does not count as live coverage. A landed scenario stays `skipped` until a real run is recorded. ADR 0016 replaces the earlier rule that a scenario with no skip reason was enough for `tested`.
 
 Phase 1 paths:
 

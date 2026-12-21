@@ -15,7 +15,95 @@ permissions:
   contents: read
 
 jobs:
+  secrets-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: provider-live
+    outputs:
+      resend: ${{ steps.check.outputs.resend }}
+      ses: ${{ steps.check.outputs.ses }}
+      twilio-sms: ${{ steps.check.outputs.twilio-sms }}
+      brevo: ${{ steps.check.outputs.brevo }}
+      slack: ${{ steps.check.outputs.slack }}
+      discord: ${{ steps.check.outputs.discord }}
+      smtp: ${{ steps.check.outputs.smtp }}
+      vonage-sms: ${{ steps.check.outputs.vonage-sms }}
+      telegram: ${{ steps.check.outputs.telegram }}
+      web-push: ${{ steps.check.outputs.web-push }}
+      resend-inbound: ${{ steps.check.outputs.resend-inbound }}
+      ses-sns: ${{ steps.check.outputs.ses-sns }}
+    steps:
+      - id: check
+        env:
+          NOTIVORA_RESEND_API_KEY: ${{ secrets.NOTIVORA_RESEND_API_KEY }}
+          NOTIVORA_EMAIL_FROM: ${{ secrets.NOTIVORA_EMAIL_FROM }}
+          NOTIVORA_SES_REGION: ${{ secrets.NOTIVORA_SES_REGION }}
+          NOTIVORA_SES_ACCESS_KEY_ID: ${{ secrets.NOTIVORA_SES_ACCESS_KEY_ID }}
+          NOTIVORA_SES_SECRET_ACCESS_KEY: ${{ secrets.NOTIVORA_SES_SECRET_ACCESS_KEY }}
+          NOTIVORA_TWILIO_ACCOUNT_SID: ${{ secrets.NOTIVORA_TWILIO_ACCOUNT_SID }}
+          NOTIVORA_TWILIO_AUTH_TOKEN: ${{ secrets.NOTIVORA_TWILIO_AUTH_TOKEN }}
+          NOTIVORA_TWILIO_SMS_FROM: ${{ secrets.NOTIVORA_TWILIO_SMS_FROM }}
+          NOTIVORA_PROVIDER_LIVE_TWILIO_TEST: ${{ secrets.NOTIVORA_PROVIDER_LIVE_TWILIO_TEST }}
+          NOTIVORA_BREVO_API_KEY: ${{ secrets.NOTIVORA_BREVO_API_KEY }}
+          NOTIVORA_PROVIDER_LIVE_BREVO_TEMPLATE_ID: ${{ secrets.NOTIVORA_PROVIDER_LIVE_BREVO_TEMPLATE_ID }}
+          NOTIVORA_PROVIDER_LIVE_SLACK_WEBHOOK_URL: ${{ secrets.NOTIVORA_PROVIDER_LIVE_SLACK_WEBHOOK_URL }}
+          NOTIVORA_PROVIDER_LIVE_DISCORD_WEBHOOK_URL: ${{ secrets.NOTIVORA_PROVIDER_LIVE_DISCORD_WEBHOOK_URL }}
+          NOTIVORA_PROVIDER_LIVE_SMTP_URL: ${{ secrets.NOTIVORA_PROVIDER_LIVE_SMTP_URL }}
+          NOTIVORA_PROVIDER_LIVE_SMTP_TO: ${{ secrets.NOTIVORA_PROVIDER_LIVE_SMTP_TO }}
+          NOTIVORA_VONAGE_API_KEY: ${{ secrets.NOTIVORA_VONAGE_API_KEY }}
+          NOTIVORA_VONAGE_API_SECRET: ${{ secrets.NOTIVORA_VONAGE_API_SECRET }}
+          NOTIVORA_VONAGE_SMS_FROM: ${{ secrets.NOTIVORA_VONAGE_SMS_FROM }}
+          NOTIVORA_PROVIDER_LIVE_VONAGE_TO: ${{ secrets.NOTIVORA_PROVIDER_LIVE_VONAGE_TO }}
+          NOTIVORA_TELEGRAM_BOT_TOKEN: ${{ secrets.NOTIVORA_TELEGRAM_BOT_TOKEN }}
+          NOTIVORA_TELEGRAM_BOT_USERNAME: ${{ secrets.NOTIVORA_TELEGRAM_BOT_USERNAME }}
+          NOTIVORA_TELEGRAM_WEBHOOK_SECRET: ${{ secrets.NOTIVORA_TELEGRAM_WEBHOOK_SECRET }}
+          NOTIVORA_PROVIDER_LIVE_TELEGRAM_CHAT_ID: ${{ secrets.NOTIVORA_PROVIDER_LIVE_TELEGRAM_CHAT_ID }}
+          NOTIVORA_VAPID_PUBLIC_KEY: ${{ secrets.NOTIVORA_VAPID_PUBLIC_KEY }}
+          NOTIVORA_VAPID_PRIVATE_KEY: ${{ secrets.NOTIVORA_VAPID_PRIVATE_KEY }}
+          NOTIVORA_VAPID_SUBJECT: ${{ secrets.NOTIVORA_VAPID_SUBJECT }}
+          NOTIVORA_PROVIDER_LIVE_WEB_PUSH_SUBSCRIPTION: ${{ secrets.NOTIVORA_PROVIDER_LIVE_WEB_PUSH_SUBSCRIPTION }}
+          NOTIVORA_RESEND_WEBHOOK_SECRET: ${{ secrets.NOTIVORA_RESEND_WEBHOOK_SECRET }}
+          NOTIVORA_REPLY_DOMAIN: ${{ secrets.NOTIVORA_REPLY_DOMAIN }}
+          NOTIVORA_PROVIDER_LIVE_PUBLIC_BASE_URL: ${{ secrets.NOTIVORA_PROVIDER_LIVE_PUBLIC_BASE_URL }}
+        run: |
+          present() {
+            for name in "$@"; do
+              value="$(printenv "$name" || true)"
+              if [ -z "$value" ]; then
+                return 1
+              fi
+            done
+            return 0
+          }
+          set_out() {
+            key="$1"
+            shift
+            if present "$@"; then
+              echo "$key=true" >> "$GITHUB_OUTPUT"
+              echo "$key ready" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "$key=false" >> "$GITHUB_OUTPUT"
+              echo "skipped: $key secrets are not set" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          }
+          echo "## Provider live secret gate" >> "$GITHUB_STEP_SUMMARY"
+          echo "A skipped job is not a passed live call." >> "$GITHUB_STEP_SUMMARY"
+          set_out resend NOTIVORA_RESEND_API_KEY NOTIVORA_EMAIL_FROM
+          set_out ses NOTIVORA_SES_REGION NOTIVORA_SES_ACCESS_KEY_ID NOTIVORA_SES_SECRET_ACCESS_KEY NOTIVORA_EMAIL_FROM
+          set_out twilio-sms NOTIVORA_TWILIO_ACCOUNT_SID NOTIVORA_TWILIO_AUTH_TOKEN NOTIVORA_TWILIO_SMS_FROM NOTIVORA_PROVIDER_LIVE_TWILIO_TEST
+          set_out brevo NOTIVORA_BREVO_API_KEY NOTIVORA_EMAIL_FROM NOTIVORA_PROVIDER_LIVE_BREVO_TEMPLATE_ID
+          set_out slack NOTIVORA_PROVIDER_LIVE_SLACK_WEBHOOK_URL
+          set_out discord NOTIVORA_PROVIDER_LIVE_DISCORD_WEBHOOK_URL
+          set_out smtp NOTIVORA_PROVIDER_LIVE_SMTP_URL NOTIVORA_EMAIL_FROM NOTIVORA_PROVIDER_LIVE_SMTP_TO
+          set_out vonage-sms NOTIVORA_VONAGE_API_KEY NOTIVORA_VONAGE_API_SECRET NOTIVORA_VONAGE_SMS_FROM NOTIVORA_PROVIDER_LIVE_VONAGE_TO
+          set_out telegram NOTIVORA_TELEGRAM_BOT_TOKEN NOTIVORA_TELEGRAM_BOT_USERNAME NOTIVORA_TELEGRAM_WEBHOOK_SECRET NOTIVORA_PROVIDER_LIVE_TELEGRAM_CHAT_ID
+          set_out web-push NOTIVORA_VAPID_PUBLIC_KEY NOTIVORA_VAPID_PRIVATE_KEY NOTIVORA_VAPID_SUBJECT NOTIVORA_PROVIDER_LIVE_WEB_PUSH_SUBSCRIPTION
+          set_out resend-inbound NOTIVORA_RESEND_API_KEY NOTIVORA_EMAIL_FROM NOTIVORA_RESEND_WEBHOOK_SECRET NOTIVORA_REPLY_DOMAIN NOTIVORA_PROVIDER_LIVE_PUBLIC_BASE_URL
+          set_out ses-sns NOTIVORA_SES_REGION NOTIVORA_SES_ACCESS_KEY_ID NOTIVORA_SES_SECRET_ACCESS_KEY NOTIVORA_EMAIL_FROM NOTIVORA_PROVIDER_LIVE_PUBLIC_BASE_URL
+
   resend:
+    needs: secrets-gate
+    if: needs.secrets-gate.outputs.resend == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: provider-live
@@ -48,6 +136,8 @@ jobs:
           fi
 
   ses:
+    needs: secrets-gate
+    if: needs.secrets-gate.outputs.ses == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: provider-live
@@ -84,6 +174,8 @@ jobs:
           fi
 
   twilio-sms:
+    needs: secrets-gate
+    if: needs.secrets-gate.outputs.twilio-sms == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: provider-live
@@ -118,6 +210,8 @@ jobs:
           fi
 
   brevo:
+    needs: secrets-gate
+    if: needs.secrets-gate.outputs.brevo == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: provider-live
@@ -152,6 +246,8 @@ jobs:
           fi
 
   slack:
+    needs: secrets-gate
+    if: needs.secrets-gate.outputs.slack == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: provider-live
@@ -183,6 +279,8 @@ jobs:
           fi
 
   discord:
+    needs: secrets-gate
+    if: needs.secrets-gate.outputs.discord == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: provider-live
@@ -214,6 +312,8 @@ jobs:
           fi
 
   smtp:
+    needs: secrets-gate
+    if: needs.secrets-gate.outputs.smtp == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: provider-live
@@ -247,6 +347,8 @@ jobs:
           fi
 
   vonage-sms:
+    needs: secrets-gate
+    if: needs.secrets-gate.outputs.vonage-sms == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: provider-live
@@ -281,6 +383,8 @@ jobs:
           fi
 
   telegram:
+    needs: secrets-gate
+    if: needs.secrets-gate.outputs.telegram == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: provider-live
@@ -315,6 +419,8 @@ jobs:
           fi
 
   web-push:
+    needs: secrets-gate
+    if: needs.secrets-gate.outputs.web-push == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: provider-live
@@ -349,6 +455,8 @@ jobs:
           fi
 
   resend-inbound:
+    needs: secrets-gate
+    if: needs.secrets-gate.outputs.resend-inbound == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: provider-live
@@ -384,6 +492,8 @@ jobs:
           fi
 
   ses-sns:
+    needs: secrets-gate
+    if: needs.secrets-gate.outputs.ses-sns == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: provider-live
