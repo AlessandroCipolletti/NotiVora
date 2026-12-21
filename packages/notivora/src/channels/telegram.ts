@@ -1,7 +1,7 @@
 import { NotivoraError } from '../errors.js'
 import type { FeatureId } from '../features/ids.js'
 import { resolveEffectiveFeatures, resolveProviderCredentials } from '../runtime/secrets.js'
-import { withDriver } from '../runtime/config-store.js'
+import { withDriverRead } from '../runtime/config-store.js'
 import { tableExists } from '../storage/migrate.js'
 import type { TransportAdapter, TransportMessage, TransportResult } from '../send/types.js'
 import type { FetchLike } from './resend.js'
@@ -81,7 +81,7 @@ export async function lookupTelegramChat(options: {
   databaseUrl: string
   subjectId: string
 }): Promise<string | null> {
-  return withDriver(options.databaseUrl, async (driver) => {
+  return withDriverRead(options.databaseUrl, async (driver) => {
     if (!(await tableExists(driver, 'notivora_endpoints'))) return null
     const row = await driver.get<{ address: string }>(
       `SELECT address FROM notivora_endpoints

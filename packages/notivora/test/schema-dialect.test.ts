@@ -22,6 +22,7 @@ test('MySQL schema rewrite uses VARCHAR keys, quotes text, and drops TEXT primar
   assert.match(deliveries, /status VARCHAR\(191\) NOT NULL/)
   assert.match(deliveries, /next_attempt_at VARCHAR\(191\) NOT NULL/)
   assert.match(deliveries, /claimed_at VARCHAR\(191\)/)
+  assert.match(deliveries, /accepted_at VARCHAR\(191\)/)
 
   const inbound = schemaSql('notivora_inbound_messages', 'mysql')
   assert.match(inbound, /`text` TEXT/)

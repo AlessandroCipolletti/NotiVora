@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { isoNow, systemClock, type Clock } from '../clock.js'
 import { isNotivoraError, NotivoraError } from '../errors.js'
 import type { FeatureId } from '../features/ids.js'
-import { withDriver } from '../runtime/config-store.js'
+import { withDriver, withDriverRead } from '../runtime/config-store.js'
 import { requireResendCredentials, resolveResendReplyDomain, type ResendCredentials } from '../channels/resend.js'
 import { requireSmtpCredentials, type SmtpCredentials } from '../channels/smtp.js'
 import { parseBrevoTemplateId, requireBrevoCredentials, type BrevoCredentials } from '../channels/brevo.js'
@@ -129,7 +129,7 @@ async function insertDelivery(options: {
 }
 
 async function deliveryStatus(databaseUrl: string, deliveryId: string): Promise<string | undefined> {
-  return withDriver(databaseUrl, async (driver) => {
+  return withDriverRead(databaseUrl, async (driver) => {
     const row = await driver.get<{ status: string }>('SELECT status FROM notivora_deliveries WHERE id = ?', [deliveryId])
     return row?.status
   })
@@ -873,5 +873,5 @@ export async function sendNotification(options: {
     }
   }
 
-  return withDriver(options.databaseUrl, (driver) => loadResult(driver, stored.notificationId))
+  return withDriverRead(options.databaseUrl, (driver) => loadResult(driver, stored.notificationId))
 }

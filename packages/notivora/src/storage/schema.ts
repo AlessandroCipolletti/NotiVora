@@ -51,6 +51,7 @@ export const TABLE_SQL: Record<string, string> = {
     sent_at TEXT,
     created_at TEXT NOT NULL,
     claimed_at TEXT,
+    accepted_at TEXT,
     UNIQUE (notification_id, subject_id, channel)
   )`,
   notivora_preferences: `CREATE TABLE IF NOT EXISTS notivora_preferences (
@@ -147,6 +148,7 @@ export const MYSQL_KEY_COLUMNS: Record<string, readonly string[]> = {
     'status',
     'next_attempt_at',
     'claimed_at',
+    'accepted_at',
   ],
   notivora_preferences: ['subject_id', 'tenant_id', 'category', 'channel'],
   notivora_suppressions: ['address', 'kind'],

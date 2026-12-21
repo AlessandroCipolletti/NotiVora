@@ -11,7 +11,7 @@ import type { VonageSmsCredentials } from './channels/vonage-sms.js'
 import type { TelegramCredentials } from './channels/telegram.js'
 import { resolveVapidCredentials, type VapidCredentials } from './channels/web-push.js'
 import { listProviderStatus, resolveInstallFeatures, resolveProviderCredentials, type ProviderStatus } from './runtime/secrets.js'
-import { withDatabaseDriver } from './storage/shared.js'
+import { withDatabaseRead } from './storage/shared.js'
 
 export interface DoctorReport {
   ok: boolean
@@ -86,7 +86,7 @@ export async function runDoctor(options: {
     }
   }
   try {
-    await withDatabaseDriver(databaseUrl, (driver) => driver.get('SELECT 1 AS ok'))
+    await withDatabaseRead(databaseUrl, (driver) => driver.get('SELECT 1 AS ok'))
   } catch {
     return {
       ok: false,

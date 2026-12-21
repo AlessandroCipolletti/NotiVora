@@ -141,6 +141,7 @@ test('core notification and delivery columns match the migrate plan', async () =
     'sent_at',
     'created_at',
     'claimed_at',
+    'accepted_at',
   ])
   const driver = await openDriver(databaseUrl)
   try {
@@ -293,7 +294,7 @@ test('migrate status reports the selected set', async () => {
   assert.deepEqual(after.pending, [])
 })
 
-test('migrate on an existing database adds claimed_at and the dispatch indexes', async () => {
+test('migrate on an existing database adds claimed_at, accepted_at, and the dispatch indexes', async () => {
   const databaseUrl = sqliteUrl()
   const driver = await openDriver(databaseUrl)
   try {
@@ -329,6 +330,7 @@ test('migrate on an existing database adds claimed_at and the dispatch indexes',
 
   await migrate({ databaseUrl, features: 'inbox' })
   assert.equal((await columnsOf(databaseUrl, 'notivora_deliveries')).includes('claimed_at'), true)
+  assert.equal((await columnsOf(databaseUrl, 'notivora_deliveries')).includes('accepted_at'), true)
 
   const after = await openDriver(databaseUrl)
   try {

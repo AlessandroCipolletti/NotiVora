@@ -1,6 +1,6 @@
 import { isoNow, systemClock, type Clock } from '../clock.js'
 import { isNotivoraError } from '../errors.js'
-import { withDriver } from '../runtime/config-store.js'
+import { withDriver, withDriverRead } from '../runtime/config-store.js'
 import type { SqlDriver } from '../storage/driver.js'
 import type { RenderedChannels } from '../templates.js'
 import type { SendChannel, SendRecipient, TransportAdapter, TransportResult } from './types.js'
@@ -140,6 +140,20 @@ function classify(
   return { ok: true, ...(result.providerMessageId ? { providerMessageId: result.providerMessageId } : {}) }
 }
 
+async function rememberAcceptedSend(
+  driver: SqlDriver,
+  id: string,
+  acceptedAt: string,
+  providerMessageId?: string,
+): Promise<void> {
+  await driver.run(
+    `UPDATE notivora_deliveries
+     SET accepted_at = ?, provider_message_id = COALESCE(?, provider_message_id)
+     WHERE id = ? AND status = 'sending'`,
+    [acceptedAt, providerMessageId ?? null, id],
+  )
+}
+
 async function markSuccess(driver: SqlDriver, id: string, sentAt: string, providerMessageId?: string): Promise<void> {
   await driver.run(
     `UPDATE notivora_deliveries
@@ -181,7 +195,19 @@ async function markFailed(driver: SqlDriver, row: DueDeliveryRow, errorCode: str
 }
 
 async function reclaimStaleSending(driver: SqlDriver, clock: Clock): Promise<void> {
+  const now = isoNow(clock)
   const staleBefore = new Date(clock.now().getTime() - STALE_CLAIM_MS).toISOString()
+  await driver.run(
+    `UPDATE notivora_deliveries
+     SET status = 'sent', sent_at = COALESCE(sent_at, ?), last_error_code = NULL, attempts = attempts + 1, claimed_at = NULL
+     WHERE status = 'sending'
+       AND (
+         (accepted_at IS NOT NULL AND accepted_at <> '')
+         OR (provider_message_id IS NOT NULL AND provider_message_id <> '')
+       )
+       AND (claimed_at IS NULL OR claimed_at <= ?)`,
+    [now, staleBefore],
+  )
   await driver.run(
     `UPDATE notivora_deliveries
      SET status = 'queued', claimed_at = NULL
@@ -202,129 +228,145 @@ export async function dispatchDue(options: {
   const sendTimeoutMs = options.sendTimeoutMs ?? SEND_TIMEOUT_MS
   const result: DispatchResult = { claimed: 0, sent: 0, retried: 0, failed: 0 }
 
-  return withDriver(options.databaseUrl, async (driver) => {
-    const now = isoNow(clock)
-    await reclaimStaleSending(driver, clock)
-    const due = options.deliveryId
-      ? await driver.all<DueDeliveryRow>(
-          `SELECT id, notification_id, subject_id, channel, address, status, attempts, next_attempt_at
-           FROM notivora_deliveries
-           WHERE id = ? AND status = 'queued' AND next_attempt_at <= ?
-           ORDER BY next_attempt_at, id`,
-          [options.deliveryId, now],
-        )
-      : options.notificationId
-      ? await driver.all<DueDeliveryRow>(
-          `SELECT id, notification_id, subject_id, channel, address, status, attempts, next_attempt_at
-           FROM notivora_deliveries
-           WHERE notification_id = ? AND status = 'queued' AND next_attempt_at <= ?
-           ORDER BY next_attempt_at, id
-           LIMIT ?`,
-          [options.notificationId, now, DISPATCH_PAGE_SIZE],
-        )
-      : await driver.all<DueDeliveryRow>(
-          `SELECT id, notification_id, subject_id, channel, address, status, attempts, next_attempt_at
-           FROM notivora_deliveries
-           WHERE status = 'queued' AND next_attempt_at <= ?
-           ORDER BY next_attempt_at, id
-           LIMIT ?`,
-          [now, DISPATCH_PAGE_SIZE],
-        )
+  const now = isoNow(clock)
+  await withDriver(options.databaseUrl, (driver) => reclaimStaleSending(driver, clock))
+  const due = await withDriverRead(options.databaseUrl, async (driver) => {
+    if (options.deliveryId) {
+      return driver.all<DueDeliveryRow>(
+        `SELECT id, notification_id, subject_id, channel, address, status, attempts, next_attempt_at
+         FROM notivora_deliveries
+         WHERE id = ? AND status = 'queued' AND next_attempt_at <= ?
+         ORDER BY next_attempt_at, id`,
+        [options.deliveryId, now],
+      )
+    }
+    if (options.notificationId) {
+      return driver.all<DueDeliveryRow>(
+        `SELECT id, notification_id, subject_id, channel, address, status, attempts, next_attempt_at
+         FROM notivora_deliveries
+         WHERE notification_id = ? AND status = 'queued' AND next_attempt_at <= ?
+         ORDER BY next_attempt_at, id
+         LIMIT ?`,
+        [options.notificationId, now, DISPATCH_PAGE_SIZE],
+      )
+    }
+    return driver.all<DueDeliveryRow>(
+      `SELECT id, notification_id, subject_id, channel, address, status, attempts, next_attempt_at
+       FROM notivora_deliveries
+       WHERE status = 'queued' AND next_attempt_at <= ?
+       ORDER BY next_attempt_at, id
+       LIMIT ?`,
+      [now, DISPATCH_PAGE_SIZE],
+    )
+  })
 
-    for (const row of due) {
-      if (row.channel !== 'in_app' && !options.transport) continue
-      const claimedAt = isoNow(clock)
-      const claimed = await driver.run(
+  for (const row of due) {
+    if (row.channel !== 'in_app' && !options.transport) continue
+    const claimedAt = isoNow(clock)
+    const claimed = await withDriver(options.databaseUrl, (driver) =>
+      driver.run(
         `UPDATE notivora_deliveries
          SET status = 'sending', claimed_at = ?
          WHERE id = ? AND status = 'queued' AND next_attempt_at <= ?`,
         [claimedAt, row.id, claimedAt],
-      )
-      if (claimed.changes === 0) continue
-      result.claimed += 1
+      ),
+    )
+    if (claimed.changes === 0) continue
+    result.claimed += 1
 
+    const loaded = await withDriverRead(options.databaseUrl, async (driver) => {
       const current = await driver.get<DueDeliveryRow>(
         `SELECT id, notification_id, subject_id, channel, address, status, attempts, next_attempt_at
          FROM notivora_deliveries WHERE id = ?`,
         [row.id],
       )
-      if (!current) continue
-
-      if (current.channel === 'in_app') {
-        await markSuccess(driver, row.id, isoNow(clock))
-        result.sent += 1
-        continue
-      }
-
+      if (!current) return undefined
       const notification = await driver.get<NotificationPayloadRow>(
         'SELECT data_json, tenant_id FROM notivora_notifications WHERE id = ?',
         [row.notification_id],
       )
-      const payload = readPayload(notification?.data_json ?? '{}')
-      const copy = copyForChannel(current.channel, payload)
-      const actionLinks = readActionLinks(notification?.data_json, current.subject_id)
-      const smsReplyActions = current.channel === 'sms' && payload.smsActionReply === true
-      const body = smsReplyActions
-        ? appendSmsActionReplies(copy.body, actionLinks)
-        : appendActionLinks(copy.body, actionLinks)
-      const html = appendActionLinksHtml(copy.html, actionLinks)
+      return { current, notification }
+    })
+    if (!loaded) continue
+    const { current, notification } = loaded
 
-      let outcome: { ok: true; providerMessageId?: string } | { ok: false; retry: boolean; errorCode: string }
-      try {
-        outcome = classify(
-          await withSendTimeout(
-            Promise.resolve(
-              options.transport?.send({
-                channel: current.channel as SendChannel,
-                to: recipientFrom(current, storedRecipient(payload, current.subject_id)),
-                title: copy.title,
-                body,
-                ...(html ? { html } : {}),
-                ...(copy.providerTemplateId ? { providerTemplateId: copy.providerTemplateId } : {}),
-                ...(copy.language ? { language: copy.language } : {}),
-                ...(payload.data ? { data: payload.data } : {}),
-                ...(current.channel === 'email' && storedHeaders(payload, current.subject_id)
-                  ? { headers: storedHeaders(payload, current.subject_id) }
-                  : {}),
-                ...(notification?.tenant_id ? { tenantId: notification.tenant_id } : {}),
-                ...(actionLinks.length > 0 ? { actionLinks } : {}),
-              }),
-            ),
-            sendTimeoutMs,
-          ),
-        )
-      } catch (error) {
-        if (isNotivoraError(error) && error.code === 'TEMPLATE_DATA_INVALID') {
-          outcome = { ok: false, retry: false, errorCode: 'TEMPLATE_DATA_INVALID' }
-        } else {
-          outcome = { ok: false, retry: true, errorCode: 'TRANSPORT_ERROR' }
-        }
-      }
-
-      const finishedAt = isoNow(clock)
-      if (outcome.ok) {
-        await markSuccess(driver, row.id, finishedAt, outcome.providerMessageId)
-        result.sent += 1
-        continue
-      }
-      if (outcome.errorCode === 'NO_ADAPTER') {
-        await driver.run(
-          `UPDATE notivora_deliveries SET status = 'queued', claimed_at = NULL WHERE id = ? AND status = 'sending'`,
-          [row.id],
-        )
-        result.claimed -= 1
-        continue
-      }
-      if (!outcome.retry) {
-        await markFailed(driver, current, outcome.errorCode)
-        result.failed += 1
-        continue
-      }
-      const retry = await markRetryable(driver, current, finishedAt, outcome.errorCode)
-      if (retry === 'failed') result.failed += 1
-      else result.retried += 1
+    if (current.channel === 'in_app') {
+      await withDriver(options.databaseUrl, (driver) => markSuccess(driver, row.id, isoNow(clock)))
+      result.sent += 1
+      continue
     }
 
-    return result
-  })
+    const payload = readPayload(notification?.data_json ?? '{}')
+    const copy = copyForChannel(current.channel, payload)
+    const actionLinks = readActionLinks(notification?.data_json, current.subject_id)
+    const smsReplyActions = current.channel === 'sms' && payload.smsActionReply === true
+    const body = smsReplyActions
+      ? appendSmsActionReplies(copy.body, actionLinks)
+      : appendActionLinks(copy.body, actionLinks)
+    const html = appendActionLinksHtml(copy.html, actionLinks)
+
+    let outcome: { ok: true; providerMessageId?: string } | { ok: false; retry: boolean; errorCode: string }
+    try {
+      outcome = classify(
+        await withSendTimeout(
+          Promise.resolve(
+            options.transport?.send({
+              channel: current.channel as SendChannel,
+              to: recipientFrom(current, storedRecipient(payload, current.subject_id)),
+              title: copy.title,
+              body,
+              ...(html ? { html } : {}),
+              ...(copy.providerTemplateId ? { providerTemplateId: copy.providerTemplateId } : {}),
+              ...(copy.language ? { language: copy.language } : {}),
+              ...(payload.data ? { data: payload.data } : {}),
+              ...(current.channel === 'email' && storedHeaders(payload, current.subject_id)
+                ? { headers: storedHeaders(payload, current.subject_id) }
+                : {}),
+              ...(notification?.tenant_id ? { tenantId: notification.tenant_id } : {}),
+              ...(actionLinks.length > 0 ? { actionLinks } : {}),
+            }),
+          ),
+          sendTimeoutMs,
+        ),
+      )
+    } catch (error) {
+      if (isNotivoraError(error) && error.code === 'TEMPLATE_DATA_INVALID') {
+        outcome = { ok: false, retry: false, errorCode: 'TEMPLATE_DATA_INVALID' }
+      } else {
+        outcome = { ok: false, retry: true, errorCode: 'TRANSPORT_ERROR' }
+      }
+    }
+
+    const finishedAt = isoNow(clock)
+    if (outcome.ok) {
+      await withDriver(options.databaseUrl, async (driver) => {
+        await rememberAcceptedSend(driver, row.id, finishedAt, outcome.providerMessageId)
+        await markSuccess(driver, row.id, finishedAt, outcome.providerMessageId)
+      })
+      result.sent += 1
+      continue
+    }
+    if (outcome.errorCode === 'NO_ADAPTER') {
+      await withDriver(options.databaseUrl, (driver) =>
+        driver.run(
+          `UPDATE notivora_deliveries SET status = 'queued', claimed_at = NULL WHERE id = ? AND status = 'sending'`,
+          [row.id],
+        ),
+      )
+      result.claimed -= 1
+      continue
+    }
+    if (!outcome.retry) {
+      await withDriver(options.databaseUrl, (driver) => markFailed(driver, current, outcome.errorCode))
+      result.failed += 1
+      continue
+    }
+    const retry = await withDriver(options.databaseUrl, (driver) =>
+      markRetryable(driver, current, finishedAt, outcome.errorCode),
+    )
+    if (retry === 'failed') result.failed += 1
+    else result.retried += 1
+  }
+
+  return result
 }

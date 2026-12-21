@@ -1,6 +1,6 @@
 import type { FeatureId } from '../features/ids.js'
 import { resolveEffectiveFeatures } from '../runtime/secrets.js'
-import { withDriver } from '../runtime/config-store.js'
+import { withDriverRead } from '../runtime/config-store.js'
 import { tableExists } from '../storage/migrate.js'
 import type { TransportActionLink, TransportAdapter, TransportMessage, TransportResult } from '../send/types.js'
 import type { FetchLike } from './resend.js'
@@ -26,7 +26,7 @@ export async function lookupSlackWebhook(options: {
   tenantId?: string
 }): Promise<string | null> {
   const tenantId = options.tenantId?.trim()
-  return withDriver(options.databaseUrl, async (driver) => {
+  return withDriverRead(options.databaseUrl, async (driver) => {
     if (!(await tableExists(driver, 'notivora_endpoints'))) return null
     const row = tenantId
       ? await driver.get<{ address: string }>(

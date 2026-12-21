@@ -44,6 +44,8 @@ const REQUIRED_ADRS = [
   'adr/0019-standalone-host-hooks.md',
   'adr/0020-bounded-cluster-dispatch.md',
   'adr/0021-postgres-mysql-dialects.md',
+  'adr/0022-driver-lifecycle-and-reclaim.md',
+  'adr/0023-dispatch-unlock-and-accepted-at.md',
 ]
 
 const REQUIRED_LLMS_PHRASES = [

@@ -19,6 +19,7 @@ export interface SqlDriver {
   run(sql: string, params?: unknown[]): Promise<{ changes: number }>
   transaction<T>(run: (tx: SqlDriver) => Promise<T>): Promise<T>
   close(): Promise<void>
+  setBusy?(busy: boolean): void
 }
 
 async function runTransaction<T>(driver: SqlDriver, run: (tx: SqlDriver) => Promise<T>): Promise<T> {
@@ -72,6 +73,10 @@ export function isSqliteUrl(databaseUrl: string): boolean {
   )
 }
 
+export function isSqliteFileUrl(databaseUrl: string): boolean {
+  return isSqliteUrl(databaseUrl) && !isMemorySqliteUrl(databaseUrl)
+}
+
 export function mysqlConnectionUrl(databaseUrl: string): string {
   return databaseUrl.replace(/^mariadb:/i, 'mysql:')
 }
@@ -103,12 +108,22 @@ class SqliteDriver implements SqlDriver {
   private readonly db: SyncDatabase
   private readonly shared: boolean
 
-  constructor(db: SyncDatabase, implementation: SqliteImplementation, file: boolean, shared = false) {
+  constructor(
+    db: SyncDatabase,
+    implementation: SqliteImplementation,
+    file: boolean,
+    shared = false,
+    readOnly = false,
+  ) {
     this.db = db
     this.sqliteImplementation = implementation
     this.shared = shared
     db.exec('PRAGMA foreign_keys = ON')
-    if (file) db.exec('PRAGMA journal_mode = WAL')
+    if (file) {
+      db.exec('PRAGMA journal_mode = WAL')
+      db.exec('PRAGMA busy_timeout = 5000')
+    }
+    if (readOnly) db.exec('PRAGMA query_only = ON')
   }
 
   async exec(sql: string): Promise<void> {
@@ -188,17 +203,50 @@ class PostgresQueryableDriver implements SqlDriver {
   }
 }
 
+type PgPoolClient = PgQueryable & {
+  release: () => void
+  ref?: () => void
+  unref?: () => void
+}
+
 class PostgresDriver implements SqlDriver {
   dialect = 'postgres' as const
   private readonly pool: PgQueryable & {
-    connect: () => Promise<PgQueryable & { release: () => void }>
+    connect: () => Promise<PgPoolClient>
     end: () => Promise<void>
+    on?: (event: string, listener: (...args: unknown[]) => void) => void
   }
   private readonly inner: PostgresQueryableDriver
+  private readonly clients = new Set<PgPoolClient>()
+  private busy = false
 
   constructor(pool: PostgresDriver['pool']) {
     this.pool = pool
     this.inner = new PostgresQueryableDriver(pool)
+    const remember = (client: PgPoolClient) => {
+      this.clients.add(client)
+      this.applyBusy(client)
+    }
+    this.pool.on?.('connect', (client) => remember(client as PgPoolClient))
+    this.pool.on?.('acquire', (client) => remember(client as PgPoolClient))
+    this.pool.on?.('release', (_error, client) => {
+      const released = client as PgPoolClient
+      this.clients.add(released)
+      queueMicrotask(() => this.applyBusy(released))
+    })
+    this.pool.on?.('remove', (client) => {
+      this.clients.delete(client as PgPoolClient)
+    })
+  }
+
+  setBusy(busy: boolean): void {
+    this.busy = busy
+    for (const client of this.clients) this.applyBusy(client)
+  }
+
+  private applyBusy(client: PgPoolClient): void {
+    if (this.busy) client.ref?.()
+    else client.unref?.()
   }
 
   exec(sql: string): Promise<void> {
@@ -281,17 +329,50 @@ class MysqlQueryableDriver implements SqlDriver {
   }
 }
 
+type MysqlPoolConnection = MysqlQueryable & {
+  release: () => void
+  stream?: { ref?: () => void; unref?: () => void }
+  connection?: { stream?: { ref?: () => void; unref?: () => void } }
+}
+
 class MysqlDriver implements SqlDriver {
   dialect = 'mysql' as const
   private readonly pool: MysqlQueryable & {
-    getConnection: () => Promise<MysqlQueryable & { release: () => void }>
+    getConnection: () => Promise<MysqlPoolConnection>
     end: () => Promise<void>
+    on?: (event: string, listener: (connection: MysqlPoolConnection) => void) => void
+    pool?: {
+      on?: (event: string, listener: (connection: MysqlPoolConnection) => void) => void
+    }
   }
   private readonly inner: MysqlQueryableDriver
+  private readonly connections = new Set<MysqlPoolConnection>()
+  private busy = false
 
   constructor(pool: MysqlDriver['pool']) {
     this.pool = pool
     this.inner = new MysqlQueryableDriver(pool)
+    const remember = (connection: MysqlPoolConnection) => {
+      this.connections.add(connection)
+      this.applyBusy(connection)
+    }
+    this.pool.on?.('connection', remember)
+    this.pool.on?.('acquire', remember)
+    this.pool.on?.('release', remember)
+    this.pool.pool?.on?.('connection', remember)
+    this.pool.pool?.on?.('acquire', remember)
+    this.pool.pool?.on?.('release', remember)
+  }
+
+  setBusy(busy: boolean): void {
+    this.busy = busy
+    for (const connection of this.connections) this.applyBusy(connection)
+  }
+
+  private applyBusy(connection: MysqlPoolConnection): void {
+    const stream = connection.stream ?? connection.connection?.stream
+    if (this.busy) stream?.ref?.()
+    else stream?.unref?.()
   }
 
   exec(sql: string): Promise<void> {
@@ -378,6 +459,15 @@ async function openSqlite(databaseUrl: string, implementation: SqliteImplementat
   return new SqliteDriver(await createSqliteDatabase(path, implementation, load), implementation, file)
 }
 
+export async function openSqliteFileReader(
+  databaseUrl: string,
+  implementation: SqliteImplementation,
+  load: ModuleLoader = defaultLoad,
+): Promise<SqlDriver> {
+  const path = sqlitePath(databaseUrl)
+  return new SqliteDriver(await createSqliteDatabase(path, implementation, load), implementation, true, false, true)
+}
+
 export async function openDriver(
   databaseUrl: string,
   options?: { sqlite?: SqliteImplementation; load?: ModuleLoader },
@@ -395,11 +485,12 @@ export async function openDriver(
   }
   if (isPostgresUrl(databaseUrl)) {
     const pg = moduleExports(await loadOptional('pg', load))
-    const Pool = exported(pg, 'Pool') as new (config: { connectionString: string }) => ConstructorParameters<
-      typeof PostgresDriver
-    >[0]
+    const Pool = exported(pg, 'Pool') as new (config: {
+      connectionString: string
+      allowExitOnIdle: boolean
+    }) => ConstructorParameters<typeof PostgresDriver>[0]
     if (typeof Pool !== 'function') throw peerMissing('pg')
-    return new PostgresDriver(new Pool({ connectionString: databaseUrl }))
+    return new PostgresDriver(new Pool({ connectionString: databaseUrl, allowExitOnIdle: true }))
   }
   const mysql = moduleExports(await loadOptional('mysql2/promise', load))
   const createPool = exported(mysql, 'createPool') as (url: string) => MysqlDriver['pool']

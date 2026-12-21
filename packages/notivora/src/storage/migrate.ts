@@ -1,7 +1,7 @@
 import { CORE_FEATURE, FEATURES, resolveFeatureSelection, type FeatureId } from '../features/registry.js'
 import { type SqlDriver } from './driver.js'
 import { MYSQL_KEY_COLUMNS, mysqlVarcharLength, schemaSql, TABLE_SQL } from './schema.js'
-import { withDatabaseDriver } from './shared.js'
+import { withDatabaseDriver, withDatabaseRead } from './shared.js'
 
 export interface MigrateOptions {
   databaseUrl: string
@@ -151,6 +151,10 @@ async function applyDeliveryDispatchSchema(driver: SqlDriver): Promise<void> {
     const claimedAtType = driver.dialect === 'mysql' ? 'VARCHAR(191)' : 'TEXT'
     await driver.exec(`ALTER TABLE notivora_deliveries ADD COLUMN claimed_at ${claimedAtType}`)
   }
+  if (!(await columnExists(driver, 'notivora_deliveries', 'accepted_at'))) {
+    const acceptedAtType = driver.dialect === 'mysql' ? 'VARCHAR(191)' : 'TEXT'
+    await driver.exec(`ALTER TABLE notivora_deliveries ADD COLUMN accepted_at ${acceptedAtType}`)
+  }
   if (driver.dialect === 'mysql') {
     if (!(await indexExists(driver, 'notivora_deliveries', 'notivora_deliveries_due'))) {
       await driver.exec(
@@ -223,5 +227,5 @@ async function migrateStatusOn(driver: SqlDriver, selected: readonly FeatureId[]
 
 export async function migrateStatus(options: MigrateOptions): Promise<MigrateStatus> {
   const selected = resolveFeatureSelection(options.features)
-  return withDatabaseDriver(options.databaseUrl, (driver) => migrateStatusOn(driver, selected))
+  return withDatabaseRead(options.databaseUrl, (driver) => migrateStatusOn(driver, selected))
 }

@@ -10,6 +10,7 @@ import { main } from '../dist/cli/main.js'
 import { createNotivora } from '../dist/server/index.js'
 import { createNotivoraForTests } from '../dist/testing/index.js'
 import { dispatchDue } from '../dist/send/dispatch.js'
+import { withDriver } from '../dist/runtime/config-store.js'
 import { openDriver, sqliteMemoryUrl } from '../dist/storage/driver.js'
 import type { TransportAdapter, TransportMessage, TransportResult } from '../dist/send/types.js'
 
@@ -611,6 +612,134 @@ test('a sending row with an old or null claimed_at is reclaimed and sent', async
   } finally {
     await after.close()
   }
+})
+
+test('a stale sending row that already has a provider id is marked sent and not resent', async () => {
+  const clock = createClock()
+  const messages: TransportMessage[] = []
+  const transport: TransportAdapter = {
+    async send(message) {
+      messages.push(message)
+      return { retry: false, providerMessageId: 'should-not-send' }
+    },
+  }
+  const { client, databaseUrl } = await createNotivoraForTests({ clock, transport, features: [...EMAIL] })
+  const queued = await client.send({
+    ...emailSend('accepted-1', 'Accepted'),
+    sendAt: '2099-01-01T00:00:00.000Z',
+  })
+  const prep = await openDriver(databaseUrl)
+  try {
+    await prep.run(
+      `UPDATE notivora_deliveries
+       SET status = 'sending', claimed_at = ?, next_attempt_at = ?, provider_message_id = ?
+       WHERE notification_id = ?`,
+      ['2025-12-31T23:44:00.000Z', '2026-01-01T00:00:00.000Z', 'provider-accepted-1', queued.notificationId],
+    )
+  } finally {
+    await prep.close()
+  }
+
+  const result = await client.dispatch()
+  assert.equal(result.claimed, 0)
+  assert.equal(messages.length, 0)
+
+  const after = await openDriver(databaseUrl)
+  try {
+    const row = await after.get<{ status: string; provider_message_id: string | null; claimed_at: string | null }>(
+      'SELECT status, provider_message_id, claimed_at FROM notivora_deliveries WHERE notification_id = ?',
+      [queued.notificationId],
+    )
+    assert.equal(row?.status, 'sent')
+    assert.equal(row?.provider_message_id, 'provider-accepted-1')
+    assert.equal(row?.claimed_at, null)
+  } finally {
+    await after.close()
+  }
+})
+
+test('a stale sending row that already has accepted_at is marked sent and not resent', async () => {
+  const clock = createClock()
+  const messages: TransportMessage[] = []
+  const transport: TransportAdapter = {
+    async send(message) {
+      messages.push(message)
+      return { retry: false }
+    },
+  }
+  const { client, databaseUrl } = await createNotivoraForTests({ clock, transport, features: [...EMAIL] })
+  const queued = await client.send({
+    ...emailSend('accepted-at-1', 'Accepted'),
+    sendAt: '2099-01-01T00:00:00.000Z',
+  })
+  const prep = await openDriver(databaseUrl)
+  try {
+    await prep.run(
+      `UPDATE notivora_deliveries
+       SET status = 'sending', claimed_at = ?, next_attempt_at = ?, accepted_at = ?
+       WHERE notification_id = ?`,
+      ['2025-12-31T23:44:00.000Z', '2026-01-01T00:00:00.000Z', '2025-12-31T23:44:01.000Z', queued.notificationId],
+    )
+  } finally {
+    await prep.close()
+  }
+
+  const result = await client.dispatch()
+  assert.equal(result.claimed, 0)
+  assert.equal(messages.length, 0)
+
+  const after = await openDriver(databaseUrl)
+  try {
+    const row = await after.get<{ status: string; accepted_at: string | null; claimed_at: string | null }>(
+      'SELECT status, accepted_at, claimed_at FROM notivora_deliveries WHERE notification_id = ?',
+      [queued.notificationId],
+    )
+    assert.equal(row?.status, 'sent')
+    assert.equal(row?.accepted_at, '2025-12-31T23:44:01.000Z')
+    assert.equal(row?.claimed_at, null)
+  } finally {
+    await after.close()
+  }
+})
+
+test('a sqlite write finishes while dispatch is waiting on the provider', async () => {
+  const databaseUrl = `sqlite:${path.join(mkdtempSync(path.join(tmpdir(), 'notivora-dispatch-unlock-')), 'app.sqlite')}`
+  const entered = deferred()
+  const release = deferred()
+  const transport: TransportAdapter = {
+    async send() {
+      entered.resolve()
+      await release.promise
+      return { retry: false }
+    },
+  }
+  const { client } = await createNotivoraForTests({ databaseUrl, transport, features: [...EMAIL] })
+  await client.send({
+    ...emailSend('dispatch-unlock-1', 'Unlock'),
+    sendAt: '2099-01-01T00:00:00.000Z',
+  })
+  const prep = await openDriver(databaseUrl)
+  try {
+    await prep.run(`UPDATE notivora_deliveries SET next_attempt_at = ?`, ['2026-01-01T00:00:00.000Z'])
+  } finally {
+    await prep.close()
+  }
+
+  const dispatching = client.dispatch()
+  await entered.promise
+  const write = withDriver(databaseUrl, (driver) =>
+    driver.run(`UPDATE notivora_deliveries SET last_error_code = ? WHERE status = 'sending'`, ['UNLOCK_PROBE']),
+  )
+  const winner = await Promise.race([
+    write.then(() => 'write'),
+    new Promise<'timeout'>((resolve) => {
+      setTimeout(() => resolve('timeout'), 500)
+    }),
+  ])
+  release.resolve()
+  await dispatching
+  assert.equal(winner, 'write')
+  await write
 })
 
 test('a transport that resolves after the timeout does not mark the row sent', async () => {

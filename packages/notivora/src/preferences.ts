@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { isoNow, systemClock, type Clock } from './clock.js'
 import { NotivoraError } from './errors.js'
-import { withDriver } from './runtime/config-store.js'
+import { withDriver, withDriverRead } from './runtime/config-store.js'
 import { isSendChannel } from './send/channels.js'
 import { SEND_CATEGORIES, type SendCategory, type SendChannel } from './send/types.js'
 import type { SqlDriver } from './storage/driver.js'
@@ -133,7 +133,7 @@ export function createPreferences(options: { databaseUrl: string; clock?: Clock 
   const clock = options.clock ?? systemClock
   return {
     async list(input) {
-      return withDriver(options.databaseUrl, async (driver) => {
+      return withDriverRead(options.databaseUrl, async (driver) => {
         await requirePreferencesTable(driver)
         const rows = input.tenantId
           ? await driver.all<PreferenceSqlRow>(

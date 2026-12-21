@@ -397,12 +397,14 @@ test('external dialect reclaims a stale sending row', async (t) => {
   })
 })
 
-test('external dialect migrate adds claimed_at and dispatch indexes to an existing deliveries table', async (t) => {
+test('external dialect migrate adds claimed_at, accepted_at, and dispatch indexes to an existing deliveries table', async (t) => {
   await forEachExternal(t, async (databaseUrl) => {
     const driver = await openDriver(databaseUrl)
     try {
       await driver.exec(schemaSql('notivora_notifications', driver.dialect))
-      const deliveries = schemaSql('notivora_deliveries', driver.dialect).replace(/\n\s*claimed_at [^,\n]+,/, '')
+      const deliveries = schemaSql('notivora_deliveries', driver.dialect)
+        .replace(/\n\s*claimed_at [^,\n]+,/, '')
+        .replace(/\n\s*accepted_at [^,\n]+,/, '')
       await driver.exec(deliveries)
     } finally {
       await driver.close()
@@ -417,6 +419,11 @@ test('external dialect migrate adds claimed_at and dispatch indexes to an existi
            WHERE table_schema = 'public' AND table_name = 'notivora_deliveries' AND column_name = 'claimed_at'`,
         )
         assert.equal(column?.name, 'claimed_at')
+        const accepted = await after.get<{ name: string }>(
+          `SELECT column_name AS name FROM information_schema.columns
+           WHERE table_schema = 'public' AND table_name = 'notivora_deliveries' AND column_name = 'accepted_at'`,
+        )
+        assert.equal(accepted?.name, 'accepted_at')
         const due = await after.get<{ name: string }>(
           "SELECT indexname AS name FROM pg_indexes WHERE schemaname = 'public' AND indexname = 'notivora_deliveries_due'",
         )
@@ -431,6 +438,11 @@ test('external dialect migrate adds claimed_at and dispatch indexes to an existi
            WHERE table_schema = DATABASE() AND table_name = 'notivora_deliveries' AND column_name = 'claimed_at'`,
         )
         assert.equal(column?.name, 'claimed_at')
+        const accepted = await after.get<{ name: string }>(
+          `SELECT column_name AS name FROM information_schema.columns
+           WHERE table_schema = DATABASE() AND table_name = 'notivora_deliveries' AND column_name = 'accepted_at'`,
+        )
+        assert.equal(accepted?.name, 'accepted_at')
         const due = await after.get<{ name: string }>(
           `SELECT index_name AS name FROM information_schema.statistics
            WHERE table_schema = DATABASE() AND table_name = 'notivora_deliveries' AND index_name = 'notivora_deliveries_due'`,

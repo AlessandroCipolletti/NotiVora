@@ -31,7 +31,7 @@ Preset `all` is present and not tested. Other combinations of present features a
 - Never print a secret. `config.get` and doctor return only whether a provider is configured, and whether that credential came from the install secret or the environment.
 - Read `docs/agents/runtime-config.md` and `docs/agents/deployment-modes.md` before writing host event toggles.
 - The host owns events, workspace on or off choices, recipients, and message content. Call `send` from host code.
-- Postgres, MySQL, a SQLite file, and a named in-memory URL reuse one driver per database URL. Call `notifications.close()` on shutdown.
+- Postgres, MySQL, a SQLite file, and a named in-memory URL reuse one driver per database URL. Call `notifications.close()` on shutdown. A forgotten `close()` does not pin the process on an idle pool. Dispatch releases the database connection during a provider send.
 - The host may build that page. NotiVora does not ship it.
 
 ## Host boundary

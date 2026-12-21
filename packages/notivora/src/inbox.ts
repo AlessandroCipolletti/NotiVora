@@ -1,7 +1,7 @@
 import { appendActionLinks, readActionLinks } from './actions.js'
 import { isoNow, systemClock, type Clock } from './clock.js'
 import { NotivoraError } from './errors.js'
-import { withDriver } from './runtime/config-store.js'
+import { withDriver, withDriverRead } from './runtime/config-store.js'
 
 export interface InboxItem {
   id: string
@@ -66,7 +66,7 @@ export function createInbox(options: { databaseUrl: string; clock?: Clock }): In
   return {
     async list(input) {
       const tenant = tenantClause(input.tenantId)
-      return withDriver(options.databaseUrl, async (driver) => {
+      return withDriverRead(options.databaseUrl, async (driver) => {
         const rows = await driver.all<InboxRow>(
           `SELECT d.id, d.notification_id, d.read_at, d.created_at, d.subject_id, d.channel, d.status,
                   n.tenant_id, n.data_json

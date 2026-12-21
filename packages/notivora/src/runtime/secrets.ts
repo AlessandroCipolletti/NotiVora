@@ -1,6 +1,6 @@
 import { resolveFeatureSelection, type FeatureId } from '../features/registry.js'
 import { migrate } from '../storage/migrate.js'
-import { INSTALL_TENANT, readFeatureConfig, withDriver, type ConfigSource } from './config-store.js'
+import { INSTALL_TENANT, readFeatureConfig, withDriver, withDriverRead, type ConfigSource } from './config-store.js'
 import { providersFor, requiredSecretKeys, secretKeysFor, type ProviderId } from './providers.js'
 import { deleteProviderSecret, readProviderSecret, writeProviderSecret } from './secret-store.js'
 import { requireConfigSecret } from './secrets-crypto.js'
@@ -27,7 +27,7 @@ export async function resolveEffectiveFeatures(options: {
   tenantId?: string
 }): Promise<{ features: FeatureId[]; source: ConfigSource }> {
   void options.tenantId
-  return withDriver(options.databaseUrl, async (driver) => {
+  return withDriverRead(options.databaseUrl, async (driver) => {
     const install = await readFeatureConfig(driver, 'install', INSTALL_TENANT)
     if (install) return { features: resolveFeatureSelection(install.features), source: 'install' }
     return { features: options.installFeatures, source: 'env' }
@@ -47,7 +47,7 @@ export async function resolveInstallFeatures(options: {
 }
 
 export async function resolveProviderCredentials(options: ResolveSecretOptions): Promise<Record<string, string>> {
-  return withDriver(options.databaseUrl, async (driver) => {
+  return withDriverRead(options.databaseUrl, async (driver) => {
     const merged: Record<string, string> = {}
     const install = await readProviderSecret(driver, 'install', INSTALL_TENANT, options.provider)
     if (install) Object.assign(merged, install)
@@ -73,7 +73,7 @@ export async function providerCredentialSource(options: {
   features: readonly FeatureId[]
 }): Promise<ProviderCredentialSource | null> {
   const required = requiredSecretKeys(options.provider, options.features)
-  return withDriver(options.databaseUrl, async (driver) => {
+  return withDriverRead(options.databaseUrl, async (driver) => {
     const install = (await readProviderSecret(driver, 'install', INSTALL_TENANT, options.provider)) ?? {}
     const fromInstall = (key: string) => Boolean(install[key])
     const fromEnv = (key: string) => Boolean(process.env[key])

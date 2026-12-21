@@ -1,6 +1,6 @@
 import { type SqlDriver } from '../storage/driver.js'
 import { tableExists } from '../storage/migrate.js'
-import { withDatabaseDriver } from '../storage/shared.js'
+import { withDatabaseDriver, withDatabaseRead } from '../storage/shared.js'
 
 export type ConfigScope = 'install' | 'tenant'
 export type FeatureConfigScope = ConfigScope | 'available'
@@ -21,6 +21,10 @@ function parseFeatures(raw: string): string[] {
 
 export async function withDriver<T>(databaseUrl: string, run: (driver: SqlDriver) => Promise<T>): Promise<T> {
   return withDatabaseDriver(databaseUrl, run)
+}
+
+export async function withDriverRead<T>(databaseUrl: string, run: (driver: SqlDriver) => Promise<T>): Promise<T> {
+  return withDatabaseRead(databaseUrl, run)
 }
 
 export async function readFeatureConfig(

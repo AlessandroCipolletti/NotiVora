@@ -1,6 +1,6 @@
 import { NotivoraError } from './errors.js'
 import type { FeatureId } from './features/ids.js'
-import { withDriver } from './runtime/config-store.js'
+import { withDriverRead } from './runtime/config-store.js'
 import { resolveEffectiveFeatures } from './runtime/secrets.js'
 import { tableExists } from './storage/migrate.js'
 import type { FetchLike } from './channels/resend.js'
@@ -57,7 +57,7 @@ export async function fetchInboundMedia(options: {
   fallback?: Partial<TwilioWhatsAppCredentials>
   includeEnv?: boolean
 }): Promise<MediaFetchResult> {
-  const row = await withDriver(options.databaseUrl, async (driver) => {
+  const row = await withDriverRead(options.databaseUrl, async (driver) => {
     if (!(await tableExists(driver, 'notivora_inbound_messages'))) {
       throw new NotivoraError('FEATURE_NOT_ENABLED', 'Feature "replies" is not enabled.')
     }

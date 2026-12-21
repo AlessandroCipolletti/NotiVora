@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { isoNow, systemClock, type Clock } from './clock.js'
 import { NotivoraError } from './errors.js'
 import type { FeatureId } from './features/ids.js'
-import { withDriver } from './runtime/config-store.js'
+import { withDriver, withDriverRead } from './runtime/config-store.js'
 import { resolveEffectiveFeatures } from './runtime/secrets.js'
 import { tableExists } from './storage/migrate.js'
 
@@ -126,7 +126,7 @@ export function createEndpoints(options: {
       const subjectId = input.subjectId.trim()
       if (!subjectId) throw new NotivoraError('INVALID_INPUT', 'subjectId is required.')
       await requireEnabled(input.tenantId)
-      return withDriver(options.databaseUrl, async (driver) => {
+      return withDriverRead(options.databaseUrl, async (driver) => {
         if (!(await tableExists(driver, 'notivora_endpoints'))) return { items: [] }
         const subjectRows = await driver.all<EndpointRow>(
           `SELECT id, scope, subject_id, tenant_id, channel, address, revoked_at
