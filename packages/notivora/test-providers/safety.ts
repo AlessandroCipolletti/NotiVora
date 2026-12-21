@@ -130,6 +130,16 @@ export function assertResendLivePublicBaseUrl(value: string): void {
   }
 }
 
+export function isLivePublicBaseUrl(value: string): boolean {
+  return isResendLivePublicBaseUrl(value)
+}
+
+export function assertLivePublicBaseUrl(value: string): void {
+  if (!isLivePublicBaseUrl(value)) {
+    throw new Error('refusing a public webhook URL that the provider cannot reach')
+  }
+}
+
 export function assertSesLiveDestination(value: string, kind: 'success' | 'bounce'): void {
   if (value !== `${kind}@simulator.amazonses.com`) {
     throw new Error('refusing a destination that is not on the scenario allowlist')

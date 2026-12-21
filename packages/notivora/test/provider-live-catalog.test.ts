@@ -28,6 +28,7 @@ import {
   runResendInboundFakeSend,
 } from '../test-providers-dist/scenarios/resend-inbound.js'
 import { assertSesSendDestination, runSesFakeSend, sesSimulatorAllowlist, sesSimulatorRecipient } from '../test-providers-dist/scenarios/ses.js'
+import { assertSesSnsCertUrl, isSignedBounceNotification, sesSnsAllowlist, sesSnsRecipient, signedBounceNotice } from '../test-providers-dist/scenarios/ses-sns.js'
 import { assertTwilioSmsPost, runTwilioSmsFakeSend, twilioSmsLiveAllowlist, twilioSmsLiveRecipient } from '../test-providers-dist/scenarios/twilio-sms.js'
 import {
   FAKE_MESSAGE_ID,
@@ -98,7 +99,8 @@ const VONAGE_SMS = new Set(['vonage-sms-verified-send'])
 const TELEGRAM = new Set(['telegram-getme-and-send'])
 const WEB_PUSH = new Set(['web-push-stored-subscription'])
 const RESEND_INBOUND = new Set(['resend-inbound-signed'])
-const LANDED = new Set([...RESEND_OUTBOUND, ...SES_SIMULATOR, ...TWILIO_SMS, ...BREVO_SANDBOX, ...SLACK_WEBHOOK, ...DISCORD_WEBHOOK, ...SMTP_CAPTURE, ...VONAGE_SMS, ...TELEGRAM, ...WEB_PUSH, ...RESEND_INBOUND])
+const SES_SNS = new Set(['ses-sns-signed'])
+const LANDED = new Set([...RESEND_OUTBOUND, ...SES_SIMULATOR, ...TWILIO_SMS, ...BREVO_SANDBOX, ...SLACK_WEBHOOK, ...DISCORD_WEBHOOK, ...SMTP_CAPTURE, ...VONAGE_SMS, ...TELEGRAM, ...WEB_PUSH, ...RESEND_INBOUND, ...SES_SNS])
 
 const FEATURES = new Set<string>(FEATURE_IDS)
 
@@ -147,6 +149,7 @@ test('providerLive map is generated from the catalog and stays skipped', () => {
   assert.equal(expected['telegram-getme-and-send'], 'skipped: live run not recorded yet')
   assert.equal(expected['web-push-stored-subscription'], 'skipped: live run not recorded yet')
   assert.equal(expected['resend-inbound-signed'], 'skipped: live run not recorded yet')
+  assert.equal(expected['ses-sns-signed'], 'skipped: live run not recorded yet')
   assert.equal(docs.features.resend?.tested, true)
   assert.equal(docs.features.ses?.tested, true)
   assert.equal(docs.features['twilio-sms']?.tested, true)
@@ -233,6 +236,13 @@ test('provider live catalog keeps unlanded paths skipped and does not call a pro
           assert.equal(scenario.requires.includes('NOTIVORA_EMAIL_FROM'), true)
           assert.equal(scenario.requires.includes('NOTIVORA_RESEND_WEBHOOK_SECRET'), true)
           assert.equal(scenario.requires.includes('NOTIVORA_REPLY_DOMAIN'), true)
+          assert.equal(scenario.requires.includes('NOTIVORA_PROVIDER_LIVE_PUBLIC_BASE_URL'), true)
+        }
+        if (SES_SNS.has(scenario.id)) {
+          assert.deepEqual(scenario.allowlist, sesSnsAllowlist())
+          assert.equal(scenario.requires.includes('NOTIVORA_SES_ACCESS_KEY_ID'), true)
+          assert.equal(scenario.requires.includes('NOTIVORA_SES_SECRET_ACCESS_KEY'), true)
+          assert.equal(scenario.requires.includes('NOTIVORA_EMAIL_FROM'), true)
           assert.equal(scenario.requires.includes('NOTIVORA_PROVIDER_LIVE_PUBLIC_BASE_URL'), true)
         }
         continue
@@ -352,6 +362,73 @@ test('provider live SES fake send stays offline and stores a MessageId', async (
   }
 })
 
+test('provider live SES SNS skips with no secrets and does not call AWS', async () => {
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = (async () => {
+    throw new Error('missing SES SNS secrets must not open a network socket')
+  }) as typeof fetch
+  const lines: string[] = []
+  const originalLog = console.log
+  console.log = (message?: unknown) => {
+    lines.push(String(message ?? ''))
+  }
+  try {
+    const code = await runSuite({ providers: ['ses'], scenarios: ['ses-sns-signed'] }, {})
+    assert.equal(code, 0)
+    assert.equal(lines[0]?.startsWith('skipped: ses-sns-signed'), true)
+    assert.equal(lines.join('\n').includes('NOTIVORA_PROVIDER_LIVE_PUBLIC_BASE_URL'), true)
+    const missingUrl: string[] = []
+    console.log = (message?: unknown) => {
+      missingUrl.push(String(message ?? ''))
+    }
+    const missingCode = await runSuite(
+      { providers: ['ses'], scenarios: ['ses-sns-signed'] },
+      {
+        NOTIVORA_SES_REGION: 'eu-west-1',
+        NOTIVORA_SES_ACCESS_KEY_ID: 'AKIAIOSFODNN7EXAMPLE',
+        NOTIVORA_SES_SECRET_ACCESS_KEY: 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY',
+        NOTIVORA_EMAIL_FROM: 'suite@example.com',
+      },
+    )
+    assert.equal(missingCode, 0)
+    assert.equal(missingUrl[0]?.includes('NOTIVORA_PROVIDER_LIVE_PUBLIC_BASE_URL'), true)
+    assert.equal(missingUrl.join('\n').includes('wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY'), false)
+    const missingFrom: string[] = []
+    console.log = (message?: unknown) => {
+      missingFrom.push(String(message ?? ''))
+    }
+    const missingFromCode = await runSuite(
+      { providers: ['ses'], scenarios: ['ses-sns-signed'] },
+      {
+        NOTIVORA_SES_REGION: 'eu-west-1',
+        NOTIVORA_SES_ACCESS_KEY_ID: 'AKIAIOSFODNN7EXAMPLE',
+        NOTIVORA_SES_SECRET_ACCESS_KEY: 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY',
+        NOTIVORA_PROVIDER_LIVE_PUBLIC_BASE_URL: 'https://hooks.example.com',
+      },
+    )
+    assert.equal(missingFromCode, 0)
+    assert.equal(missingFrom[0]?.includes('NOTIVORA_EMAIL_FROM'), true)
+    assert.equal(missingFrom.join('\n').includes('wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY'), false)
+    await assert.rejects(
+      () =>
+        runSuite(
+          { providers: ['ses'], scenarios: ['ses-sns-signed'] },
+          {
+            NOTIVORA_SES_REGION: 'eu-west-1',
+            NOTIVORA_SES_ACCESS_KEY_ID: 'AKIAIOSFODNN7EXAMPLE',
+            NOTIVORA_SES_SECRET_ACCESS_KEY: 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY',
+            NOTIVORA_EMAIL_FROM: 'suite@example.com',
+            NOTIVORA_PROVIDER_LIVE_PUBLIC_BASE_URL: 'http://127.0.0.1:8787',
+          },
+        ),
+      /NOTIVORA_PROVIDER_LIVE_PUBLIC_BASE_URL is present but invalid/,
+    )
+  } finally {
+    console.log = originalLog
+    globalThis.fetch = originalFetch
+  }
+})
+
 test('provider live SES simulator skips with no secrets and does not call AWS', async () => {
   const lines: string[] = []
   const originalLog = console.log
@@ -382,6 +459,35 @@ test('provider live SES simulator skips with no secrets and does not call AWS', 
       ),
     /NOTIVORA_SES_ACCESS_KEY_ID is present but invalid/,
   )
+})
+
+test('provider live SES SNS skips when the optional peer is missing', async (t) => {
+  if (await sesPeerInstalled()) {
+    t.skip('SES peer is installed in this environment')
+    return
+  }
+  const lines: string[] = []
+  const originalLog = console.log
+  console.log = (message?: unknown) => {
+    lines.push(String(message ?? ''))
+  }
+  try {
+    const code = await runSuite(
+      { providers: ['ses'], scenarios: ['ses-sns-signed'] },
+      {
+        NOTIVORA_SES_REGION: 'eu-west-1',
+        NOTIVORA_SES_ACCESS_KEY_ID: 'AKIAIOSFODNN7EXAMPLE',
+        NOTIVORA_SES_SECRET_ACCESS_KEY: 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY',
+        NOTIVORA_EMAIL_FROM: 'suite@example.com',
+        NOTIVORA_PROVIDER_LIVE_PUBLIC_BASE_URL: 'https://hooks.example.com',
+      },
+    )
+    assert.equal(code, 0)
+    assert.equal(lines[0]?.includes('@aws-sdk/client-sesv2 is not installed'), true)
+    assert.equal(lines.join('\n').includes('wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY'), false)
+  } finally {
+    console.log = originalLog
+  }
 })
 
 test('provider live SES simulator skips when the optional peer is missing', async (t) => {
@@ -1406,6 +1512,51 @@ test('provider live safety helpers refuse bad destinations and redact secrets', 
   assert.equal(redact('secret whsec_live_suite_secret'), 'secret [redacted]')
   assert.equal(
     readFileSync(new URL('../test-providers/scenarios/resend-inbound.ts', import.meta.url), 'utf8').includes('signSvixPayload'),
+    false,
+  )
+  assert.equal(sesSnsRecipient(), 'bounce@simulator.amazonses.com')
+  assert.throws(() => assertSesSnsCertUrl('https://example.com/cert.pem'))
+  assert.throws(() => assertSesSnsCertUrl('http://sns.eu-west-1.amazonaws.com/cert.pem'))
+  assert.throws(() => assertSesSnsCertUrl('https://user:pass@sns.eu-west-1.amazonaws.com/cert.pem'))
+  assertSesSnsCertUrl('https://sns.eu-west-1.amazonaws.com/SimpleNotificationService-abc.pem')
+  assert.deepEqual(
+    signedBounceNotice(
+      JSON.stringify({
+        Type: 'Notification',
+        MessageId: 'sns-bounce-1',
+        SignatureVersion: '1',
+        Signature: 'dGVzdA==',
+        SigningCertURL: 'https://sns.eu-west-1.amazonaws.com/SimpleNotificationService-test.pem',
+        Message: JSON.stringify({ notificationType: 'Bounce', mail: { messageId: 'ses-message-1' } }),
+      }),
+    ),
+    { eventId: 'sns-bounce-1', mailMessageId: 'ses-message-1' },
+  )
+  assert.equal(
+    isSignedBounceNotification(
+      JSON.stringify({
+        Type: 'Notification',
+        MessageId: 'sns-bounce-1',
+        SignatureVersion: '1',
+        SigningCertURL: 'https://sns.eu-west-1.amazonaws.com/SimpleNotificationService-test.pem',
+        Message: JSON.stringify({ notificationType: 'Bounce', mail: { messageId: 'ses-message-1' } }),
+      }),
+    ),
+    false,
+  )
+  assert.equal(
+    isSignedBounceNotification(
+      JSON.stringify({
+        Type: 'SubscriptionConfirmation',
+        MessageId: 'sns-subscribe-1',
+        Signature: 'dGVzdA==',
+        SigningCertURL: 'https://sns.eu-west-1.amazonaws.com/SimpleNotificationService-test.pem',
+      }),
+    ),
+    false,
+  )
+  assert.equal(
+    readFileSync(new URL('../test-providers/scenarios/ses-sns.ts', import.meta.url), 'utf8').includes('snsVerifier'),
     false,
   )
   const resendPost = {

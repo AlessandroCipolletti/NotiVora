@@ -1113,8 +1113,11 @@ if (
 ) {
   fail('Resend inbound can be tested only after a real signed webhook run.')
 }
-if (capabilitiesPkg.providerLive['ses-sns-signed'] === 'tested') {
-  fail('SES SNS webhook delivery stays unclaimed.')
+if (
+  capabilitiesPkg.providerLive['ses-sns-signed'] === 'tested' &&
+  !limitations.includes('Verified with a live provider API')
+) {
+  fail('SES SNS can be tested only after a real signed bounce run.')
 }
 if (
   capabilitiesPkg.providerLive['twilio-sms-live-delivery'] === 'tested' ||
@@ -1161,6 +1164,15 @@ if (!liveSuitePage.includes('locally signed fixture')) {
 }
 if (!liveSuitePage.includes('port 8787') || !liveSuitePage.includes('HTTPS origin')) {
   fail('the live-suite page must say the Resend inbound public URL is an HTTPS origin that reaches this suite process.')
+}
+if (!liveSuitePage.includes('ses-sns-signed') || !liveSuitePage.includes('sns.<region>.amazonaws.com')) {
+  fail('the live-suite page must say the SES SNS scenario verifies a real bounce notification.')
+}
+if (!liveSuitePage.includes('3 minutes')) {
+  fail('the live-suite page must say the SES SNS bounce wait can last 3 minutes.')
+}
+if (!liveSuitePage.includes('snsVerifier: () => true')) {
+  fail('the live-suite page must say snsVerifier: () => true is not a live claim.')
 }
 if (!liveSuitePage.includes('fcm.googleapis.com') || !liveSuitePage.includes('android.googleapis.com')) {
   fail('the live-suite page must name the allowlisted Web Push hosts.')
@@ -1341,8 +1353,17 @@ for (const relativePath of providerPages) {
       fail('ses page must say what the live suite proves.')
     }
     if (!page.includes('SNS')) fail('ses page must leave SNS webhook delivery unclaimed.')
+    if (!page.includes('sns.<region>.amazonaws.com') || !page.includes('snsVerifier: () => true')) {
+      fail('ses page must say the SNS live path uses the real verifier.')
+    }
+    if (!page.includes('3 minutes')) {
+      fail('ses page must say the SNS bounce wait can last 3 minutes.')
+    }
     if (capabilitiesPkg.providerLive['ses-simulator-success'] !== 'tested' && !page.includes('`skipped`')) {
       fail('ses page must say providerLive stays skipped until a real run exists.')
+    }
+    if (capabilitiesPkg.providerLive['ses-sns-signed'] !== 'tested' && !page.includes('SNS `providerLive` stays `skipped`')) {
+      fail('ses page must say SNS providerLive stays skipped until a real signed bounce run exists.')
     }
   } else if (!page.includes('`skipped`')) {
     fail(`${relativePath} must say providerLive stays skipped until a later run exists.`)
@@ -1393,6 +1414,7 @@ if (!workflow.includes('telegram-getme-and-send')) fail('provider-live.yml must 
 if (!workflow.includes('web-push-stored-subscription')) fail('provider-live.yml must pin web-push-stored-subscription.')
 if (!workflow.includes('android\\.googleapis\\.com')) fail('provider-live.yml must refuse an Android Web Push endpoint in the job summary.')
 if (!workflow.includes('resend-inbound-signed')) fail('provider-live.yml must pin resend-inbound-signed.')
-if (workflow.includes('ses-sns-signed') || workflow.includes('twilio-sms-live-delivery')) {
-  fail('provider-live.yml must not run later phase 2 or never-claimed paths.')
+if (!workflow.includes('ses-sns-signed')) fail('provider-live.yml must pin ses-sns-signed.')
+if (workflow.includes('twilio-sms-live-delivery')) {
+  fail('provider-live.yml must not run never-claimed paths.')
 }

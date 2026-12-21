@@ -3,6 +3,7 @@ import { discordLiveAllowlist, runDiscordWebhook } from './scenarios/discord.js'
 import { resendLiveAllowlist, runResendOutbound } from './scenarios/resend.js'
 import { runResendInboundSigned } from './scenarios/resend-inbound.js'
 import { runSesSimulator, sesSimulatorAllowlist } from './scenarios/ses.js'
+import { runSesSnsSigned, sesSnsAllowlist } from './scenarios/ses-sns.js'
 import { runSlackIncomingWebhook, slackLiveAllowlist } from './scenarios/slack.js'
 import { runSmtpCaptureSend } from './scenarios/smtp.js'
 import { runTwilioSmsTestCredentials, twilioSmsLiveAllowlist } from './scenarios/twilio-sms.js'
@@ -87,8 +88,6 @@ export const PHASE1_PATHS = [
   'slack-incoming-webhook-send',
   'discord-webhook-send',
 ] as const
-
-const LATER = 'live scenario lands in a later step'
 
 async function unusedRun(): Promise<ScenarioRunResult> {
   throw new Error('live scenario run is not available in this step')
@@ -296,20 +295,16 @@ export const scenarios: Scenario[] = [
     claimSkipReason: 'live run not recorded yet',
     run: (env) => runResendInboundSigned(env),
   },
-  skipped({
+  {
     id: 'ses-sns-signed',
     provider: 'ses',
     features: ['ses'],
     tier: 'webhook',
-    requires: [
-      'NOTIVORA_SES_REGION',
-      'NOTIVORA_SES_ACCESS_KEY_ID',
-      'NOTIVORA_SES_SECRET_ACCESS_KEY',
-      'NOTIVORA_EMAIL_FROM',
-      'NOTIVORA_PROVIDER_LIVE_PUBLIC_BASE_URL',
-    ],
-    skipReason: LATER,
-  }),
+    requires: [...SES_REQUIRES, 'NOTIVORA_PROVIDER_LIVE_PUBLIC_BASE_URL'],
+    claimSkipReason: 'live run not recorded yet',
+    allowlist: sesSnsAllowlist(),
+    run: (env) => runSesSnsSigned(env),
+  },
   skipped({
     id: 'twilio-whatsapp',
     provider: 'twilio-whatsapp',

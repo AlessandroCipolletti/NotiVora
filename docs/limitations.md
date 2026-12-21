@@ -36,7 +36,8 @@ None yet. `providerLiveSuite` is `tested`. Every `providerLive` path is skipped.
 
 - `resend-send-delivered`, `resend-send-bounced`, `resend-send-complained` until a real Resend run exists. Outbound send does not prove Svix delivery.
 - `resend-inbound-signed` until a real signed inbound webhook run exists.
-- `ses-simulator-success`, `ses-simulator-bounce` until a real SES run exists. SNS delivery to `POST /notivora/webhooks/ses` stays unverified.
+- `ses-simulator-success`, `ses-simulator-bounce` until a real SES run exists. Simulator send does not prove SNS delivery.
+- `ses-sns-signed` until a real signed SNS bounce run exists.
 - `twilio-sms-test-credentials-success`, `twilio-sms-test-credentials-invalid-to` until a real Twilio test-credential run exists. Live handset delivery, inbound SMS, and WhatsApp stay unverified.
 - `brevo-sandbox-template-send` until a real Brevo sandbox run exists. Delivery and inbound stay unverified.
 - `slack-incoming-webhook-send` until a real Slack test-channel run exists. Slack inbound stays unverified.
@@ -45,7 +46,6 @@ None yet. `providerLiveSuite` is `tested`. Every `providerLive` path is skipped.
 - `vonage-sms-verified-send` until a real verified-number run exists. Verified-number send may become verified after that run. DLR and inbound stay unverified.
 - `telegram-getme-and-send` until a real known-chat run exists. Outbound to the known chat may become verified after that run. Inbound `/start` and replies stay unverified.
 - `web-push-stored-subscription` until a real stored-subscription run exists. Stored-subscription send may become verified after that run.
-- `ses-sns-signed`
 - `twilio-whatsapp`
 - `twilio-sms-live-delivery`
 - `production-inbox-or-phone`

@@ -32,7 +32,7 @@ await notifications.send({
 })
 ```
 
-Tests inject a fake client. They never call AWS. The maintainer live suite is separate. It sends through SES to `success@simulator.amazonses.com` and `bounce@simulator.amazonses.com` and asserts that the simulator accepted the request and returned a `MessageId`. A missing `@aws-sdk/client-sesv2` peer skips that live path. The live path does not wait for SNS and does not prove delivery to `POST /notivora/webhooks/ses`. `providerLive` stays `skipped` until a real run exists.
+Tests inject a fake client. They never call AWS. The maintainer live suite is separate. It sends through SES to `success@simulator.amazonses.com` and `bounce@simulator.amazonses.com` and asserts that the simulator accepted the request and returned a `MessageId`. A missing `@aws-sdk/client-sesv2` peer skips that live path. The simulator live path does not wait for SNS and does not prove delivery to `POST /notivora/webhooks/ses`. The SNS live path is separate. It sends to `bounce@simulator.amazonses.com`, waits up to 3 minutes for the real SNS bounce notification on `POST /notivora/webhooks/ses`, matches that bounce to the stored SES `MessageId`, and verifies the signature with the real verifier, including the `sns.<region>.amazonaws.com` certificate host check. `snsVerifier: () => true` is not a live claim. The public URL must be an HTTPS origin that reaches this suite process on port 8787, and the SNS HTTPS subscription must post to that origin. Reports and logs omit AWS secrets. SNS `providerLive` stays `skipped` until a real signed bounce run exists.
 
 ## Configure
 
