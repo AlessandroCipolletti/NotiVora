@@ -7,6 +7,7 @@ import { resolveEffectiveFeatures } from './runtime/secrets.js'
 import type { SendExpectsReply, SendInput } from './send/types.js'
 import type { SqlDriver } from './storage/driver.js'
 import { tableExists } from './storage/migrate.js'
+import { stampReplyEvent } from './reply-event.js'
 
 export const DEFAULT_REPLY_TTL_SECONDS = 7 * 24 * 60 * 60
 export const MAX_REPLY_TEXT = 8192
@@ -26,6 +27,7 @@ export interface ReplyMedia {
   contentType: string
   providerMediaId: string
   byteLength: number
+  fetch?: () => Promise<{ contentType: string; bytes: Uint8Array }>
 }
 
 export interface ReplyEvent {
@@ -34,6 +36,7 @@ export interface ReplyEvent {
   correlation: ReplyCorrelation
   text: string | null
   media: ReplyMedia | null
+  code?: 'REPLY_AMBIGUOUS'
 }
 
 export type OnReply = (event: ReplyEvent) => void | Promise<void>
@@ -65,6 +68,26 @@ export function inboundChannelMissing(features: readonly FeatureId[]): boolean {
   return !INBOUND_CHANNELS.some((id) => features.includes(id))
 }
 
+function parseTtlSeconds(input: SendExpectsReply): number {
+  if (input.ttlSeconds !== undefined && input.ttl !== undefined) {
+    throw new NotivoraError('INVALID_INPUT', 'expectsReply accepts ttl or ttlSeconds, not both.')
+  }
+  if (input.ttl !== undefined) {
+    const match = /^(\d+)(s|m|h|d)$/.exec(input.ttl.trim())
+    if (!match) {
+      throw new NotivoraError('INVALID_INPUT', 'expectsReply.ttl must look like 24h, 30m, 7d, or 60s.')
+    }
+    const amount = Number(match[1])
+    const unit = match[2]
+    const seconds = unit === 's' ? amount : unit === 'm' ? amount * 60 : unit === 'h' ? amount * 3600 : amount * 86400
+    if (!Number.isInteger(seconds) || seconds <= 0) {
+      throw new NotivoraError('INVALID_INPUT', 'expectsReply.ttl must be a positive duration.')
+    }
+    return seconds
+  }
+  return input.ttlSeconds ?? DEFAULT_REPLY_TTL_SECONDS
+}
+
 export function requireExpectsReply(
   value: SendInput['expectsReply'],
   features: readonly FeatureId[],
@@ -80,7 +103,7 @@ export function requireExpectsReply(
     throw new NotivoraError('INVALID_INPUT', 'expectsReply must be an object.')
   }
   const input = value as SendExpectsReply
-  const ttlSeconds = input.ttlSeconds ?? DEFAULT_REPLY_TTL_SECONDS
+  const ttlSeconds = parseTtlSeconds(input)
   if (!Number.isInteger(ttlSeconds) || ttlSeconds <= 0) {
     throw new NotivoraError('INVALID_INPUT', 'expectsReply.ttlSeconds must be a positive integer.')
   }
@@ -287,19 +310,23 @@ export async function replyToInbox(options: {
       if (media && !accept.includes('audio')) {
         throw new NotivoraError('INVALID_INPUT', 'This reply window does not accept audio.')
       }
-      const stored: ReplyEvent = {
-        notificationId: delivery.notification_id,
-        subjectId: options.subjectId,
-        correlation: 'in_app',
-        text: text !== undefined && text.trim() !== '' ? text : null,
-        media: media ?? null,
-      }
+      const inboundId = randomUUID()
+      const stored: ReplyEvent = stampReplyEvent(
+        {
+          notificationId: delivery.notification_id,
+          subjectId: options.subjectId,
+          correlation: 'in_app',
+          text: text !== undefined && text.trim() !== '' ? text : null,
+          media: media ?? null,
+        },
+        inboundId,
+      )
       await tx.run(
         `INSERT INTO notivora_inbound_messages
           (id, window_id, notification_id, subject_id, channel, correlation, text, media_json, provider, provider_event_id, created_at)
          VALUES (?, ?, ?, ?, 'in_app', 'in_app', ?, ?, NULL, NULL, ?)`,
         [
-          randomUUID(),
+          inboundId,
           window.id,
           delivery.notification_id,
           options.subjectId,

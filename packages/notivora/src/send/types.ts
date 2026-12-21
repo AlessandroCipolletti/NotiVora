@@ -36,6 +36,7 @@ export interface SendAudience {
 }
 
 export interface SendExpectsReply {
+  ttl?: string
   ttlSeconds?: number
   policy?: 'first' | 'until_expiry'
   accept?: Array<'text' | 'audio'>
@@ -81,6 +82,12 @@ export interface SendResult {
   deliveries: SendDeliveryResult[]
 }
 
+export interface TransportActionLink {
+  id: string
+  label: string
+  url: string
+}
+
 export interface TransportMessage {
   channel: SendChannel
   to: SendRecipient
@@ -92,6 +99,7 @@ export interface TransportMessage {
   providerTemplateId?: string
   language?: string
   data?: Record<string, string>
+  actionLinks?: TransportActionLink[]
 }
 
 export interface TransportResult {

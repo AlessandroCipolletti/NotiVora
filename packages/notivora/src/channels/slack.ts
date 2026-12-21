@@ -2,7 +2,7 @@ import type { FeatureId } from '../features/ids.js'
 import { resolveEffectiveFeatures } from '../runtime/secrets.js'
 import { withDriver } from '../runtime/config-store.js'
 import { tableExists } from '../storage/migrate.js'
-import type { TransportAdapter, TransportMessage, TransportResult } from '../send/types.js'
+import type { TransportActionLink, TransportAdapter, TransportMessage, TransportResult } from '../send/types.js'
 import type { FetchLike } from './resend.js'
 
 export const SLACK_WEBHOOK_REDACTED = 'https://hooks.slack.com/...'
@@ -58,17 +58,36 @@ function errorCodeFromBody(body: string, url: string): string {
   return redacted.length > 120 ? 'PROVIDER_REJECTED' : redacted
 }
 
+function slackPayload(text: string, links?: TransportActionLink[]): Record<string, unknown> {
+  if (!links || links.length === 0) return { text }
+  return {
+    text,
+    blocks: [
+      { type: 'section', text: { type: 'mrkdwn', text } },
+      {
+        type: 'actions',
+        elements: links.map((link) => ({
+          type: 'button',
+          text: { type: 'plain_text', text: link.label },
+          url: link.url,
+        })),
+      },
+    ],
+  }
+}
+
 export async function postSlackMessage(options: {
   fetch: FetchLike
   url: string
   text: string
+  actionLinks?: TransportActionLink[]
 }): Promise<TransportResult> {
   let response: Response
   try {
     response = await options.fetch(options.url, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ text: options.text }),
+      body: JSON.stringify(slackPayload(options.text, options.actionLinks)),
     })
   } catch {
     return { retry: true, errorCode: 'TRANSPORT_ERROR' }
@@ -112,6 +131,7 @@ export function createSlackTransport(options: {
         fetch: fetchImpl,
         url,
         text: message.body ?? message.title ?? '',
+        actionLinks: message.actionLinks,
       })
     },
   }

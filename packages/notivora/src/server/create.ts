@@ -53,6 +53,7 @@ import { handleTelegramWebhook, isTelegramWebhookEnabled, type TelegramWebhookRe
 import { createLinks, type LinksApi } from '../links.js'
 import { consumeAction, isActionsEnabled, type ActionEvent, type OnAction } from '../actions.js'
 import { isRepliesEnabled, replyToInbox, type OnReply, type ReplyEvent } from '../replies.js'
+import { attachMediaFetch } from '../reply-event.js'
 import { normalizeRoutingConfig, type RoutingConfig } from '../routing.js'
 import {
   normalizeAudiencesConfig,
@@ -289,6 +290,22 @@ export function createNotivoraWithOptions<
   const runtimeConfig = config.runtimeConfig ?? true
   const publicBaseUrl = config.publicBaseUrl ?? process.env.NOTIVORA_PUBLIC_BASE_URL
   const httpPrefix = config.httpPrefix
+  const onReply: OnReply | undefined = config.onReply
+    ? async (event) => {
+        await config.onReply?.(
+          attachMediaFetch(event, (inboundId) =>
+            fetchInboundMedia({
+              databaseUrl: config.databaseUrl,
+              installFeatures: features,
+              inboundId,
+              fetch: config.fetch,
+              fallback: config.whatsappFallback,
+              includeEnv: config.whatsappIncludeEnv,
+            }),
+          ),
+        )
+      }
+    : undefined
   const runtime = createRuntimeConfig({
     databaseUrl: config.databaseUrl,
     installFeatures: features,
@@ -407,7 +424,7 @@ export function createNotivoraWithOptions<
         fallback: config.resendFallback,
         includeEnv: config.resendIncludeEnv,
         fetch: config.fetch,
-        onReply: config.onReply,
+        onReply,
         tenantId: input.tenantId,
       })
     },
@@ -427,7 +444,7 @@ export function createNotivoraWithOptions<
         fetch: config.fetch,
         verifier: config.snsVerifier,
         sesClient: config.sesClient,
-        onReply: config.onReply,
+        onReply,
         tenantId: input.tenantId,
       })
     },
@@ -449,7 +466,7 @@ export function createNotivoraWithOptions<
         fallback: config.twilioFallback,
         whatsappFallback: config.whatsappFallback,
         includeEnv: config.twilioIncludeEnv ?? config.whatsappIncludeEnv,
-        onReply: config.onReply,
+        onReply,
         tenantId: input.tenantId,
       })
     },
@@ -469,7 +486,7 @@ export function createNotivoraWithOptions<
         clock: config.clock,
         fallback: config.vonageFallback,
         includeEnv: config.vonageIncludeEnv,
-        onReply: config.onReply,
+        onReply,
         tenantId: input.tenantId,
       })
     },
@@ -489,7 +506,7 @@ export function createNotivoraWithOptions<
         clock: config.clock,
         fallback: config.slackSigningSecret,
         includeEnv: config.slackIncludeEnv,
-        onReply: config.onReply,
+        onReply,
         tenantId: input.tenantId,
       })
     },
@@ -509,7 +526,7 @@ export function createNotivoraWithOptions<
         clock: config.clock,
         fallback: config.discordPublicKey,
         includeEnv: config.discordIncludeEnv,
-        onReply: config.onReply,
+        onReply,
         tenantId: input.tenantId,
       })
     },
@@ -529,7 +546,7 @@ export function createNotivoraWithOptions<
         clock: config.clock,
         fallback: config.telegramFallback,
         includeEnv: config.telegramIncludeEnv,
-        onReply: config.onReply,
+        onReply,
         tenantId: input.tenantId,
       })
     },
@@ -554,7 +571,7 @@ export function createNotivoraWithOptions<
         text: input.text,
         audio: input.audio,
         clock: config.clock,
-        onReply: config.onReply,
+        onReply,
       })
     },
     async repliesEnabled(tenantId?: string) {
@@ -603,6 +620,7 @@ export function createNotivoraWithOptions<
         telegramIncludeEnv: config.telegramIncludeEnv,
         vapidFallback: config.vapidFallback,
         vapidIncludeEnv: config.vapidIncludeEnv,
+        inboundBaseUrl: process.env.NOTIVORA_INBOUND_BASE_URL ?? publicBaseUrl,
       })
     },
     async send(input) {

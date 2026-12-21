@@ -178,6 +178,13 @@ export function appendActionLinks(body: string | undefined, links: IssuedActionL
   return `${body}\n\n${block}`
 }
 
+export function appendSmsActionReplies(body: string | undefined, links: IssuedActionLink[] | undefined): string | undefined {
+  if (!links || links.length === 0) return body
+  const block = links.map((link, index) => `reply ${index + 1} for ${link.label}`).join('\n')
+  if (!body || body.trim() === '') return block
+  return `${body}\n\n${block}`
+}
+
 export function appendActionLinksHtml(html: string | undefined, links: IssuedActionLink[] | undefined): string | undefined {
   if (!links || links.length === 0) return html
   const block = links

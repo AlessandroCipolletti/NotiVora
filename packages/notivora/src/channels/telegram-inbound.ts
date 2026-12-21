@@ -7,6 +7,7 @@ import {
   type ReplyMedia,
   type ReplyWindowRow,
 } from '../replies.js'
+import { stampReplyEvent } from '../reply-event.js'
 import type { SqlDriver } from '../storage/driver.js'
 import { tableExists } from '../storage/migrate.js'
 import { tenantNotificationSql } from './tenant-webhook.js'
@@ -212,13 +213,14 @@ export async function storeTelegramInbound(options: {
   const eligible = windows.filter((window) => windowAccepts(window, content))
   const chosen = threadedOk ?? (!threaded && eligible.length === 1 ? eligible[0] : undefined)
   const correlation: ReplyCorrelation = threadedOk ? 'provider_thread' : chosen ? 'latest_open_window' : 'ambiguous'
+  const inboundId = randomUUID()
 
   await options.driver.run(
     `INSERT INTO notivora_inbound_messages
       (id, window_id, notification_id, subject_id, channel, correlation, text, media_json, provider, provider_event_id, created_at)
      VALUES (?, ?, ?, ?, 'telegram', ?, ?, ?, 'telegram', ?, ?)`,
     [
-      randomUUID(),
+      inboundId,
       chosen?.id ?? null,
       chosen?.notification_id ?? null,
       subjectId,
@@ -240,12 +242,15 @@ export async function storeTelegramInbound(options: {
   }
   return {
     notify,
-    event: {
-      notificationId: chosen?.notification_id ?? '',
-      subjectId,
-      correlation,
-      text: content.text,
-      media: content.media,
-    },
+    event: stampReplyEvent(
+      {
+        notificationId: chosen?.notification_id ?? '',
+        subjectId,
+        correlation,
+        text: content.text,
+        media: content.media,
+      },
+      inboundId,
+    ),
   }
 }

@@ -208,6 +208,19 @@ test('createNotivora does not open the database until doctor runs', () => {
   assert.equal(Array.isArray(client.features), true)
 })
 
+test('inbox is hidden when in-app is not selected and runtimeConfig is false', async () => {
+  const client = createNotivora({
+    databaseUrl: 'sqlite::memory:',
+    features: 'telegram',
+    runtimeConfig: false,
+  }) as unknown as Record<string, unknown>
+  assert.throws(() => client.inbox, (error: unknown) => {
+    assert.equal(error instanceof Error && 'code' in error && error.code === 'FEATURE_NOT_ENABLED', true)
+    assert.match(String(error), /in-app/)
+    return true
+  })
+})
+
 test('calling a method whose feature is not selected throws FEATURE_NOT_ENABLED', async () => {
   const { METHOD_OWNERS } = await import('../dist/features/owners.js')
   const owners = METHOD_OWNERS as Record<string, string>
@@ -321,7 +334,8 @@ test('features enable resend --apply migrates new tables and prints the env line
 test('features disable --plan says tables are not dropped', () => {
   const result = run(['features', 'disable', 'in-app', '--plan', '--json'])
   assert.equal(result.status, 0)
-  const report = JSON.parse(result.stdout) as { dropsTables: boolean; note: string }
+  const report = JSON.parse(result.stdout) as { dropsTables: boolean; note: string; liveState: string }
   assert.equal(report.dropsTables, false)
   assert.match(report.note, /does not drop tables/)
+  assert.match(report.liveState, /Unread rows stay/)
 })

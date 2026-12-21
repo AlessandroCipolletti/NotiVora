@@ -2,7 +2,7 @@ import type { FeatureId } from '../features/ids.js'
 import { resolveEffectiveFeatures } from '../runtime/secrets.js'
 import { withDriver } from '../runtime/config-store.js'
 import { tableExists } from '../storage/migrate.js'
-import type { TransportAdapter, TransportMessage, TransportResult } from '../send/types.js'
+import type { TransportActionLink, TransportAdapter, TransportMessage, TransportResult } from '../send/types.js'
 import type { FetchLike } from './resend.js'
 
 export const DISCORD_WEBHOOK_REDACTED = 'https://discord.com/api/webhooks/...'
@@ -59,23 +59,55 @@ function errorCodeFromBody(body: string, url: string): string {
   return redacted.length > 120 ? 'PROVIDER_REJECTED' : redacted
 }
 
+export function discordWebhookPostUrl(url: string): string {
+  const parsed = new URL(url)
+  parsed.searchParams.set('wait', 'true')
+  return parsed.toString()
+}
+
+function discordPayload(text: string, links?: TransportActionLink[]): Record<string, unknown> {
+  if (!links || links.length === 0) return { content: text }
+  return {
+    content: text,
+    components: [
+      {
+        type: 1,
+        components: links.map((link) => ({
+          type: 2,
+          style: 5,
+          label: link.label,
+          url: link.url,
+        })),
+      },
+    ],
+  }
+}
+
 export async function postDiscordMessage(options: {
   fetch: FetchLike
   url: string
   text: string
+  actionLinks?: TransportActionLink[]
 }): Promise<TransportResult> {
   let response: Response
   try {
-    response = await options.fetch(options.url, {
+    response = await options.fetch(discordWebhookPostUrl(options.url), {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ content: options.text }),
+      body: JSON.stringify(discordPayload(options.text, options.actionLinks)),
     })
   } catch {
     return { retry: true, errorCode: 'TRANSPORT_ERROR' }
   }
   if (response.status >= 200 && response.status < 300) {
-    return { retry: false }
+    let providerMessageId: string | undefined
+    try {
+      const parsed = (await response.clone().json()) as { id?: unknown }
+      if (typeof parsed.id === 'string' && parsed.id.trim() !== '') providerMessageId = parsed.id.trim()
+    } catch {
+      providerMessageId = undefined
+    }
+    return { retry: false, ...(providerMessageId ? { providerMessageId } : {}) }
   }
   const body = await readBody(response)
   if (response.status >= 400 && response.status < 500) {
@@ -113,6 +145,7 @@ export function createDiscordTransport(options: {
         fetch: fetchImpl,
         url,
         text: message.body ?? message.title ?? '',
+        actionLinks: message.actionLinks,
       })
     },
   }

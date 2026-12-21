@@ -14,6 +14,7 @@ Useful fields:
 - `twilioConfigured`, `vonageConfigured`, `whatsappConfigured`
 - `telegramConfigured`, `vapidConfigured`
 - `replyDomain`
+- `inboundUrlConfigured`
 
 When `replies` is on, `in-app` is off, and no inbound channel is selected, `next` includes `INBOUND_CHANNEL_MISSING`.
 

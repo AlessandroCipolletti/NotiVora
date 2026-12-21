@@ -30,6 +30,7 @@ export interface DoctorReport {
   telegramConfigured: boolean
   vapidConfigured: boolean
   replyDomain: string | null
+  inboundUrlConfigured: boolean
   next: string[]
 }
 
@@ -56,6 +57,7 @@ export async function runDoctor(options: {
   telegramIncludeEnv?: boolean
   vapidFallback?: Partial<VapidCredentials>
   vapidIncludeEnv?: boolean
+  inboundBaseUrl?: string
 }): Promise<DoctorReport> {
   const databaseUrl = options.databaseUrl ?? process.env.NOTIVORA_DATABASE_URL
   const featuresInput = options.features ?? process.env.NOTIVORA_FEATURES
@@ -79,6 +81,7 @@ export async function runDoctor(options: {
       telegramConfigured: false,
       vapidConfigured: false,
       replyDomain: null,
+      inboundUrlConfigured: false,
       next: ['Set NOTIVORA_DATABASE_URL', ...next],
     }
   }
@@ -107,6 +110,7 @@ export async function runDoctor(options: {
       telegramConfigured: false,
       vapidConfigured: false,
       replyDomain: null,
+      inboundUrlConfigured: false,
       next,
     }
   }
@@ -243,6 +247,13 @@ export async function runDoctor(options: {
         : ''
     const replyDomainMissing =
       (features.includes('resend') || features.includes('ses')) && features.includes('replies') && !replyDomain
+    const inboundUrl =
+      options.inboundBaseUrl?.trim() ||
+      process.env.NOTIVORA_INBOUND_BASE_URL?.trim() ||
+      process.env.NOTIVORA_PUBLIC_BASE_URL?.trim() ||
+      ''
+    const inboundUrlConfigured = Boolean(inboundUrl)
+    const inboundUrlMissing = features.includes('replies') && !inboundUrlConfigured
     const twilioSecrets = features.includes('twilio-sms')
       ? await resolveProviderCredentials({
           databaseUrl,
@@ -380,6 +391,7 @@ export async function runDoctor(options: {
       ...(resendMissing && resendConfigured && !resendFrom ? ['Set NOTIVORA_EMAIL_FROM'] : []),
       ...(resendWebhookMissing ? ['Set NOTIVORA_RESEND_WEBHOOK_SECRET'] : []),
       ...(replyDomainMissing ? ['Set NOTIVORA_REPLY_DOMAIN'] : []),
+      ...(inboundUrlMissing ? ['Set NOTIVORA_INBOUND_BASE_URL'] : []),
       ...(smtpMissing && !smtpConfigured ? ['Set NOTIVORA_SMTP_URL'] : []),
       ...(smtpMissing && smtpConfigured && !smtpFrom ? ['Set NOTIVORA_EMAIL_FROM'] : []),
       ...(brevoMissing && !brevoConfigured ? ['Set NOTIVORA_BREVO_API_KEY'] : []),
@@ -451,6 +463,7 @@ export async function runDoctor(options: {
       telegramConfigured,
       vapidConfigured,
       replyDomain: replyDomain || null,
+      inboundUrlConfigured,
       next: hints.length === 0 ? next : [...hints, ...next],
     }
   } catch (error) {
@@ -472,6 +485,7 @@ export async function runDoctor(options: {
       telegramConfigured: false,
       vapidConfigured: false,
       replyDomain: null,
+      inboundUrlConfigured: false,
       next: code === 'CONFIG_SECRET_MISSING' ? ['Set NOTIVORA_CONFIG_SECRET', ...next] : next,
     }
   }

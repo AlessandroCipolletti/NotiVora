@@ -22,7 +22,6 @@ NotiVora is a library inside the host application. These are non-goals:
 - Continuing fallback after a later dispatch. The first attempt walks the list once.
 - A Web Push permission page or service worker. The host obtains the subscription.
 - Telegram file download. Reply correlation stores a `file_id` pointer. The host fetches bytes from Telegram if needed.
-- Slack buttons. Action tokens and signed Slack message replies are in place.
-- Discord buttons as a first-class action type. Signed Discord payloads can store a reply.
+- Slack thread correlation. Incoming webhooks do not return a message timestamp, so Slack replies use the single open window.
 
 Classic inbox is in scope and is the `inbox` preset.

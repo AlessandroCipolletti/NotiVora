@@ -3,6 +3,7 @@ import { isoNow, systemClock, type Clock } from '../clock.js'
 import { NotivoraError } from '../errors.js'
 import type { FeatureId } from '../features/ids.js'
 import { MAX_REPLY_TEXT, type OnReply, type ReplyEvent, type ReplyWindowRow } from '../replies.js'
+import { stampReplyEvent } from '../reply-event.js'
 import { listTenantOverrides, withDriver } from '../runtime/config-store.js'
 import { resolveEffectiveFeatures, resolveProviderCredentials } from '../runtime/secrets.js'
 import type { SqlDriver } from '../storage/driver.js'
@@ -231,12 +232,13 @@ async function storeTwilioInbound(options: {
   const correlation = chosen ? 'latest_open_window' : 'ambiguous'
   const text = inboundText(options.body)
   const subjectId = chosen?.subject_id ?? (await subjectForPhone(options.driver, phone, options.tenantId))
+  const inboundId = randomUUID()
   await options.driver.run(
     `INSERT INTO notivora_inbound_messages
       (id, window_id, notification_id, subject_id, channel, correlation, text, media_json, provider, provider_event_id, created_at)
      VALUES (?, ?, ?, ?, 'sms', ?, ?, NULL, 'twilio', ?, ?)`,
     [
-      randomUUID(),
+      inboundId,
       chosen?.id ?? null,
       chosen?.notification_id ?? null,
       subjectId,
@@ -256,13 +258,16 @@ async function storeTwilioInbound(options: {
   }
   return {
     notify,
-    event: {
-      notificationId: chosen?.notification_id ?? '',
-      subjectId,
-      correlation,
-      text,
-      media: null,
-    },
+    event: stampReplyEvent(
+      {
+        notificationId: chosen?.notification_id ?? '',
+        subjectId,
+        correlation,
+        text,
+        media: null,
+      },
+      inboundId,
+    ),
   }
 }
 

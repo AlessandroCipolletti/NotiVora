@@ -1,10 +1,10 @@
 # Actions
 
-Feature `actions` issues single-use tokens. The first successful consume wins. The host receives `onAction` once. Free-text replies are not in this step. Slack interactive payload verification is not in this step. A Slack or Discord body may include the same https link.
+Feature `actions` issues single-use tokens. The first successful consume wins. The host receives `onAction` once. Free-text replies are not in this step. Slack and Discord posts include URL buttons that open the same action link.
 
 `send` accepts `actions?: { id: string, label: string }[]` only when `actions` is selected. Otherwise it throws `FEATURE_NOT_ENABLED`. For each action and each recipient, NotiVora creates a random 32-byte token, stores the SHA-256 hash, the notification id, the action id, the subject id, and an expiry of 7 days. The raw token appears only in the rendered link `https://<host>/notivora/actions/<token>`. The host base URL is `NOTIVORA_PUBLIC_BASE_URL`. Pass the same value as `publicBaseUrl` on `createNotivora` when the process env is not the source. Honor `httpPrefix` when the handler prefix is not `/notivora`.
 
-Email and in-app bodies append the links. SMS appends the https link. Do not use "reply 1" unless `replies` is also on. See [Replies](replies.md). Do not log the raw token.
+Email and in-app bodies append the links. SMS appends the https link unless `replies` is also on, in which case the SMS body says `reply 1` for the first action. Slack and Discord include URL buttons. See [Replies](replies.md). Do not log the raw token.
 
 `NOTIVORA_ACTION_SECRET` is required when the feature is on. Doctor `ok` is false when it is missing. The secret is not placed in the token. Random bytes plus the hash table are enough. Read the secret from the workspace secret, then the install secret, then the environment. Never return the value from config or doctor.
 

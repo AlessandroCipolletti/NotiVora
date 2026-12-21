@@ -580,3 +580,19 @@ test('CLI doctor JSON does not contain the action token', async () => {
     },
   )
 })
+
+test('SMS uses reply 1 when replies is also on', async () => {
+  const { notifications, twilio } = await createNotivoraForTests({
+    features: ['in-app', 'twilio-sms', 'actions', 'replies'],
+  })
+  await notifications.send({
+    idempotencyKey: 'actions-sms-reply',
+    to: { subjectId: 'user-1', phone: '+15555550100' },
+    category: 'transactional',
+    channels: ['sms'],
+    inline: { body: 'Please approve.' },
+    actions: [{ id: 'approve', label: 'Approve' }],
+  })
+  assert.equal(twilio.requests[0]?.body?.includes('reply 1 for Approve'), true)
+  assert.equal(twilio.requests[0]?.body?.includes('http://notivora.local/notivora/actions/'), false)
+})

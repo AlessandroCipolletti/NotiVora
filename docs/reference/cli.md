@@ -11,7 +11,7 @@
 | `features list --json` | Route, env, table, webhook, and secret catalog. This output wins over README prose. |
 | `features enable <id> --plan` | Lists tables, routes, and env keys that would be added. Writes nothing. |
 | `features enable <id> --apply` | Migrates the new tables and prints the new `NOTIVORA_FEATURES` line. Does not drop tables. |
-| `features disable <id> --plan` | Reports that disable does not drop tables. `--apply` is rejected. |
+| `features disable <id> --plan` | Reports live state and that disable does not drop tables. `--apply` is rejected. |
 | `migrate` | Creates core tables plus tables for the selected features. |
 | `migrate status` | Reports each feature baseline. |
 | `dispatch` | Sends one batch of due deliveries and exits. |

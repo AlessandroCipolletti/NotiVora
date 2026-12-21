@@ -301,8 +301,8 @@ export function createDiscordFakeFetch(options?: {
         keys: Object.keys(parsed),
       })
       const status = options?.status ?? 200
-      const body = options?.body ?? 'ok'
-      return new Response(body, { status })
+      const body = options?.body ?? JSON.stringify({ id: `discord-message-${requests.length}` })
+      return new Response(body, { status, headers: { 'content-type': 'application/json' } })
     },
   }
 }

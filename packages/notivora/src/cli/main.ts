@@ -1,5 +1,5 @@
 import { readManifest } from '../manifest/index.js'
-import { featureListReport, formatFeatureList, planEnable } from '../features/list.js'
+import { featureListReport, formatFeatureList, planDisable, planEnable } from '../features/list.js'
 import { resolveFeatureSelection } from '../features/registry.js'
 import { FeatureSelectionError } from '../features/selection.js'
 import { inspectPackage } from '../inspect.js'
@@ -128,14 +128,9 @@ export async function main(argv: string[]): Promise<number> {
       if (parsed.flags.has('--apply')) {
         throw new NotivoraError('DISABLE_APPLY_REJECTED', 'features disable --apply is rejected. Disable does not drop tables.')
       }
-      print(
-        {
-          disable: parsed.positionals[2] ?? null,
-          dropsTables: false,
-          note: 'Disable does not drop tables.',
-        },
-        true,
-      )
+      const id = parsed.positionals[2]
+      if (!id) throw new Error('features disable requires a feature id.')
+      print(planDisable(id), true)
       return 0
     }
     if (command === 'init') {

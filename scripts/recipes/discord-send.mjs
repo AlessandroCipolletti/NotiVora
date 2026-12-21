@@ -31,7 +31,7 @@ const sent = await notifications.send({
 })
 assert.equal(sent.status, 'sent')
 assert.equal(discord.requests.length, 1)
-assert.equal(discord.requests[0].url, DISCORD_URL)
+assert.equal(discord.requests[0].url, `${DISCORD_URL}?wait=true`)
 assert.equal(discord.requests[0].content, 'Invoice inv_1 is paid.')
 assert.deepEqual(discord.requests[0].keys, ['content'])
 

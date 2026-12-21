@@ -17,6 +17,14 @@
   "presets": {
     "inbox": {
       "features": ["in-app"],
+      "tables": [
+        "notivora_schema_migrations",
+        "notivora_features",
+        "notivora_feature_config",
+        "notivora_provider_secrets",
+        "notivora_notifications",
+        "notivora_deliveries"
+      ],
       "routes": [
         "GET /notivora/health",
         "GET /notivora/inbox",
@@ -27,6 +35,17 @@
     },
     "transactional-email": {
       "features": ["in-app", "resend", "templates", "preferences"],
+      "tables": [
+        "notivora_schema_migrations",
+        "notivora_features",
+        "notivora_feature_config",
+        "notivora_provider_secrets",
+        "notivora_notifications",
+        "notivora_deliveries",
+        "notivora_suppressions",
+        "notivora_provider_events",
+        "notivora_preferences"
+      ],
       "routes": [
         "GET /notivora/health",
         "GET /notivora/inbox",
@@ -51,6 +70,18 @@
     },
     "product": {
       "features": ["in-app", "resend", "templates", "preferences", "web-push", "routing"],
+      "tables": [
+        "notivora_schema_migrations",
+        "notivora_features",
+        "notivora_feature_config",
+        "notivora_provider_secrets",
+        "notivora_notifications",
+        "notivora_deliveries",
+        "notivora_suppressions",
+        "notivora_provider_events",
+        "notivora_endpoints",
+        "notivora_preferences"
+      ],
       "routes": [
         "GET /notivora/health",
         "GET /notivora/endpoints",
@@ -83,6 +114,18 @@
     },
     "workspace": {
       "features": ["in-app", "resend", "templates", "preferences", "web-push", "routing", "audiences"],
+      "tables": [
+        "notivora_schema_migrations",
+        "notivora_features",
+        "notivora_feature_config",
+        "notivora_provider_secrets",
+        "notivora_notifications",
+        "notivora_deliveries",
+        "notivora_suppressions",
+        "notivora_provider_events",
+        "notivora_endpoints",
+        "notivora_preferences"
+      ],
       "routes": [
         "GET /notivora/health",
         "GET /notivora/endpoints",
@@ -115,6 +158,21 @@
     },
     "interactive": {
       "features": ["in-app", "resend", "templates", "preferences", "web-push", "routing", "audiences", "actions", "replies"],
+      "tables": [
+        "notivora_schema_migrations",
+        "notivora_features",
+        "notivora_feature_config",
+        "notivora_provider_secrets",
+        "notivora_notifications",
+        "notivora_deliveries",
+        "notivora_suppressions",
+        "notivora_provider_events",
+        "notivora_endpoints",
+        "notivora_preferences",
+        "notivora_actions",
+        "notivora_reply_windows",
+        "notivora_inbound_messages"
+      ],
       "routes": [
         "GET /notivora/health",
         "GET /notivora/endpoints",

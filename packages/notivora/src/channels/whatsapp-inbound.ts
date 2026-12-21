@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { NotivoraError } from '../errors.js'
-import { MAX_REPLY_TEXT, type ReplyAccept, type ReplyEvent, type ReplyMedia, type ReplyWindowRow } from '../replies.js'
+import { MAX_REPLY_TEXT, type ReplyAccept, type ReplyCorrelation, type ReplyEvent, type ReplyMedia, type ReplyWindowRow } from '../replies.js'
+import { stampReplyEvent } from '../reply-event.js'
 import type { SqlDriver } from '../storage/driver.js'
 import { tableExists } from '../storage/migrate.js'
 import { phonesMatch, usablePhone } from '../send/channels.js'
@@ -158,16 +159,33 @@ export async function storeWhatsAppInbound(options: {
   const windows = await findOpenWhatsAppWindows(options.driver, options.from, options.now, options.tenantId)
   const text = inboundText(options.body)
   const media = audioMedia(options.params)
+  const repliedSid = options.params.OriginalRepliedMessageSid?.trim() ?? ''
+  let threaded: OpenWhatsAppWindow | undefined
+  if (repliedSid) {
+    const tenant = tenantNotificationSql('notification_id', options.tenantId)
+    const delivery = await options.driver.get<{ notification_id: string }>(
+      `SELECT notification_id FROM notivora_deliveries
+       WHERE channel = 'whatsapp' AND provider_message_id = ?${tenant.sql}
+       ORDER BY created_at DESC, id DESC`,
+      [repliedSid, ...tenant.params],
+    )
+    if (delivery) {
+      threaded = windows.find(
+        (window) => window.notification_id === delivery.notification_id && windowAccepts(window, { text, media }),
+      )
+    }
+  }
   const eligible = windows.filter((window) => windowAccepts(window, { text, media }))
-  const chosen = eligible.length === 1 && windows.length === 1 ? eligible[0] : undefined
-  const correlation = chosen ? 'latest_open_window' : 'ambiguous'
+  const chosen = threaded ?? (eligible.length === 1 && windows.length === 1 ? eligible[0] : undefined)
+  const correlation: ReplyCorrelation = threaded ? 'provider_thread' : chosen ? 'latest_open_window' : 'ambiguous'
   const subjectId = chosen?.subject_id ?? (await subjectForWhatsApp(options.driver, phone, options.tenantId))
+  const inboundId = randomUUID()
   await options.driver.run(
     `INSERT INTO notivora_inbound_messages
       (id, window_id, notification_id, subject_id, channel, correlation, text, media_json, provider, provider_event_id, created_at)
      VALUES (?, ?, ?, ?, 'whatsapp', ?, ?, ?, 'twilio-whatsapp', ?, ?)`,
     [
-      randomUUID(),
+      inboundId,
       chosen?.id ?? null,
       chosen?.notification_id ?? null,
       subjectId,
@@ -188,12 +206,15 @@ export async function storeWhatsAppInbound(options: {
   }
   return {
     notify,
-    event: {
-      notificationId: chosen?.notification_id ?? '',
-      subjectId,
-      correlation,
-      text,
-      media,
-    },
+    event: stampReplyEvent(
+      {
+        notificationId: chosen?.notification_id ?? '',
+        subjectId,
+        correlation,
+        text,
+        media,
+      },
+      inboundId,
+    ),
   }
 }

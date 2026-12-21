@@ -39,6 +39,7 @@ Every code the package throws or returns is listed here. Doctor and `config.get`
 | `PROVIDER_NOT_CONFIGURED` | The provider keys for that workspace are missing. |
 | `PROVIDER_REJECTED` | The provider rejected the send. |
 | `RECIPIENT_RESOLVER_MISSING` | `audience.roles` needs `resolveTenantRecipients`. |
+| `REPLY_AMBIGUOUS` | Informational on an inbound payload whose correlation is `ambiguous`. It is not thrown. |
 | `REPLY_REQUIRES_SINGLE_RECIPIENT` | `expectsReply` needs one recipient. |
 | `REPLY_WINDOW_EXPIRED` | The reply window is closed. |
 | `RETRYABLE` | Dispatch will retry the delivery. |

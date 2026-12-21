@@ -1238,3 +1238,71 @@ test('media.fetch works when only a workspace enabled WhatsApp replies', async (
     else process.env.NOTIVORA_CONFIG_SECRET = previous
   }
 })
+
+test('onReply media.fetch returns WhatsApp bytes', async () => {
+  const { notifications, handler, replies } = await createNotivoraForTests({
+    features: ['twilio-whatsapp', 'templates', 'replies'],
+    templates: TEMPLATES,
+    clock: createClock(),
+    fetch: async (_url, init) => {
+      if ((init?.method ?? 'GET').toUpperCase() === 'GET') {
+        return new Response(MEDIA_MARKER, { status: 200, headers: { 'content-type': 'audio/ogg' } })
+      }
+      return new Response(JSON.stringify({ sid: 'SM_1' }), {
+        status: 201,
+        headers: { 'content-type': 'application/json' },
+      })
+    },
+  })
+  await sendTemplate(notifications, 'whatsapp-onreply-fetch', {
+    expectsReply: { accept: ['text', 'audio'] },
+  })
+  const inbound = await handler(
+    webhookRequest({
+      MessageSid: 'SM_audio_fetch',
+      From: `whatsapp:${PHONE}`,
+      To: FROM,
+      Body: '',
+      NumMedia: '1',
+      MediaContentType0: 'audio/ogg',
+      MediaUrl0: MEDIA_URL,
+    }),
+  )
+  assert.equal(inbound.status, 200)
+  assert.equal(typeof replies.calls[0]?.media?.fetch, 'function')
+  const fetched = await replies.calls[0]?.media?.fetch?.()
+  assert.equal(new TextDecoder().decode(fetched?.bytes), MEDIA_MARKER)
+})
+
+test('WhatsApp OriginalRepliedMessageSid correlates as provider_thread', async () => {
+  let sid = 0
+  const { notifications, handler, replies } = await createNotivoraForTests({
+    features: ['twilio-whatsapp', 'templates', 'replies'],
+    templates: TEMPLATES,
+    clock: createClock(),
+    fetch: async () => {
+      sid += 1
+      return new Response(JSON.stringify({ sid: `SM_out_${sid}` }), {
+        status: 201,
+        headers: { 'content-type': 'application/json' },
+      })
+    },
+  })
+  const first = await sendTemplate(notifications, 'whatsapp-thread-1', { expectsReply: { policy: 'until_expiry' } })
+  await sendTemplate(notifications, 'whatsapp-thread-2', {
+    expectsReply: { policy: 'until_expiry' },
+    to: { subjectId: 'user-2', phone: '+15555550200' },
+  })
+  const inbound = await handler(
+    webhookRequest({
+      MessageSid: 'SM_thread_reply',
+      From: `whatsapp:${PHONE}`,
+      To: FROM,
+      Body: 'Yes.',
+      OriginalRepliedMessageSid: 'SM_out_1',
+    }),
+  )
+  assert.equal(inbound.status, 200)
+  assert.equal(replies.calls[0]?.correlation, 'provider_thread')
+  assert.equal(replies.calls[0]?.notificationId, first.notificationId)
+})

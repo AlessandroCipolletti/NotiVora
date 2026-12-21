@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { NotivoraError } from '../errors.js'
-import { MAX_REPLY_TEXT, type ReplyEvent, type ReplyWindowRow } from '../replies.js'
+import { MAX_REPLY_TEXT, type ReplyCorrelation, type ReplyEvent, type ReplyWindowRow } from '../replies.js'
+import { stampReplyEvent } from '../reply-event.js'
 import type { SqlDriver } from '../storage/driver.js'
 import { tableExists } from '../storage/migrate.js'
 import { tenantNotificationSql } from './tenant-webhook.js'
@@ -57,6 +58,7 @@ export async function storeChatInbound(options: {
   eventId: string
   now: string
   tenantId?: string
+  threadMessageId?: string
 }): Promise<{ event: ReplyEvent; notify: boolean }> {
   if (!(await tableExists(options.driver, 'notivora_inbound_messages'))) {
     throw new NotivoraError('FEATURE_NOT_ENABLED', 'Feature "replies" is not enabled.')
@@ -67,15 +69,29 @@ export async function storeChatInbound(options: {
     now: options.now,
     tenantId: options.tenantId,
   })
-  const chosen = windows.length === 1 ? windows[0] : undefined
-  const correlation = chosen ? 'latest_open_window' : 'ambiguous'
+  let threaded: OpenChatWindow | undefined
+  if (options.threadMessageId) {
+    const tenant = tenantNotificationSql('notification_id', options.tenantId)
+    const delivery = await options.driver.get<{ notification_id: string }>(
+      `SELECT notification_id FROM notivora_deliveries
+       WHERE channel = ? AND provider_message_id = ?${tenant.sql}
+       ORDER BY created_at DESC, id DESC`,
+      [options.channel, options.threadMessageId, ...tenant.params],
+    )
+    if (delivery) {
+      threaded = windows.find((window) => window.notification_id === delivery.notification_id)
+    }
+  }
+  const chosen = threaded ?? (windows.length === 1 ? windows[0] : undefined)
+  const correlation: ReplyCorrelation = threaded ? 'provider_thread' : chosen ? 'latest_open_window' : 'ambiguous'
   const text = inboundText(options.body)
+  const inboundId = randomUUID()
   await options.driver.run(
     `INSERT INTO notivora_inbound_messages
       (id, window_id, notification_id, subject_id, channel, correlation, text, media_json, provider, provider_event_id, created_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`,
     [
-      randomUUID(),
+      inboundId,
       chosen?.id ?? null,
       chosen?.notification_id ?? null,
       chosen?.subject_id ?? '',
@@ -97,12 +113,15 @@ export async function storeChatInbound(options: {
   }
   return {
     notify,
-    event: {
-      notificationId: chosen?.notification_id ?? '',
-      subjectId: chosen?.subject_id ?? '',
-      correlation,
-      text,
-      media: null,
-    },
+    event: stampReplyEvent(
+      {
+        notificationId: chosen?.notification_id ?? '',
+        subjectId: chosen?.subject_id ?? '',
+        correlation,
+        text,
+        media: null,
+      },
+      inboundId,
+    ),
   }
 }

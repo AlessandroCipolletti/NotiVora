@@ -641,3 +641,26 @@ test('replies plus resend does not warn INBOUND_CHANNEL_MISSING', async () => {
   const report = await missing.doctor()
   assert.equal(report.next.includes('INBOUND_CHANNEL_MISSING'), false)
 })
+
+test('expectsReply ttl 24h stores a one-day window', async () => {
+  const clock: Clock = { now: () => new Date('2026-01-01T00:00:00.000Z') }
+  const { notifications, databaseUrl } = await createNotivoraForTests({
+    features: [...FEATURES],
+    clock,
+  })
+  await notifications.send({
+    idempotencyKey: 'reply-ttl-24h',
+    to: { subjectId: 'user-1' },
+    category: 'transactional',
+    channels: ['in_app'],
+    inline: { title: 'Question', body: 'Still open?' },
+    expectsReply: { ttl: '24h' },
+  })
+  const driver = await openDriver(databaseUrl)
+  try {
+    const window = await driver.get<{ expires_at: string }>('SELECT expires_at FROM notivora_reply_windows')
+    assert.equal(window?.expires_at, '2026-01-02T00:00:00.000Z')
+  } finally {
+    await driver.close()
+  }
+})

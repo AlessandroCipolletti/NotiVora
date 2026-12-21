@@ -621,3 +621,21 @@ test('send-only Slack still posts when the signing secret is unset', async () =>
     assert.equal(slack.requests.length, 1)
   })
 })
+
+test('Slack action sends include URL buttons', async () => {
+  const { handler, notifications, slack } = await createNotivoraForTests({
+    features: ['in-app', 'slack', 'actions'],
+  })
+  await registerOwner(handler)
+  await notifications.send({
+    idempotencyKey: 'slack-action-buttons',
+    tenantId: 'acme',
+    to: { subjectId: 'user-1' },
+    category: 'transactional',
+    channels: ['slack'],
+    inline: { body: 'Please approve.' },
+    actions: [{ id: 'approve', label: 'Approve' }],
+  })
+  assert.equal(slack.requests.length, 1)
+  assert.equal(slack.requests[0]?.keys.includes('blocks'), true)
+})

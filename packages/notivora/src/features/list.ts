@@ -1,5 +1,6 @@
-import { CONNECTION_ROUTES } from './ids.js'
+import { CONNECTION_ROUTES, UNSUPPORTED_FEATURE_IDS } from './ids.js'
 import { CORE_FEATURE, FEATURES, FEATURE_IDS, FEATURE_PRESETS, resolveFeatureSelection, type FeatureId } from './registry.js'
+import { FeatureSelectionError } from './selection.js'
 import { hasConnectionFeature } from '../endpoints.js'
 import { secretKeysFor } from '../runtime/providers.js'
 
@@ -160,4 +161,24 @@ export function planEnable(current: string | readonly string[] | undefined, add:
     for (const key of FEATURES[id].env) env.add(key)
   }
   return { features: after, tables: [...tables], routes: [...routes], env: [...env] }
+}
+
+export function planDisable(id: string): {
+  disable: string
+  dropsTables: false
+  liveState: string
+  note: string
+} {
+  if ((UNSUPPORTED_FEATURE_IDS as readonly string[]).includes(id)) {
+    throw new FeatureSelectionError('UNSUPPORTED_FEATURE', `Feature "${id}" is unsupported.`)
+  }
+  if (!(FEATURE_IDS as readonly string[]).includes(id)) {
+    throw new FeatureSelectionError('UNKNOWN_FEATURE', `Unknown feature "${id}".`)
+  }
+  return {
+    disable: id,
+    dropsTables: false,
+    liveState: FEATURES[id as FeatureId].liveState,
+    note: 'Disable does not drop tables.',
+  }
 }

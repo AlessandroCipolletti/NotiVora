@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { NotivoraError } from '../errors.js'
 import type { OnReply, ReplyEvent } from '../replies.js'
+import { stampReplyEvent } from '../reply-event.js'
 import type { SqlDriver } from '../storage/driver.js'
 import { tableExists } from '../storage/migrate.js'
 import { correlateResendInbound, extractEmailAddress } from './resend-inbound.js'
@@ -153,12 +154,13 @@ export async function storeSesInbound(options: {
     now: options.now,
     tenantId: options.tenantId,
   })
+  const inboundId = randomUUID()
   await options.driver.run(
     `INSERT INTO notivora_inbound_messages
       (id, window_id, notification_id, subject_id, channel, correlation, text, media_json, provider, provider_event_id, created_at)
      VALUES (?, ?, ?, ?, 'email', ?, ?, NULL, 'ses', ?, ?)`,
     [
-      randomUUID(),
+      inboundId,
       correlated.window?.id ?? null,
       correlated.notificationId,
       correlated.subjectId,
@@ -178,13 +180,16 @@ export async function storeSesInbound(options: {
   }
   return {
     notify,
-    event: {
-      notificationId: correlated.notificationId ?? '',
-      subjectId: correlated.subjectId,
-      correlation: correlated.correlation,
-      text: correlated.text,
-      media: null,
-    },
+    event: stampReplyEvent(
+      {
+        notificationId: correlated.notificationId ?? '',
+        subjectId: correlated.subjectId,
+        correlation: correlated.correlation,
+        text: correlated.text,
+        media: null,
+      },
+      inboundId,
+    ),
   }
 }
 

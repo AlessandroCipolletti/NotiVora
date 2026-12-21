@@ -78,14 +78,21 @@ async function resolveDiscordKey(options: {
   return stored.NOTIVORA_DISCORD_PUBLIC_KEY?.trim() || options.fallback?.trim() || null
 }
 
-function discordEvent(payload: unknown): { ping: boolean; eventId: string; text: string } | null {
+function discordEvent(payload: unknown): {
+  ping: boolean
+  eventId: string
+  text: string
+  threadMessageId?: string
+} | null {
   if (payload === null || typeof payload !== 'object' || Array.isArray(payload)) return null
   const body = payload as {
     type?: unknown
     id?: unknown
     content?: unknown
     data?: { custom_id?: unknown; content?: unknown }
-    message?: { content?: unknown }
+    message?: { content?: unknown; id?: unknown }
+    message_reference?: { message_id?: unknown }
+    referenced_message?: { id?: unknown }
   }
   if (body.type === 1) return { ping: true, eventId: '', text: '' }
   const eventId = typeof body.id === 'string' ? body.id.trim() : ''
@@ -96,7 +103,11 @@ function discordEvent(payload: unknown): { ping: boolean; eventId: string; text:
     (typeof body.data?.custom_id === 'string' && body.data.custom_id) ||
     ''
   if (!eventId) return null
-  return { ping: false, eventId, text }
+  const threadMessageId =
+    (typeof body.message_reference?.message_id === 'string' && body.message_reference.message_id.trim()) ||
+    (typeof body.referenced_message?.id === 'string' && body.referenced_message.id.trim()) ||
+    undefined
+  return { ping: false, eventId, text, ...(threadMessageId ? { threadMessageId } : {}) }
 }
 
 export async function handleDiscordWebhook(options: {
@@ -170,6 +181,7 @@ export async function handleDiscordWebhook(options: {
           eventId: event.eventId,
           now: receivedAt,
           tenantId: options.tenantId,
+          threadMessageId: event.threadMessageId,
         })
         reply = stored.event
         notify = stored.notify

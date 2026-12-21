@@ -9,6 +9,7 @@ import {
   type ReplyEvent,
   type ReplyWindowRow,
 } from '../replies.js'
+import { stampReplyEvent } from '../reply-event.js'
 import type { SqlDriver } from '../storage/driver.js'
 import { tableExists } from '../storage/migrate.js'
 import { normalizeEmailAddress } from '../suppressions.js'
@@ -387,12 +388,13 @@ export async function storeResendInbound(options: {
     now: options.now,
     tenantId: options.tenantId,
   })
+  const inboundId = randomUUID()
   await options.driver.run(
     `INSERT INTO notivora_inbound_messages
       (id, window_id, notification_id, subject_id, channel, correlation, text, media_json, provider, provider_event_id, created_at)
      VALUES (?, ?, ?, ?, 'email', ?, ?, NULL, 'resend', ?, ?)`,
     [
-      randomUUID(),
+      inboundId,
       correlated.window?.id ?? null,
       correlated.notificationId,
       correlated.subjectId,
@@ -412,13 +414,16 @@ export async function storeResendInbound(options: {
   }
   return {
     notify,
-    event: {
-      notificationId: correlated.notificationId ?? '',
-      subjectId: correlated.subjectId,
-      correlation: correlated.correlation,
-      text: correlated.text,
-      media: null,
-    },
+    event: stampReplyEvent(
+      {
+        notificationId: correlated.notificationId ?? '',
+        subjectId: correlated.subjectId,
+        correlation: correlated.correlation,
+        text: correlated.text,
+        media: null,
+      },
+      inboundId,
+    ),
   }
 }
 

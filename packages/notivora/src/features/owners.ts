@@ -1,6 +1,5 @@
 import type { FeatureId } from './ids.js'
 
-/** Methods that exist in this step. Later steps add feature-owned methods. */
 export const METHOD_OWNERS = {
   migrate: 'core',
   migrateStatus: 'core',
@@ -8,6 +7,21 @@ export const METHOD_OWNERS = {
   send: 'core',
   dispatch: 'core',
   revokeUndelivered: 'audiences',
+  inbox: 'in-app',
+  inboxEnabled: 'in-app',
+  preferences: 'preferences',
+  preferencesEnabled: 'preferences',
+  unsubscribe: 'preferences',
+  endpoints: 'core',
+  endpointsEnabled: 'core',
+  pushSubscriptions: 'web-push',
+  webPushEnabled: 'web-push',
+  links: 'telegram',
+  consumeAction: 'actions',
+  actionsEnabled: 'actions',
+  replyInbox: 'replies',
+  repliesEnabled: 'replies',
+  media: 'replies',
 } as const
 
 export type ClientMethod = keyof typeof METHOD_OWNERS

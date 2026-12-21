@@ -731,6 +731,7 @@ export async function sendNotification(options: {
                 ? { skipped: plans.flatMap((plan) => plan.skipped) }
                 : {}),
               ...(issued ? { actionLinksBySubject: issued.linksBySubject } : {}),
+              ...(issued && options.features.includes('replies') ? { smsActionReply: true } : {}),
             }),
             options.input.actorSubjectId ?? null,
             options.input.tenantId ?? null,

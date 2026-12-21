@@ -9,10 +9,10 @@ Selecting `replies` migrates `notivora_reply_windows` and `notivora_inbound_mess
 `expectsReply` is accepted only when `replies` is selected. Otherwise `send` throws `FEATURE_NOT_ENABLED`.
 
 ```ts
-expectsReply?: { ttlSeconds?: number, policy?: 'first' | 'until_expiry', accept?: Array<'text' | 'audio'> }
+expectsReply?: { ttl?: string, ttlSeconds?: number, policy?: 'first' | 'until_expiry', accept?: Array<'text' | 'audio'> }
 ```
 
-Defaults: `ttlSeconds` 7 days, policy `first`, accept `['text']`. `expectsReply: true` uses those defaults.
+Defaults: `ttlSeconds` 7 days, policy `first`, accept `['text']`. `expectsReply: true` uses those defaults. `ttl` accepts `24h`, `30m`, `7d`, or `60s`. Pass `ttl` or `ttlSeconds`, not both.
 
 If the resolved recipient list has more than one subject, `send` throws `REPLY_REQUIRES_SINGLE_RECIPIENT` before insert. A single `to` is valid.
 
@@ -29,7 +29,7 @@ When `resend` or `ses` is also selected and the send includes email, NotiVora ge
 - Audio is rejected when `accept` does not include `audio`. An accepted audio reply stores the pointer only.
 - The inbound row uses correlation `in_app`.
 - Policy `first` sets the window to `answered` in the same transaction, before `onReply`.
-- `onReply({ notificationId, subjectId, correlation: 'in_app', text, media })` runs after the row is stored.
+- `onReply({ notificationId, subjectId, correlation: 'in_app', text, media })` runs after the row is stored. When `media` is present, `media.fetch()` returns the bytes to the host.
 - If `onReply` throws, the inbound row stays. The host callback must be idempotent. A second POST with policy `first` returns `REPLY_WINDOW_EXPIRED` and does not call again.
 
 Policy `until_expiry` keeps the window `open` until `expires_at` and calls `onReply` for each accepted post.

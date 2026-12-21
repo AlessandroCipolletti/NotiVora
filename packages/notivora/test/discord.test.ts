@@ -68,7 +68,7 @@ test('owner register then send posts the content once', async () => {
   })
   assert.equal(sent.status, 'sent')
   assert.equal(discord.requests.length, 1)
-  assert.equal(discord.requests[0]?.url, DISCORD_URL)
+  assert.equal(discord.requests[0]?.url, `${DISCORD_URL}?wait=true`)
   assert.equal(discord.requests[0]?.content, 'Invoice inv_1 is paid.')
   assert.deepEqual(discord.requests[0]?.keys, ['content'])
 
@@ -389,7 +389,7 @@ test('re-register posts to the new URL only', async () => {
     inline: { body: 'Hello' },
   })
   assert.equal(discord.requests.length, 1)
-  assert.equal(discord.requests[0]?.url, nextUrl)
+  assert.equal(discord.requests[0]?.url, `${nextUrl}?wait=true`)
 })
 
 test('an audience send posts Discord once for the tenant', async () => {
@@ -597,7 +597,7 @@ test('a discordapp.com webhook posts once', async () => {
   })
   assert.equal(sent.status, 'sent')
   assert.equal(discord.requests.length, 1)
-  assert.equal(discord.requests[0]?.url, legacyUrl)
+  assert.equal(discord.requests[0]?.url, `${legacyUrl}?wait=true`)
 })
 
 test('config.get reports discord configured and never returns the public key', async () => {
@@ -681,6 +681,64 @@ test('a signed Discord payload correlates to the open reply window', async () =>
   assert.equal(replies.calls[0]?.notificationId, sent.notificationId)
 })
 
+test('a Discord reply to the stored message id correlates as provider_thread', async () => {
+  const { handler, notifications, replies, databaseUrl } = await createNotivoraForTests({
+    features: ['in-app', 'discord', 'replies'],
+  })
+  await registerOwner(handler)
+  const sent = await notifications.send({
+    idempotencyKey: 'discord-thread',
+    tenantId: 'acme',
+    to: { subjectId: 'user-1' },
+    category: 'transactional',
+    channels: ['discord'],
+    inline: { body: 'Can you confirm?' },
+    expectsReply: { policy: 'until_expiry' },
+  })
+  await notifications.send({
+    idempotencyKey: 'discord-thread-other',
+    tenantId: 'acme',
+    to: { subjectId: 'user-2' },
+    category: 'transactional',
+    channels: ['discord'],
+    inline: { body: 'Other question?' },
+    expectsReply: { policy: 'until_expiry' },
+  })
+  const driver = await openDriver(databaseUrl)
+  let messageId = ''
+  try {
+    const row = await driver.get<{ provider_message_id: string | null }>(
+      `SELECT provider_message_id FROM notivora_deliveries WHERE notification_id = ? AND channel = 'discord'`,
+      [sent.notificationId],
+    )
+    messageId = row?.provider_message_id ?? ''
+  } finally {
+    await driver.close()
+  }
+  assert.ok(messageId)
+  const rawBody = JSON.stringify({
+    id: 'discord_thread_1',
+    type: 0,
+    content: 'Confirmed.',
+    message_reference: { message_id: messageId },
+  })
+  const timestamp = String(Math.floor(Date.now() / 1000))
+  const response = await handler(
+    new Request('http://notivora.local/notivora/webhooks/discord', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-signature-timestamp': timestamp,
+        'x-signature-ed25519': signDiscordTestRequest(timestamp, rawBody),
+      },
+      body: rawBody,
+    }),
+  )
+  assert.equal(response.status, 200)
+  assert.equal(replies.calls[0]?.correlation, 'provider_thread')
+  assert.equal(replies.calls[0]?.notificationId, sent.notificationId)
+})
+
 test('Discord content includes the action link', async () => {
   const { handler, notifications, discord } = await createNotivoraForTests({
     features: ['in-app', 'discord', 'actions'],
@@ -698,5 +756,5 @@ test('Discord content includes the action link', async () => {
   assert.equal(discord.requests.length, 1)
   assert.equal(discord.requests[0]?.content?.includes('Please approve.'), true)
   assert.equal(discord.requests[0]?.content?.includes('http://notivora.local/notivora/actions/'), true)
-  assert.deepEqual(discord.requests[0]?.keys, ['content'])
+  assert.equal(discord.requests[0]?.keys.includes('components'), true)
 })
