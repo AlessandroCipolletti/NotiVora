@@ -209,6 +209,10 @@ async function sendAndAssert(options: {
   await notifications.migrate()
   const doctor = await notifications.doctor()
   assertOmitsVonageSecret(JSON.stringify(doctor), options.secrets, 'doctor JSON')
+  const doctorReport = doctor as { ok?: unknown; vonageConfigured?: unknown }
+  if (doctorReport.ok !== true || doctorReport.vonageConfigured !== true) {
+    throw new Error('Vonage doctor is not ready for the live send')
+  }
   const sent = await notifications.send({
     idempotencyKey: `provider-live-vonage-${options.runId}`,
     to: { subjectId: 'provider-live', phone: options.destination },

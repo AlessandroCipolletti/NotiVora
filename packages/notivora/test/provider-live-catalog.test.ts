@@ -896,6 +896,21 @@ test('provider live Vonage SMS skips with no secrets and does not open a socket'
         ),
       /NOTIVORA_VONAGE_API_SECRET is present but invalid/,
     )
+    const missingFrom: string[] = []
+    console.log = (message?: unknown) => {
+      missingFrom.push(String(message ?? ''))
+    }
+    const missingFromCode = await runSuite(
+      { providers: ['vonage-sms'], scenarios: ['vonage-sms-verified-send'] },
+      {
+        NOTIVORA_VONAGE_API_KEY: 'vonagekey',
+        NOTIVORA_VONAGE_API_SECRET: 'vonage_test_secret',
+        NOTIVORA_PROVIDER_LIVE_VONAGE_TO: FAKE_VONAGE_TO,
+      },
+    )
+    assert.equal(missingFromCode, 0)
+    assert.equal(missingFrom[0]?.includes('NOTIVORA_VONAGE_SMS_FROM'), true)
+    assert.equal(missingFrom.join('\n').includes('vonage_test_secret'), false)
   } finally {
     console.log = originalLog
     globalThis.fetch = originalFetch
@@ -1032,6 +1047,32 @@ test('provider live SMTP capture skips with no secrets and does not open a socke
         ),
       /NOTIVORA_PROVIDER_LIVE_SMTP_TO is present but invalid/,
     )
+    await assert.rejects(
+      () =>
+        runSuite(
+          { providers: ['smtp'], scenarios: ['smtp-capture-send'] },
+          {
+            NOTIVORA_PROVIDER_LIVE_SMTP_URL: 'smtp://user@sandbox.smtp.mailtrap.io:2525',
+            NOTIVORA_EMAIL_FROM: 'suite@example.com',
+            NOTIVORA_PROVIDER_LIVE_SMTP_TO: FAKE_SMTP_TO,
+          },
+        ),
+      /NOTIVORA_PROVIDER_LIVE_SMTP_URL is present but invalid/,
+    )
+    const missingFrom: string[] = []
+    console.log = (message?: unknown) => {
+      missingFrom.push(String(message ?? ''))
+    }
+    const missingFromCode = await runSuite(
+      { providers: ['smtp'], scenarios: ['smtp-capture-send'] },
+      {
+        NOTIVORA_PROVIDER_LIVE_SMTP_URL: 'smtp://user:secret@sandbox.smtp.mailtrap.io:2525',
+        NOTIVORA_PROVIDER_LIVE_SMTP_TO: FAKE_SMTP_TO,
+      },
+    )
+    assert.equal(missingFromCode, 0)
+    assert.equal(missingFrom[0]?.includes('NOTIVORA_EMAIL_FROM'), true)
+    assert.equal(missingFrom.join('\n').includes('smtp://'), false)
   } finally {
     console.log = originalLog
     globalThis.fetch = originalFetch
@@ -1084,6 +1125,14 @@ test('provider live Discord webhook skips with no secrets and does not open a so
         runSuite(
           { providers: ['discord'], scenarios: ['discord-webhook-send'] },
           { NOTIVORA_PROVIDER_LIVE_DISCORD_WEBHOOK_URL: 'https://discord.com/' },
+        ),
+      /NOTIVORA_PROVIDER_LIVE_DISCORD_WEBHOOK_URL is present but invalid/,
+    )
+    await assert.rejects(
+      () =>
+        runSuite(
+          { providers: ['discord'], scenarios: ['discord-webhook-send'] },
+          { NOTIVORA_PROVIDER_LIVE_DISCORD_WEBHOOK_URL: 'https://user:pass@discord.com/api/webhooks/1/secret' },
         ),
       /NOTIVORA_PROVIDER_LIVE_DISCORD_WEBHOOK_URL is present but invalid/,
     )

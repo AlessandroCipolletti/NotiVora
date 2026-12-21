@@ -60,7 +60,7 @@ export async function runSmtpCaptureSend(env: NodeJS.ProcessEnv = process.env): 
   const smtpUrl = envValue(env, 'NOTIVORA_PROVIDER_LIVE_SMTP_URL')
   const destination = envValue(env, 'NOTIVORA_PROVIDER_LIVE_SMTP_TO')
   const target = smtpLiveTarget(smtpUrl)
-  if (!target.username) {
+  if (!target.username || !target.password) {
     throw new Error('refusing an SMTP URL that is not a capture smtp or smtps URL')
   }
   assertSmtpLiveDestination(destination, destination)
@@ -236,6 +236,10 @@ async function sendAndAssert(options: {
   await notifications.migrate()
   const doctor = await notifications.doctor()
   assertOmitsSmtpUrl(JSON.stringify(doctor), options.smtpUrl, 'doctor JSON')
+  const doctorReport = doctor as { ok?: unknown; smtpConfigured?: unknown }
+  if (doctorReport.ok !== true || doctorReport.smtpConfigured !== true) {
+    throw new Error('SMTP doctor is not ready for the live send')
+  }
   const sent = await notifications.send({
     idempotencyKey: `provider-live-smtp-${options.runId}`,
     to: { subjectId: 'provider-live', email: options.destination },

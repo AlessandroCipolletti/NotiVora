@@ -259,6 +259,7 @@ export function smtpLiveTarget(value: string): {
   port: number
   secure: boolean
   username: string
+  password: string
 } {
   if (!isSmtpLiveUrl(value)) {
     throw new Error('refusing an SMTP URL that is not a capture smtp or smtps URL')
@@ -266,16 +267,23 @@ export function smtpLiveTarget(value: string): {
   const parsed = new URL(value)
   const secure = parsed.protocol.replace(':', '').toLowerCase() === 'smtps'
   let username = ''
+  let password = ''
   try {
     username = decodeURIComponent(parsed.username)
   } catch {
     username = ''
+  }
+  try {
+    password = decodeURIComponent(parsed.password)
+  } catch {
+    password = ''
   }
   return {
     host: parsed.hostname,
     port: parsed.port ? Number(parsed.port) : secure ? 465 : 587,
     secure,
     username,
+    password,
   }
 }
 
@@ -382,7 +390,11 @@ export function invalidSecretReason(env: NodeJS.ProcessEnv, keys: readonly strin
     return 'NOTIVORA_PROVIDER_LIVE_DISCORD_WEBHOOK_URL is present but invalid'
   }
   const smtp = envValue(env, 'NOTIVORA_PROVIDER_LIVE_SMTP_URL')
-  if (check('NOTIVORA_PROVIDER_LIVE_SMTP_URL') && smtp && (!isSmtpLiveUrl(smtp) || smtpLiveTarget(smtp).username === '')) {
+  if (
+    check('NOTIVORA_PROVIDER_LIVE_SMTP_URL') &&
+    smtp &&
+    (!isSmtpLiveUrl(smtp) || smtpLiveTarget(smtp).username === '' || smtpLiveTarget(smtp).password === '')
+  ) {
     return 'NOTIVORA_PROVIDER_LIVE_SMTP_URL is present but invalid'
   }
   const smtpTo = envValue(env, 'NOTIVORA_PROVIDER_LIVE_SMTP_TO')

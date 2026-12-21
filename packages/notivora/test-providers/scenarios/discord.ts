@@ -205,6 +205,10 @@ async function sendAndAssert(options: {
   assertOmitsWebhook(JSON.stringify(listed), options.webhookUrl, 'list JSON')
   const doctor = await notifications.doctor()
   assertOmitsWebhook(JSON.stringify(doctor), options.webhookUrl, 'doctor JSON')
+  const doctorReport = doctor as { ok?: unknown }
+  if (doctorReport.ok !== true) {
+    throw new Error('Discord doctor is not ready for the live send')
+  }
   const sent = await notifications.send({
     idempotencyKey: `provider-live-discord-${options.runId}`,
     to: { subjectId: 'provider-live' },
