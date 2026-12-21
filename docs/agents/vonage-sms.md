@@ -1,6 +1,6 @@
 # Vonage SMS
 
-Feature `vonage-sms` sends SMS with `fetch` to `POST https://rest.nexmo.com/sms/json`. Do not add the `vonage` npm package. `POST /notivora/webhooks/vonage` is mounted when `vonage-sms` is selected. `POST /notivora/webhooks/vonage/:tenantId` is the workspace path. The routes do not use `authenticate`. The signature is a Bearer JWT signed with the API secret. A missing or invalid signature is 401 `INBOUND_SIGNATURE_INVALID` and writes nothing. When `replies` is also selected, a signed inbound SMS correlates to the open reply window for that phone.
+Feature `vonage-sms` sends SMS with `fetch` to `POST https://rest.nexmo.com/sms/json`. Notification SMS does not need the `vonage` npm package. `POST /notivora/webhooks/vonage` is mounted when `vonage-sms` is selected. `POST /notivora/webhooks/vonage/:tenantId` is the workspace path. The routes do not use `authenticate`. The signature is a Bearer JWT signed with the API secret. A missing or invalid signature is 401 `INBOUND_SIGNATURE_INVALID` and writes nothing. When `replies` is also selected, a signed inbound SMS correlates to the open reply window for that phone.
 
 The API key is `NOTIVORA_VONAGE_API_KEY`. The API secret is `NOTIVORA_VONAGE_API_SECRET`. `From` is `NOTIVORA_VONAGE_SMS_FROM`. Read each value from the install secret, then the environment. The send input cannot override `From`. Never log the secret. Doctor reports `vonageConfigured` and never includes the secret.
 

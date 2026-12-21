@@ -42,12 +42,12 @@ Personal and multi-workspace installs are documented at `docs/agents/deployment-
 - [Doctor](docs/agents/doctor.md)
 - [CLI](docs/reference/cli.md)
 
-## Stop list
+## Host boundary
 
-- Do not create notification tables.
-- Do not call a provider from the host.
-- Do not loop `send` for members.
-- Do not mark a feature tested in the host app.
+NotiVora stores notifications, deliveries, inbox items, device tokens, and push subscriptions. The host may add its own tables, routes, and UI.
+Notification delivery goes through NotiVora. The host may still call a provider for work outside that delivery.
+Fan-out uses `audience` when `audiences` is selected.
+Read `tested` in `capabilities.json`. The host app does not mark a feature tested.
 
 ## ADRs
 

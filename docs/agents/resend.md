@@ -1,6 +1,6 @@
 # Resend
 
-Feature `resend` sends email with `fetch` to `POST https://api.resend.com/emails`. Do not add the `resend` npm package. Preset `transactional-email` is tested.
+Feature `resend` sends email with `fetch` to `POST https://api.resend.com/emails`. Notification mail does not need the `resend` npm package. Preset `transactional-email` is tested.
 
 `from` is `NOTIVORA_EMAIL_FROM`. The API key is `NOTIVORA_RESEND_API_KEY`. Read each send credential from the install secret, then the environment. The webhook secret is `NOTIVORA_RESEND_WEBHOOK_SECRET`. The install callback path reads that secret from the install secret, then the environment. Never log the key or the webhook secret. Doctor reports `resendConfigured` and never includes the key.
 

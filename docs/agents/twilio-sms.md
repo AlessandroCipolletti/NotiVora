@@ -1,6 +1,6 @@
 # Twilio SMS
 
-Feature `twilio-sms` sends SMS with `fetch` to `POST https://api.twilio.com/2010-04-01/Accounts/<sid>/Messages.json`. Do not add the `twilio` npm package. `POST /notivora/webhooks/twilio` is mounted when `twilio-sms` is selected. `POST /notivora/webhooks/twilio/:tenantId` is the workspace path. The routes do not use `authenticate`.
+Feature `twilio-sms` sends SMS with `fetch` to `POST https://api.twilio.com/2010-04-01/Accounts/<sid>/Messages.json`. Notification SMS does not need the `twilio` npm package. `POST /notivora/webhooks/twilio` is mounted when `twilio-sms` is selected. `POST /notivora/webhooks/twilio/:tenantId` is the workspace path. The routes do not use `authenticate`.
 
 The account SID is `NOTIVORA_TWILIO_ACCOUNT_SID`. The auth token is `NOTIVORA_TWILIO_AUTH_TOKEN`. `From` is `NOTIVORA_TWILIO_SMS_FROM`. Read each value from the install secret, then the environment. The send input cannot override `From`. Never log the token. Doctor reports `twilioConfigured` and never includes the token.
 

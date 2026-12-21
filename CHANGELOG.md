@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Align remaining agent copy, preset pages, README, and integration hints with the host boundary so a host may keep its own tables, routes, UI, and unrelated provider SDKs.
+- Rewrite agent stop lists as a host boundary so a host may add its own tables, routes, and UI beside NotiVora delivery.
 - Replace library-specific host helpers with generic identity-mail and notice hooks, and describe NotiVora as a standalone delivery library.
 - Put shared feature env keys, secrets, and webhook paths on one configure page, drop the repeated Configure blocks, and generate `llms-full.txt` with the unique agent-page text.
 - Reuse one driver per database URL for Postgres, MySQL, a SQLite file, and a named in-memory database. Add `close()` so a host can shut that driver down. Anonymous `sqlite::memory:` still opens and closes a connection per operation.

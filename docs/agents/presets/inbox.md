@@ -24,9 +24,9 @@ Migrate creates these tables:
 
 `notivora_preferences` is not created.
 
-## Host tables not to create
+## Delivery tables NotiVora already stores
 
-Do not create these host tables:
+NotiVora already stores these delivery tables. Other host tables are fine:
 
 - `notifications`
 - `deliveries`
@@ -70,20 +70,18 @@ import { createNotivoraForTests } from 'notivora/testing'
 const { notifications, handler, capture } = await createNotivoraForTests({ features: 'inbox' })
 ```
 
-Host tests use this helper. Do not mock `fetch`. The helper uses in-memory SQLite, calls `migrate()`, and needs no network and no env secrets. The handler reads `x-subject-id`.
+Host tests use this helper. The helper already covers `fetch`. It uses in-memory SQLite, calls `migrate()`, and needs no network and no env secrets. The handler reads `x-subject-id`.
 
-## Bridges
+## Host helpers
 
 A host may call `send` from its own code.
 
-## Stop list
+## Host boundary
 
-- Do not add a host table for notifications, deliveries, inbox items, device tokens, or push subscriptions.
-- Do not add a direct dependency on nodemailer, resend, the AWS SES client, twilio, vonage, or web-push in the host.
-- Do not write provider webhook signature checks in the host.
-- Do not build a settings UI inside this package.
-- Do not publish the package.
-- Do not add an email provider for this preset.
+- NotiVora already stores notifications, deliveries, inbox items, device tokens, and push subscriptions. The host may add its own tables, routes, and UI.
+- Notification delivery and provider webhook signatures go through NotiVora. The host may still depend on a provider SDK for work outside that delivery.
+- The host may build a settings page, inbox UI, and its own routes. NotiVora does not ship those.
+- Preset `inbox` is in-app only. Choose another preset to add email.
 
 ## Configure
 

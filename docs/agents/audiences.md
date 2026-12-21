@@ -36,7 +36,7 @@ The idempotency key stays on the notification. Unique deliveries are `(notificat
 
 If actor exclusion leaves nobody, send stores the notification with no deliveries and returns `suppressed`. The idempotency key is consumed.
 
-Do not loop `send` per member.
+Fan-out uses `audience`. A host `send` loop per member is unnecessary.
 
 ## Revoke
 

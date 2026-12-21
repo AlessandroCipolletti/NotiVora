@@ -14,7 +14,7 @@ NotiVora is a library inside the host application. These are non-goals:
 - Per-user Slack OAuth
 - Live progress streams
 - A template editor
-- A second member table. Audiences resolve members through a host hook.
+- A NotiVora member list. Audiences resolve members through a host hook. The host keeps its own membership tables.
 - Reply interpretation
 - Stored audio bytes
 - Replacing the host's live websocket stream

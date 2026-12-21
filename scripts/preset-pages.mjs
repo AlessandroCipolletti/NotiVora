@@ -8,12 +8,10 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
 const HOST_TABLES = ['notifications', 'deliveries', 'inbox_items', 'device_tokens', 'push_subscriptions']
 
-const STOP_LIST = [
-  'Do not add a host table for notifications, deliveries, inbox items, device tokens, or push subscriptions.',
-  'Do not add a direct dependency on nodemailer, resend, the AWS SES client, twilio, vonage, or web-push in the host.',
-  'Do not write provider webhook signature checks in the host.',
-  'Do not build a settings UI inside this package.',
-  'Do not publish the package.',
+const HOST_BOUNDARY = [
+  'NotiVora already stores notifications, deliveries, inbox items, device tokens, and push subscriptions. The host may add its own tables, routes, and UI.',
+  'Notification delivery and provider webhook signatures go through NotiVora. The host may still depend on a provider SDK for work outside that delivery.',
+  'The host may build a settings page, inbox UI, and its own routes. NotiVora does not ship those.',
 ]
 
 export const GENERATED_PRESETS = ['inbox', 'transactional-email', 'product', 'workspace', 'interactive', 'all']
@@ -64,7 +62,7 @@ function extraText(preset) {
     return 'This preset adds Resend mail, templates, and preferences to the inbox.'
   }
   if (preset === 'interactive') {
-    return 'This preset adds `actions` and `replies` to `workspace`. Templates stay code objects from `defineTemplates`. A question to one person uses `expectsReply`. A button any owner may press uses `actions`. Do not loop `send` per member.'
+    return 'This preset adds `actions` and `replies` to `workspace`. Templates stay code objects from `defineTemplates`. A question to one person uses `expectsReply`. A button any owner may press uses `actions`. Fan-out uses `audience` when `audiences` is selected.'
   }
   if (preset === 'workspace') {
     return 'This preset adds `audiences` to `product`. Templates stay code objects from `defineTemplates`.'
@@ -104,7 +102,7 @@ await notifications.send({
 A host identity flow may assign \`sendMail\` with \`createIdentitySendMail\`. See [identity mail](../identity-mail.md). The host still issues the token. NotiVora only delivers.`
   }
   if (preset === 'interactive') {
-    return `Pass \`resolveTenantRecipients\`, a \`routing\` policy, \`onAction\`, and \`onReply\` on \`createNotivora\`. See [audiences](../audiences.md). See [actions](../actions.md). See [replies](../replies.md). A question to one person uses \`expectsReply\`. A button any owner may press uses \`actions\`. Do not loop \`send\` per member.
+    return `Pass \`resolveTenantRecipients\`, a \`routing\` policy, \`onAction\`, and \`onReply\` on \`createNotivora\`. See [audiences](../audiences.md). See [actions](../actions.md). See [replies](../replies.md). A question to one person uses \`expectsReply\`. A button any owner may press uses \`actions\`. Fan-out uses \`audience\` when \`audiences\` is selected.
 
 In-app replies work with this preset immediately. Email, SMS, Telegram, and WhatsApp replies need that extra feature and its webhook secret. This preset already includes Resend, so email replies work when \`NOTIVORA_RESEND_WEBHOOK_SECRET\` and \`NOTIVORA_REPLY_DOMAIN\` are set. \`expectsReply\` with an audience throws \`REPLY_REQUIRES_SINGLE_RECIPIENT\`. Selecting \`telegram\`, \`twilio-sms\`, \`twilio-whatsapp\`, or \`ses\` is optional.
 
@@ -148,7 +146,7 @@ await notifications.send({
 \`\`\``
   }
   if (preset === 'all') {
-    return `Pass a \`routing\` policy, \`resolveTenantRecipients\`, \`onAction\`, and \`onReply\` on \`createNotivora\`. Do not treat this page as a tested install.
+    return `Pass a \`routing\` policy, \`resolveTenantRecipients\`, \`onAction\`, and \`onReply\` on \`createNotivora\`. This page is not a tested install.
 
 \`\`\`ts
 await notifications.send({
@@ -181,7 +179,7 @@ import { createNotivoraForTests } from 'notivora/testing'
 const { notifications, handler, capture } = await createNotivoraForTests({ features: 'inbox' })
 \`\`\`
 
-Host tests use this helper. Do not mock \`fetch\`. The helper uses in-memory SQLite, calls \`migrate()\`, and needs no network and no env secrets. The handler reads \`x-subject-id\`.`
+Host tests use this helper. The helper already covers \`fetch\`. It uses in-memory SQLite, calls \`migrate()\`, and needs no network and no env secrets. The handler reads \`x-subject-id\`.`
   }
   if (preset === 'transactional-email') {
     return `\`\`\`ts
@@ -192,7 +190,7 @@ const { notifications, handler, capture, resend } = await createNotivoraForTests
 })
 \`\`\`
 
-Host tests use this helper. Do not mock a live Resend socket. The helper uses a fake \`fetch\`.`
+Host tests use this helper. The helper uses a fake \`fetch\`.`
   }
   if (preset === 'interactive') {
     return `\`\`\`ts
@@ -218,7 +216,7 @@ const { notifications, handler } = await createNotivoraForTests({
 })
 \`\`\`
 
-Host tests use this helper. Do not mock a live Resend socket. The helper uses a fake \`fetch\`.`
+Host tests use this helper. The helper uses a fake \`fetch\`.`
   }
   if (preset === 'workspace') {
     return `\`\`\`ts
@@ -234,7 +232,7 @@ const { notifications, handler } = await createNotivoraForTests({
 })
 \`\`\`
 
-Host tests use this helper. Do not mock a live Resend socket. The helper uses a fake \`fetch\`.`
+Host tests use this helper. The helper uses a fake \`fetch\`.`
   }
   if (preset === 'all') {
     return `\`\`\`ts
@@ -256,7 +254,7 @@ const { notifications, handler } = await createNotivoraForTests({
 })
 \`\`\`
 
-Host tests use this helper. Do not mock a live Resend socket. The helper uses a fake \`fetch\`.`
+Host tests use this helper. The helper uses a fake \`fetch\`.`
 }
 
 function bridgesText(preset) {
@@ -272,20 +270,22 @@ function bridgesText(preset) {
   return 'A host may pass a notice helper from `notivora/types`. See [host notices](../host-notices.md).'
 }
 
-function stopList(preset) {
-  if (preset === 'inbox') return [...STOP_LIST, 'Do not add an email provider for this preset.']
-  if (preset === 'transactional-email') return [...STOP_LIST, 'Do not add a second mailer beside NotiVora.']
+function hostBoundary(preset) {
+  if (preset === 'inbox') return [...HOST_BOUNDARY, 'Preset `inbox` is in-app only. Choose another preset to add email.']
+  if (preset === 'transactional-email') {
+    return [...HOST_BOUNDARY, 'Notification mail for this preset goes through NotiVora. The host may still send other mail outside that path.']
+  }
   if (preset === 'interactive') {
     return [
-      ...STOP_LIST,
-      'Do not loop `send` per member. Use `audience` when `audiences` is selected.',
+      ...HOST_BOUNDARY,
+      'Fan-out uses `audience` when `audiences` is selected.',
       'A question to one person uses `expectsReply`. A button any owner may press uses `actions`.',
     ]
   }
   if (preset === 'workspace') {
-    return [...STOP_LIST, 'Do not loop `send` per member. Use `audience` when `audiences` is selected.']
+    return [...HOST_BOUNDARY, 'Fan-out uses `audience` when `audiences` is selected.']
   }
-  return STOP_LIST
+  return HOST_BOUNDARY
 }
 
 function tableNotes(preset, lists) {
@@ -324,9 +324,9 @@ Migrate creates these tables:
 
 ${bullets(lists.tables)}${tableNotes(preset, lists)}
 
-## Host tables not to create
+## Delivery tables NotiVora already stores
 
-Do not create these host tables:
+NotiVora already stores these delivery tables. Other host tables are fine:
 
 ${bullets(HOST_TABLES)}
 
@@ -346,13 +346,13 @@ ${sendExample(preset)}
 
 ${helperExample(preset)}
 
-## Bridges
+## Host helpers
 
 ${bridgesText(preset)}
 
-## Stop list
+## Host boundary
 
-${stopList(preset).map((line) => `- ${line}`).join('\n')}
+${hostBoundary(preset).map((line) => `- ${line}`).join('\n')}
 
 ## Configure
 

@@ -1,6 +1,6 @@
 # Brevo
 
-Feature `brevo` sends email with `fetch` to `POST https://api.brevo.com/v3/smtp/email`. Do not add a Brevo SDK. It is send-only. There is no Brevo webhook route in this step.
+Feature `brevo` sends email with `fetch` to `POST https://api.brevo.com/v3/smtp/email`. Notification mail does not need a Brevo SDK. It is send-only. There is no Brevo webhook route in this step.
 
 `from` is `NOTIVORA_EMAIL_FROM`. Optional sender name is `NOTIVORA_EMAIL_FROM_NAME`. The API key is `NOTIVORA_BREVO_API_KEY`. Read each value from the install secret, then the environment. Never log the key. Doctor reports `brevoConfigured` and never includes the key.
 

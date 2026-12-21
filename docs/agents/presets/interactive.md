@@ -2,7 +2,7 @@
 
 Status: `tested`.
 
-This preset adds `actions` and `replies` to `workspace`. Templates stay code objects from `defineTemplates`. A question to one person uses `expectsReply`. A button any owner may press uses `actions`. Do not loop `send` per member.
+This preset adds `actions` and `replies` to `workspace`. Templates stay code objects from `defineTemplates`. A question to one person uses `expectsReply`. A button any owner may press uses `actions`. Fan-out uses `audience` when `audiences` is selected.
 
 ## Feature ids
 
@@ -39,9 +39,9 @@ Migrate creates these tables:
 
 `routing` adds no table. `audiences` adds no table.
 
-## Host tables not to create
+## Delivery tables NotiVora already stores
 
-Do not create these host tables:
+NotiVora already stores these delivery tables. Other host tables are fine:
 
 - `notifications`
 - `deliveries`
@@ -88,7 +88,7 @@ Do not create these host tables:
 
 ## Send
 
-Pass `resolveTenantRecipients`, a `routing` policy, `onAction`, and `onReply` on `createNotivora`. See [audiences](../audiences.md). See [actions](../actions.md). See [replies](../replies.md). A question to one person uses `expectsReply`. A button any owner may press uses `actions`. Do not loop `send` per member.
+Pass `resolveTenantRecipients`, a `routing` policy, `onAction`, and `onReply` on `createNotivora`. See [audiences](../audiences.md). See [actions](../actions.md). See [replies](../replies.md). A question to one person uses `expectsReply`. A button any owner may press uses `actions`. Fan-out uses `audience` when `audiences` is selected.
 
 In-app replies work with this preset immediately. Email, SMS, Telegram, and WhatsApp replies need that extra feature and its webhook secret. This preset already includes Resend, so email replies work when `NOTIVORA_RESEND_WEBHOOK_SECRET` and `NOTIVORA_REPLY_DOMAIN` are set. `expectsReply` with an audience throws `REPLY_REQUIRES_SINGLE_RECIPIENT`. Selecting `telegram`, `twilio-sms`, `twilio-whatsapp`, or `ses` is optional.
 
@@ -145,20 +145,18 @@ const { notifications, handler } = await createNotivoraForTests({
 })
 ```
 
-Host tests use this helper. Do not mock a live Resend socket. The helper uses a fake `fetch`.
+Host tests use this helper. The helper uses a fake `fetch`.
 
-## Bridges
+## Host helpers
 
 A host may map an owner notice with `ownerNotice`. A host may map a finished job with `actorNotice`. See [host notices](../host-notices.md).
 
-## Stop list
+## Host boundary
 
-- Do not add a host table for notifications, deliveries, inbox items, device tokens, or push subscriptions.
-- Do not add a direct dependency on nodemailer, resend, the AWS SES client, twilio, vonage, or web-push in the host.
-- Do not write provider webhook signature checks in the host.
-- Do not build a settings UI inside this package.
-- Do not publish the package.
-- Do not loop `send` per member. Use `audience` when `audiences` is selected.
+- NotiVora already stores notifications, deliveries, inbox items, device tokens, and push subscriptions. The host may add its own tables, routes, and UI.
+- Notification delivery and provider webhook signatures go through NotiVora. The host may still depend on a provider SDK for work outside that delivery.
+- The host may build a settings page, inbox UI, and its own routes. NotiVora does not ship those.
+- Fan-out uses `audience` when `audiences` is selected.
 - A question to one person uses `expectsReply`. A button any owner may press uses `actions`.
 
 ## Configure

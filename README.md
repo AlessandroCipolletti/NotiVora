@@ -4,7 +4,7 @@
 
 Self-hosted notification SDK. No NotiVora account and no hosted control plane.
 
-The host calls NotiVora with its own user ids and tenant ids, then calls `send`. Optional helpers cover identity mail, owner notices, actor notices, and member removal.
+The host calls NotiVora with its own user ids and tenant ids, then calls `send`. Optional helpers cover identity mail, owner notices, actor notices, and member removal. The host may add its own tables, routes, and UI. Notification delivery goes through NotiVora. The host may still use a provider for work outside that delivery. The `replaces` lists in `notivora.integration.json` mean NotiVora already covers that delivery path.
 
 The provider-live badge is the run that calls real provider APIs. A skipped job is not a live claim. Read `tested` with `providerLive` in [capabilities.json](docs/agents/capabilities.json).
 

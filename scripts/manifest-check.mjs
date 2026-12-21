@@ -63,10 +63,10 @@ const REQUIRED_LLMS_PHRASES = [
   'init --preset <name> --dry-run',
   'migrate',
   'doctor --json',
-  'Do not create notification tables.',
-  'Do not call a provider from the host.',
-  'Do not loop `send` for members.',
-  'Do not mark a feature tested in the host app.',
+  'The host may add its own tables, routes, and UI.',
+  'The host may still call a provider for work outside that delivery.',
+  'Fan-out uses `audience` when `audiences` is selected.',
+  'The host app does not mark a feature tested.',
   '`tested` is the fake suite. `providerLive` is the real API path.',
   'A skipped live path is not a fake-suite failure.',
   'A skipped GitHub job is not a passed live call.',
@@ -114,7 +114,7 @@ const REQUIRED_PRESET_PAGE_PHRASES = [
   'NOTIVORA_DATABASE_URL',
   'NOTIVORA_FEATURES=inbox',
   'createNotivoraForTests({ features: \'inbox\' })',
-  'Do not add an email provider for this preset.',
+  'Preset `inbox` is in-app only. Choose another preset to add email.',
   '## Configure',
 ]
 
@@ -128,6 +128,7 @@ const REQUIRED_TRANSACTIONAL_PAGE_PHRASES = [
   'NOTIVORA_EMAIL_FROM',
   'createIdentitySendMail',
   'createNotivoraForTests',
+  'Notification mail for this preset goes through NotiVora. The host may still send other mail outside that path.',
   '## Configure',
 ]
 
@@ -449,7 +450,7 @@ for (const phrase of [
   'AUDIENCE_AND_TO',
   'revokeUndelivered',
   'exceptActor',
-  'Do not loop `send` per member.',
+  'Fan-out uses `audience`.',
 ]) {
   if (!audiencesPage.includes(phrase)) fail(`audiences page must contain: ${phrase}`)
 }
@@ -498,7 +499,7 @@ for (const phrase of [
   'expectsReply: true',
   'A question to one person uses `expectsReply`',
   'A button any owner may press uses `actions`',
-  'Do not loop `send` per member',
+  'Fan-out uses `audience` when `audiences` is selected.',
   'In-app replies work with this preset immediately',
   'Email, SMS, Telegram, and WhatsApp replies need that extra feature and its webhook secret',
   'REPLY_REQUIRES_SINGLE_RECIPIENT',
@@ -842,7 +843,7 @@ for (const phrase of [
   'The host maps its admin check to `configureScope`.',
   'docs/agents/runtime-config.md',
   'docs/agents/deployment-modes.md',
-  'Do not build that page inside NotiVora.',
+  'The host may build that page. NotiVora does not ship it.',
 ]) {
   if (!skill.includes(phrase)) fail(`the skill Configure section must contain: ${phrase}`)
 }
@@ -941,6 +942,7 @@ for (const phrase of [
   'POST /notivora/webhooks/vonage/:tenantId',
   'POST /notivora/webhooks/slack/:tenantId',
   'POST /notivora/webhooks/discord/:tenantId',
+  'The host may build one that calls this API.',
 ]) {
   if (!runtimeConfig.includes(phrase)) fail(`runtime-config.md must contain: ${phrase}`)
 }
@@ -1052,7 +1054,7 @@ for (const relativePath of [
 for (const phrase of [
   'WHATSAPP_TEMPLATE_REQUIRED',
   'PROVIDER_GROUP_CONFLICT',
-  'Do not loop `send` per member.',
+  'Fan-out uses `audience` when `audiences` is selected.',
   'createNotivoraForTests',
   'notifications.close()',
 ]) {
@@ -1060,7 +1062,7 @@ for (const phrase of [
 }
 for (const preset of TESTED_PRESETS) {
   const page = readFileSync(path.join(root, 'docs/agents/presets', `${preset}.md`), 'utf8')
-  if (!page.includes('## Bridges')) fail(`${preset} preset page must contain a Bridges section.`)
+  if (!page.includes('## Host helpers')) fail(`${preset} preset page must contain a Host helpers section.`)
 }
 if (!Array.isArray(pkgJson.files) || !pkgJson.files.includes('llms.txt')) {
   fail('the npm package must ship llms.txt.')
@@ -1584,4 +1586,54 @@ for (const relative of scanFiles) {
   for (const name of FAMILY_NAMES) {
     if (text.includes(name)) fail(`${relative} must not name ${name}.`)
   }
+}
+
+const HOST_BOUNDARY_FILES = [
+  'README.md',
+  'skills/notivora/SKILL.md',
+  'llms.txt',
+  'llms-full.txt',
+  'packages/notivora/README.md',
+  'packages/notivora/llms.txt',
+  'scripts/preset-pages.mjs',
+  'scripts/llms-full.mjs',
+]
+walkScan('docs/agents', HOST_BOUNDARY_FILES)
+walkScan('docs/reference', HOST_BOUNDARY_FILES)
+if (existsSync(path.join(root, 'docs/limitations.md'))) HOST_BOUNDARY_FILES.push('docs/limitations.md')
+const OLD_HOST_STOP_PHRASES = [
+  '## Stop list',
+  '### Stop list',
+  'Host tables not to create',
+  'Do not create these host tables',
+  'Do not create notification tables.',
+  'Do not call a provider from the host.',
+  'Do not loop `send` for members.',
+  'Do not loop `send` per member',
+  'Do not add a host table for notifications',
+  'Do not add a direct dependency on nodemailer',
+  'Do not write provider webhook signature checks in the host.',
+  'Do not build a settings UI inside this package.',
+  'Do not publish the package.',
+  'Do not add an email provider for this preset.',
+  'Do not add a second mailer beside NotiVora.',
+  'Do not add the `resend` npm package',
+  'Do not add a Brevo SDK',
+  'Do not add the `twilio` npm package',
+  'Do not add the `vonage` npm package',
+  'Do not build that page inside NotiVora.',
+  'Do not mark a feature tested in the host app.',
+]
+for (const relative of HOST_BOUNDARY_FILES) {
+  if (!existsSync(path.join(root, relative))) continue
+  const text = readFileSync(path.join(root, relative), 'utf8')
+  for (const phrase of OLD_HOST_STOP_PHRASES) {
+    if (text.includes(phrase)) fail(`${relative} still uses the old host stop-list phrase: ${phrase}`)
+  }
+}
+if (!readFileSync(path.join(root, 'skills/notivora/SKILL.md'), 'utf8').includes('## Host boundary')) {
+  fail('the skill must contain a Host boundary section.')
+}
+if (!readFileSync(path.join(root, 'docs/agents/host-integration.md'), 'utf8').includes('The host may add its own tables, routes, and UI beside NotiVora delivery.')) {
+  fail('host-integration.md must say the host may add its own tables, routes, and UI.')
 }

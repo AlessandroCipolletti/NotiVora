@@ -20,6 +20,6 @@ export function inspectPackage(cwd: string): InspectReport {
     why: 'Suggest inbox. The host chooses transactional-email, product, workspace, or interactive, and may use the listed host helpers.',
     next: ['notivora init --preset inbox --dry-run', 'notivora migrate', 'notivora doctor --json'],
     bridges: [...HOST_HELPERS],
-    warning: 'Choose a preset before migrate. Never install all.',
+    warning: 'Choose a preset before migrate. Preset `all` is not the suggested install.',
   }
 }

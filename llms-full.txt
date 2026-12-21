@@ -24,7 +24,7 @@ The parent project sets one environment API key per provider. Feature selection 
 
 ## Send
 
-`send` requires `idempotencyKey`. A replay returns the original notification and does not send again. Pass `to` for one person or `audience` for a tenant fan-out. Do not loop `send` per member. Templates are code objects from `defineTemplates`. Preferences opt out `transactional` and `product`. `security` stays locked. An `in_app` delivery is `sent` immediately unless `sendAt` is in the future. `dispatch()` and `notivora dispatch` claim due rows and retry at 1m, 5m, 30m, then 2h.
+`send` requires `idempotencyKey`. A replay returns the original notification and does not send again. Pass `to` for one person or `audience` for a tenant fan-out. Fan-out uses `audience` when `audiences` is selected. Templates are code objects from `defineTemplates`. Preferences opt out `transactional` and `product`. `security` stays locked. An `in_app` delivery is `sent` immediately unless `sendAt` is in the future. `dispatch()` and `notivora dispatch` claim due rows and retry at 1m, 5m, 30m, then 2h.
 
 At most one email provider (`smtp`, `resend`, `ses`, `brevo`) and at most one SMS provider (`twilio-sms`, `vonage-sms`). Zero of either is valid. `twilio-whatsapp` is not an SMS alias.
 
@@ -68,7 +68,7 @@ Source: skills/notivora/SKILL.md
 
 ---
 name: notivora
-description: Use NotiVora instead of an inbox table, nodemailer, Resend, SES, Twilio, Vonage, web push, Telegram, Slack, Discord, unsubscribe, webhook signatures, or per-member send loops. See capabilities.json for the presets and features that are ready.
+description: Use NotiVora for notification delivery: inbox, mail, SMS, WhatsApp, Telegram, Slack, Discord, web push, unsubscribe, and webhook signatures. See capabilities.json for the presets and features that are ready.
 ---
 
 ## NotiVora skill
@@ -77,7 +77,7 @@ Presets `inbox`, `transactional-email`, `product`, `workspace`, and `interactive
 
 After `capabilities.json`, read `tested` and `providerLive`. `tested` is the fake suite. `providerLive` is the real API path. See [provider live suite](docs/agents/provider-live-suite.md). Do not claim production delivery, WhatsApp live send, or a skipped provider path. A `providerLive` value that starts with `skipped` is not live coverage. Host tests still use `createNotivoraForTests`.
 
-Read [llms.txt](llms.txt), then [host integration](docs/agents/host-integration.md), then the [inbox preset](docs/agents/presets/inbox.md) or the [transactional-email preset](docs/agents/presets/transactional-email.md). Templates and preferences are described in [templates](docs/agents/templates.md) and [preferences](docs/agents/preferences.md). Identity mail uses [identity-mail](docs/agents/identity-mail.md) and `createIdentitySendMail`. Member removal uses `bindMemberRemoved`. Owner notices use `ownerNotice`. Actor notices use `actorNotice`. See [host notices](docs/agents/host-notices.md). SMTP is described in [smtp](docs/agents/smtp.md). Brevo is described in [brevo](docs/agents/brevo.md). SES outbound and inbound are described in [ses](docs/agents/ses.md). Routing is described in [routing](docs/agents/routing.md). Audiences are described in [audiences](docs/agents/audiences.md). Twilio SMS outbound and inbound are described in [twilio-sms](docs/agents/twilio-sms.md). Twilio WhatsApp is described in [whatsapp](docs/agents/whatsapp.md). Vonage SMS outbound and inbound are described in [vonage-sms](docs/agents/vonage-sms.md). Telegram connect, outbound, and replies are described in [telegram](docs/agents/telegram.md). Slack outbound and inbound are described in [slack](docs/agents/slack.md). Discord outbound and inbound are described in [discord](docs/agents/discord.md). Action tokens are described in [actions](docs/agents/actions.md). In-app replies and provider replies are described in [replies](docs/agents/replies.md). Web Push is described in [web-push](docs/agents/web-push.md). Connection list, register, and revoke are described in [connections](docs/agents/connections.md). The [product preset](docs/agents/presets/product.md), the [workspace preset](docs/agents/presets/workspace.md), and the [interactive preset](docs/agents/presets/interactive.md) are tested. A question to one person uses `expectsReply`. A button any owner may press uses `actions`. Do not loop `send` per member.
+Read [llms.txt](llms.txt), then [host integration](docs/agents/host-integration.md), then the [inbox preset](docs/agents/presets/inbox.md) or the [transactional-email preset](docs/agents/presets/transactional-email.md). Templates and preferences are described in [templates](docs/agents/templates.md) and [preferences](docs/agents/preferences.md). Identity mail uses [identity-mail](docs/agents/identity-mail.md) and `createIdentitySendMail`. Member removal uses `bindMemberRemoved`. Owner notices use `ownerNotice`. Actor notices use `actorNotice`. See [host notices](docs/agents/host-notices.md). SMTP is described in [smtp](docs/agents/smtp.md). Brevo is described in [brevo](docs/agents/brevo.md). SES outbound and inbound are described in [ses](docs/agents/ses.md). Routing is described in [routing](docs/agents/routing.md). Audiences are described in [audiences](docs/agents/audiences.md). Twilio SMS outbound and inbound are described in [twilio-sms](docs/agents/twilio-sms.md). Twilio WhatsApp is described in [whatsapp](docs/agents/whatsapp.md). Vonage SMS outbound and inbound are described in [vonage-sms](docs/agents/vonage-sms.md). Telegram connect, outbound, and replies are described in [telegram](docs/agents/telegram.md). Slack outbound and inbound are described in [slack](docs/agents/slack.md). Discord outbound and inbound are described in [discord](docs/agents/discord.md). Action tokens are described in [actions](docs/agents/actions.md). In-app replies and provider replies are described in [replies](docs/agents/replies.md). Web Push is described in [web-push](docs/agents/web-push.md). Connection list, register, and revoke are described in [connections](docs/agents/connections.md). The [product preset](docs/agents/presets/product.md), the [workspace preset](docs/agents/presets/workspace.md), and the [interactive preset](docs/agents/presets/interactive.md) are tested. A question to one person uses `expectsReply`. A button any owner may press uses `actions`. Fan-out uses `audience` when `audiences` is selected.
 
 | Need | Preset | Status |
 |------|--------|--------|
@@ -100,21 +100,17 @@ Preset `all` is present and not tested. Other combinations of present features a
 - Read `docs/agents/runtime-config.md` and `docs/agents/deployment-modes.md` before writing host event toggles.
 - The host owns events, workspace on or off choices, recipients, and message content. Call `send` from host code.
 - Postgres, MySQL, a SQLite file, and a named in-memory URL reuse one driver per database URL. Call `notifications.close()` on shutdown.
-- Do not build that page inside NotiVora.
+- The host may build that page. NotiVora does not ship it.
 
-### Stop list
+### Host boundary
 
-- Do not add a host table for notifications, deliveries, inbox items, device tokens, or push subscriptions.
-- Do not add a direct dependency on nodemailer, resend, the AWS SES client, twilio, vonage, telegram, or web-push in the host.
-- Do not write provider webhook signature checks in the host.
-- Do not hand-roll an unsubscribe link or a mail retry loop.
-- Do not build a settings UI inside this package.
-- Do not add inbox UI components inside this package, or a chatbot that interprets reply text.
-- Do not add a second member directory beside the host tenancy.
-- Do not loop `send` per member. Use `audience` when `audiences` is selected.
+- NotiVora already stores notifications, deliveries, inbox items, device tokens, and push subscriptions. The host may add its own tables, routes, and UI.
+- Notification delivery, unsubscribe links, retries, and provider webhook signatures go through NotiVora. The host may still use a provider SDK for work outside that delivery.
+- The host may build a settings page, inbox UI, and its own routes. NotiVora does not ship those, and it does not interpret reply text.
+- Audiences resolve members through the host tenancy hook.
+- Fan-out uses `audience` when `audiences` is selected.
 - A question to one person uses `expectsReply`. A button any owner may press uses `actions`.
 - NotiVora does not send newsletters, APNs, FCM, or a template-editor UI.
-- Do not publish the package.
 
 ## Host integration
 
@@ -122,7 +118,7 @@ Source: docs/agents/host-integration.md
 
 ## Host integration
 
-The host keeps the database, auth, and UI. NotiVora keeps delivery. Subject id is the host user id. Tenant id is the host tenant id. The host maps its own ids onto those fields, then calls `send`.
+The host keeps the database, auth, and UI. NotiVora keeps delivery. Subject id is the host user id. Tenant id is the host tenant id. The host maps its own ids onto those fields, then calls `send`. The host may add its own tables, routes, and UI beside NotiVora delivery. The `replaces` lists in `notivora.integration.json` mean NotiVora already covers that delivery path.
 
 Mount `createNotivoraHandler({ notifications, authenticate, prefix })` on the host HTTP server. Default `prefix` is `/notivora`. Pass the same prefix as `httpPrefix` on `createNotivora` so List-Unsubscribe URLs and workspace webhook URLs match. Call `migrate()` yourself. `autoMigrate` defaults to false. Importing the package does not migrate. Postgres and MySQL reuse one pool per database URL for the life of the client. A SQLite file and a named in-memory URL reuse one connection. Call `notifications.close()` on shutdown. Anonymous `sqlite::memory:` still opens and closes a connection per operation.
 
@@ -213,9 +209,9 @@ Migrate creates these tables:
 
 `notivora_preferences` is not created.
 
-### Host tables not to create
+### Delivery tables NotiVora already stores
 
-Do not create these host tables:
+NotiVora already stores these delivery tables. Other host tables are fine:
 
 - `notifications`
 - `deliveries`
@@ -259,20 +255,18 @@ import { createNotivoraForTests } from 'notivora/testing'
 const { notifications, handler, capture } = await createNotivoraForTests({ features: 'inbox' })
 ```
 
-Host tests use this helper. Do not mock `fetch`. The helper uses in-memory SQLite, calls `migrate()`, and needs no network and no env secrets. The handler reads `x-subject-id`.
+Host tests use this helper. The helper already covers `fetch`. It uses in-memory SQLite, calls `migrate()`, and needs no network and no env secrets. The handler reads `x-subject-id`.
 
-### Bridges
+### Host helpers
 
 A host may call `send` from its own code.
 
-### Stop list
+### Host boundary
 
-- Do not add a host table for notifications, deliveries, inbox items, device tokens, or push subscriptions.
-- Do not add a direct dependency on nodemailer, resend, the AWS SES client, twilio, vonage, or web-push in the host.
-- Do not write provider webhook signature checks in the host.
-- Do not build a settings UI inside this package.
-- Do not publish the package.
-- Do not add an email provider for this preset.
+- NotiVora already stores notifications, deliveries, inbox items, device tokens, and push subscriptions. The host may add its own tables, routes, and UI.
+- Notification delivery and provider webhook signatures go through NotiVora. The host may still depend on a provider SDK for work outside that delivery.
+- The host may build a settings page, inbox UI, and its own routes. NotiVora does not ship those.
+- Preset `inbox` is in-app only. Choose another preset to add email.
 
 ### Configure
 
@@ -310,9 +304,9 @@ Migrate creates these tables:
 - `notivora_provider_events`
 - `notivora_preferences`
 
-### Host tables not to create
+### Delivery tables NotiVora already stores
 
-Do not create these host tables:
+NotiVora already stores these delivery tables. Other host tables are fine:
 
 - `notifications`
 - `deliveries`
@@ -368,20 +362,18 @@ const { notifications, handler, capture, resend } = await createNotivoraForTests
 })
 ```
 
-Host tests use this helper. Do not mock a live Resend socket. The helper uses a fake `fetch`.
+Host tests use this helper. The helper uses a fake `fetch`.
 
-### Bridges
+### Host helpers
 
 A host identity flow may assign `sendMail` with `createIdentitySendMail`. See [identity mail](docs/agents/identity-mail.md).
 
-### Stop list
+### Host boundary
 
-- Do not add a host table for notifications, deliveries, inbox items, device tokens, or push subscriptions.
-- Do not add a direct dependency on nodemailer, resend, the AWS SES client, twilio, vonage, or web-push in the host.
-- Do not write provider webhook signature checks in the host.
-- Do not build a settings UI inside this package.
-- Do not publish the package.
-- Do not add a second mailer beside NotiVora.
+- NotiVora already stores notifications, deliveries, inbox items, device tokens, and push subscriptions. The host may add its own tables, routes, and UI.
+- Notification delivery and provider webhook signatures go through NotiVora. The host may still depend on a provider SDK for work outside that delivery.
+- The host may build a settings page, inbox UI, and its own routes. NotiVora does not ship those.
+- Notification mail for this preset goes through NotiVora. The host may still send other mail outside that path.
 
 ### Configure
 
@@ -424,9 +416,9 @@ Migrate creates these tables:
 
 `routing` adds no table.
 
-### Host tables not to create
+### Delivery tables NotiVora already stores
 
-Do not create these host tables:
+NotiVora already stores these delivery tables. Other host tables are fine:
 
 - `notifications`
 - `deliveries`
@@ -494,19 +486,17 @@ const { notifications, handler } = await createNotivoraForTests({
 })
 ```
 
-Host tests use this helper. Do not mock a live Resend socket. The helper uses a fake `fetch`.
+Host tests use this helper. The helper uses a fake `fetch`.
 
-### Bridges
+### Host helpers
 
 A host may pass a notice helper from `notivora/types`. See [host notices](docs/agents/host-notices.md).
 
-### Stop list
+### Host boundary
 
-- Do not add a host table for notifications, deliveries, inbox items, device tokens, or push subscriptions.
-- Do not add a direct dependency on nodemailer, resend, the AWS SES client, twilio, vonage, or web-push in the host.
-- Do not write provider webhook signature checks in the host.
-- Do not build a settings UI inside this package.
-- Do not publish the package.
+- NotiVora already stores notifications, deliveries, inbox items, device tokens, and push subscriptions. The host may add its own tables, routes, and UI.
+- Notification delivery and provider webhook signatures go through NotiVora. The host may still depend on a provider SDK for work outside that delivery.
+- The host may build a settings page, inbox UI, and its own routes. NotiVora does not ship those.
 
 ### Configure
 
@@ -550,9 +540,9 @@ Migrate creates these tables:
 
 `routing` adds no table. `audiences` adds no table.
 
-### Host tables not to create
+### Delivery tables NotiVora already stores
 
-Do not create these host tables:
+NotiVora already stores these delivery tables. Other host tables are fine:
 
 - `notifications`
 - `deliveries`
@@ -626,20 +616,18 @@ const { notifications, handler } = await createNotivoraForTests({
 })
 ```
 
-Host tests use this helper. Do not mock a live Resend socket. The helper uses a fake `fetch`.
+Host tests use this helper. The helper uses a fake `fetch`.
 
-### Bridges
+### Host helpers
 
 A host may map an owner notice with `ownerNotice`. A host may map a finished job with `actorNotice`. See [host notices](docs/agents/host-notices.md).
 
-### Stop list
+### Host boundary
 
-- Do not add a host table for notifications, deliveries, inbox items, device tokens, or push subscriptions.
-- Do not add a direct dependency on nodemailer, resend, the AWS SES client, twilio, vonage, or web-push in the host.
-- Do not write provider webhook signature checks in the host.
-- Do not build a settings UI inside this package.
-- Do not publish the package.
-- Do not loop `send` per member. Use `audience` when `audiences` is selected.
+- NotiVora already stores notifications, deliveries, inbox items, device tokens, and push subscriptions. The host may add its own tables, routes, and UI.
+- Notification delivery and provider webhook signatures go through NotiVora. The host may still depend on a provider SDK for work outside that delivery.
+- The host may build a settings page, inbox UI, and its own routes. NotiVora does not ship those.
+- Fan-out uses `audience` when `audiences` is selected.
 
 ### Configure
 
@@ -651,7 +639,7 @@ Source: docs/agents/presets/interactive.md
 
 Status: `tested`.
 
-This preset adds `actions` and `replies` to `workspace`. Templates stay code objects from `defineTemplates`. A question to one person uses `expectsReply`. A button any owner may press uses `actions`. Do not loop `send` per member.
+This preset adds `actions` and `replies` to `workspace`. Templates stay code objects from `defineTemplates`. A question to one person uses `expectsReply`. A button any owner may press uses `actions`. Fan-out uses `audience` when `audiences` is selected.
 
 ### Feature ids
 
@@ -688,9 +676,9 @@ Migrate creates these tables:
 
 `routing` adds no table. `audiences` adds no table.
 
-### Host tables not to create
+### Delivery tables NotiVora already stores
 
-Do not create these host tables:
+NotiVora already stores these delivery tables. Other host tables are fine:
 
 - `notifications`
 - `deliveries`
@@ -737,7 +725,7 @@ Do not create these host tables:
 
 ### Send
 
-Pass `resolveTenantRecipients`, a `routing` policy, `onAction`, and `onReply` on `createNotivora`. See [audiences](docs/agents/audiences.md). See [actions](docs/agents/actions.md). See [replies](docs/agents/replies.md). A question to one person uses `expectsReply`. A button any owner may press uses `actions`. Do not loop `send` per member.
+Pass `resolveTenantRecipients`, a `routing` policy, `onAction`, and `onReply` on `createNotivora`. See [audiences](docs/agents/audiences.md). See [actions](docs/agents/actions.md). See [replies](docs/agents/replies.md). A question to one person uses `expectsReply`. A button any owner may press uses `actions`. Fan-out uses `audience` when `audiences` is selected.
 
 In-app replies work with this preset immediately. Email, SMS, Telegram, and WhatsApp replies need that extra feature and its webhook secret. This preset already includes Resend, so email replies work when `NOTIVORA_RESEND_WEBHOOK_SECRET` and `NOTIVORA_REPLY_DOMAIN` are set. `expectsReply` with an audience throws `REPLY_REQUIRES_SINGLE_RECIPIENT`. Selecting `telegram`, `twilio-sms`, `twilio-whatsapp`, or `ses` is optional.
 
@@ -794,20 +782,18 @@ const { notifications, handler } = await createNotivoraForTests({
 })
 ```
 
-Host tests use this helper. Do not mock a live Resend socket. The helper uses a fake `fetch`.
+Host tests use this helper. The helper uses a fake `fetch`.
 
-### Bridges
+### Host helpers
 
 A host may map an owner notice with `ownerNotice`. A host may map a finished job with `actorNotice`. See [host notices](docs/agents/host-notices.md).
 
-### Stop list
+### Host boundary
 
-- Do not add a host table for notifications, deliveries, inbox items, device tokens, or push subscriptions.
-- Do not add a direct dependency on nodemailer, resend, the AWS SES client, twilio, vonage, or web-push in the host.
-- Do not write provider webhook signature checks in the host.
-- Do not build a settings UI inside this package.
-- Do not publish the package.
-- Do not loop `send` per member. Use `audience` when `audiences` is selected.
+- NotiVora already stores notifications, deliveries, inbox items, device tokens, and push subscriptions. The host may add its own tables, routes, and UI.
+- Notification delivery and provider webhook signatures go through NotiVora. The host may still depend on a provider SDK for work outside that delivery.
+- The host may build a settings page, inbox UI, and its own routes. NotiVora does not ship those.
+- Fan-out uses `audience` when `audiences` is selected.
 - A question to one person uses `expectsReply`. A button any owner may press uses `actions`.
 
 ### Configure
@@ -863,9 +849,9 @@ Migrate creates these tables:
 
 `routing` adds no table. `audiences` adds no table.
 
-### Host tables not to create
+### Delivery tables NotiVora already stores
 
-Do not create these host tables:
+NotiVora already stores these delivery tables. Other host tables are fine:
 
 - `notifications`
 - `deliveries`
@@ -926,7 +912,7 @@ Do not create these host tables:
 
 ### Send
 
-Pass a `routing` policy, `resolveTenantRecipients`, `onAction`, and `onReply` on `createNotivora`. Do not treat this page as a tested install.
+Pass a `routing` policy, `resolveTenantRecipients`, `onAction`, and `onReply` on `createNotivora`. This page is not a tested install.
 
 ```ts
 await notifications.send({
@@ -950,17 +936,15 @@ const { notifications, handler } = await createNotivoraForTests({
 
 Host tests use this helper. Preset `all` is present and not tested.
 
-### Bridges
+### Host helpers
 
 A host may pass a notice helper from `notivora/types`. See [host notices](docs/agents/host-notices.md).
 
-### Stop list
+### Host boundary
 
-- Do not add a host table for notifications, deliveries, inbox items, device tokens, or push subscriptions.
-- Do not add a direct dependency on nodemailer, resend, the AWS SES client, twilio, vonage, or web-push in the host.
-- Do not write provider webhook signature checks in the host.
-- Do not build a settings UI inside this package.
-- Do not publish the package.
+- NotiVora already stores notifications, deliveries, inbox items, device tokens, and push subscriptions. The host may add its own tables, routes, and UI.
+- Notification delivery and provider webhook signatures go through NotiVora. The host may still depend on a provider SDK for work outside that delivery.
+- The host may build a settings page, inbox UI, and its own routes. NotiVora does not ship those.
 
 ### Configure
 
@@ -1003,7 +987,7 @@ Source: docs/agents/resend.md
 
 ## Resend
 
-Feature `resend` sends email with `fetch` to `POST https://api.resend.com/emails`. Do not add the `resend` npm package. Preset `transactional-email` is tested.
+Feature `resend` sends email with `fetch` to `POST https://api.resend.com/emails`. Notification mail does not need the `resend` npm package. Preset `transactional-email` is tested.
 
 `from` is `NOTIVORA_EMAIL_FROM`. The API key is `NOTIVORA_RESEND_API_KEY`. Read each send credential from the install secret, then the environment. The webhook secret is `NOTIVORA_RESEND_WEBHOOK_SECRET`. The install callback path reads that secret from the install secret, then the environment. Never log the key or the webhook secret. Doctor reports `resendConfigured` and never includes the key.
 
@@ -1089,7 +1073,7 @@ Source: docs/agents/brevo.md
 
 ## Brevo
 
-Feature `brevo` sends email with `fetch` to `POST https://api.brevo.com/v3/smtp/email`. Do not add a Brevo SDK. It is send-only. There is no Brevo webhook route in this step.
+Feature `brevo` sends email with `fetch` to `POST https://api.brevo.com/v3/smtp/email`. Notification mail does not need a Brevo SDK. It is send-only. There is no Brevo webhook route in this step.
 
 `from` is `NOTIVORA_EMAIL_FROM`. Optional sender name is `NOTIVORA_EMAIL_FROM_NAME`. The API key is `NOTIVORA_BREVO_API_KEY`. Read each value from the install secret, then the environment. Never log the key. Doctor reports `brevoConfigured` and never includes the key.
 
@@ -1132,7 +1116,7 @@ Source: docs/agents/twilio-sms.md
 
 ## Twilio SMS
 
-Feature `twilio-sms` sends SMS with `fetch` to `POST https://api.twilio.com/2010-04-01/Accounts/<sid>/Messages.json`. Do not add the `twilio` npm package. `POST /notivora/webhooks/twilio` is mounted when `twilio-sms` is selected. `POST /notivora/webhooks/twilio/:tenantId` is the workspace path. The routes do not use `authenticate`.
+Feature `twilio-sms` sends SMS with `fetch` to `POST https://api.twilio.com/2010-04-01/Accounts/<sid>/Messages.json`. Notification SMS does not need the `twilio` npm package. `POST /notivora/webhooks/twilio` is mounted when `twilio-sms` is selected. `POST /notivora/webhooks/twilio/:tenantId` is the workspace path. The routes do not use `authenticate`.
 
 The account SID is `NOTIVORA_TWILIO_ACCOUNT_SID`. The auth token is `NOTIVORA_TWILIO_AUTH_TOKEN`. `From` is `NOTIVORA_TWILIO_SMS_FROM`. Read each value from the install secret, then the environment. The send input cannot override `From`. Never log the token. Doctor reports `twilioConfigured` and never includes the token.
 
@@ -1174,7 +1158,7 @@ Source: docs/agents/vonage-sms.md
 
 ## Vonage SMS
 
-Feature `vonage-sms` sends SMS with `fetch` to `POST https://rest.nexmo.com/sms/json`. Do not add the `vonage` npm package. `POST /notivora/webhooks/vonage` is mounted when `vonage-sms` is selected. `POST /notivora/webhooks/vonage/:tenantId` is the workspace path. The routes do not use `authenticate`. The signature is a Bearer JWT signed with the API secret. A missing or invalid signature is 401 `INBOUND_SIGNATURE_INVALID` and writes nothing. When `replies` is also selected, a signed inbound SMS correlates to the open reply window for that phone.
+Feature `vonage-sms` sends SMS with `fetch` to `POST https://rest.nexmo.com/sms/json`. Notification SMS does not need the `vonage` npm package. `POST /notivora/webhooks/vonage` is mounted when `vonage-sms` is selected. `POST /notivora/webhooks/vonage/:tenantId` is the workspace path. The routes do not use `authenticate`. The signature is a Bearer JWT signed with the API secret. A missing or invalid signature is 401 `INBOUND_SIGNATURE_INVALID` and writes nothing. When `replies` is also selected, a signed inbound SMS correlates to the open reply window for that phone.
 
 The API key is `NOTIVORA_VONAGE_API_KEY`. The API secret is `NOTIVORA_VONAGE_API_SECRET`. `From` is `NOTIVORA_VONAGE_SMS_FROM`. Read each value from the install secret, then the environment. The send input cannot override `From`. Never log the secret. Doctor reports `vonageConfigured` and never includes the secret.
 
@@ -1547,7 +1531,7 @@ The idempotency key stays on the notification. Unique deliveries are `(notificat
 
 If actor exclusion leaves nobody, send stores the notification with no deliveries and returns `suppressed`. The idempotency key is consumed.
 
-Do not loop `send` per member.
+Fan-out uses `audience`. A host `send` loop per member is unnecessary.
 
 ### Revoke
 
@@ -1752,7 +1736,7 @@ Source: docs/agents/runtime-config.md
 
 The host does not let NotiVora decide who is an admin. `authenticate(request)` returns `{ subjectId, tenantId?, role?, configureScope?: 'install' | 'tenant' } | null`. Map the host admin role onto `configureScope`.
 
-NotiVora does not ship the admin page.
+NotiVora does not ship the admin page. The host may build one that calls this API.
 
 ### Resolution
 
@@ -2064,7 +2048,7 @@ Source: docs/reference/cli.md
 
 | Command | What it does |
 |---------|----------------|
-| `inspect --json` | Suggests the `inbox` preset and the generic host helpers. Never suggests `all`. The host chooses another preset. |
+| `inspect --json` | Suggests the `inbox` preset and the generic host helpers. The JSON field `bridges` lists those helpers. Never suggests `all`. The host chooses another preset. |
 | `init --preset <name> --dry-run` | Prints env lines and a host module. `--apply` writes files and refuses to overwrite unless `--force`. |
 | `doctor --json` | Checks configuration. See [doctor](docs/agents/doctor.md). |
 | `manifest --json` | Prints tested ids, presets, `providerLiveSuite`, and `providerLive`. |
@@ -2099,7 +2083,7 @@ NotiVora is a library inside the host application. These are non-goals:
 - Per-user Slack OAuth
 - Live progress streams
 - A template editor
-- A second member table. Audiences resolve members through a host hook.
+- A NotiVora member list. Audiences resolve members through a host hook. The host keeps its own membership tables.
 - Reply interpretation
 - Stored audio bytes
 - Replacing the host's live websocket stream
@@ -2364,10 +2348,10 @@ await notifications.send({
 
 Suggested template ids, written by the host and not registered by this package: `file-ready`, `generation-ready`.
 
-## Stop list
+## Host boundary
 
-- Do not create notification tables.
-- Do not call a provider from the host.
-- Do not loop `send` for members.
-- Do not mark a feature tested in the host app.
-- Do not claim production delivery, WhatsApp live send, or a skipped `providerLive` path.
+NotiVora stores notifications, deliveries, inbox items, device tokens, and push subscriptions. The host may add its own tables, routes, and UI.
+Notification delivery goes through NotiVora. The host may still call a provider for work outside that delivery.
+Fan-out uses `audience` when `audiences` is selected.
+Read `tested` in `capabilities.json`. The host app does not mark a feature tested.
+A skipped `providerLive` path is not production delivery, and WhatsApp live send stays unclaimed.

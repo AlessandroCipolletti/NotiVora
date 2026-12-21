@@ -94,7 +94,7 @@ The parent project sets one environment API key per provider. Feature selection 
 
 ## Send
 
-\`send\` requires \`idempotencyKey\`. A replay returns the original notification and does not send again. Pass \`to\` for one person or \`audience\` for a tenant fan-out. Do not loop \`send\` per member. Templates are code objects from \`defineTemplates\`. Preferences opt out \`transactional\` and \`product\`. \`security\` stays locked. An \`in_app\` delivery is \`sent\` immediately unless \`sendAt\` is in the future. \`dispatch()\` and \`notivora dispatch\` claim due rows and retry at 1m, 5m, 30m, then 2h.
+\`send\` requires \`idempotencyKey\`. A replay returns the original notification and does not send again. Pass \`to\` for one person or \`audience\` for a tenant fan-out. Fan-out uses \`audience\` when \`audiences\` is selected. Templates are code objects from \`defineTemplates\`. Preferences opt out \`transactional\` and \`product\`. \`security\` stays locked. An \`in_app\` delivery is \`sent\` immediately unless \`sendAt\` is in the future. \`dispatch()\` and \`notivora dispatch\` claim due rows and retry at 1m, 5m, 30m, then 2h.
 
 At most one email provider (\`smtp\`, \`resend\`, \`ses\`, \`brevo\`) and at most one SMS provider (\`twilio-sms\`, \`vonage-sms\`). Zero of either is valid. \`twilio-whatsapp\` is not an SMS alias.
 
@@ -170,13 +170,13 @@ ${inlinePage('docs/agents/identity-mail.md')}
 
 ${inlinePage('docs/agents/host-notices.md')}
 
-## Stop list
+## Host boundary
 
-- Do not create notification tables.
-- Do not call a provider from the host.
-- Do not loop \`send\` for members.
-- Do not mark a feature tested in the host app.
-- Do not claim production delivery, WhatsApp live send, or a skipped \`providerLive\` path.
+NotiVora stores notifications, deliveries, inbox items, device tokens, and push subscriptions. The host may add its own tables, routes, and UI.
+Notification delivery goes through NotiVora. The host may still call a provider for work outside that delivery.
+Fan-out uses \`audience\` when \`audiences\` is selected.
+Read \`tested\` in \`capabilities.json\`. The host app does not mark a feature tested.
+A skipped \`providerLive\` path is not production delivery, and WhatsApp live send stays unclaimed.
 `
 }
 

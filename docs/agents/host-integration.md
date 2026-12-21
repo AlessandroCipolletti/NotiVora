@@ -1,6 +1,6 @@
 # Host integration
 
-The host keeps the database, auth, and UI. NotiVora keeps delivery. Subject id is the host user id. Tenant id is the host tenant id. The host maps its own ids onto those fields, then calls `send`.
+The host keeps the database, auth, and UI. NotiVora keeps delivery. Subject id is the host user id. Tenant id is the host tenant id. The host maps its own ids onto those fields, then calls `send`. The host may add its own tables, routes, and UI beside NotiVora delivery. The `replaces` lists in `notivora.integration.json` mean NotiVora already covers that delivery path.
 
 Mount `createNotivoraHandler({ notifications, authenticate, prefix })` on the host HTTP server. Default `prefix` is `/notivora`. Pass the same prefix as `httpPrefix` on `createNotivora` so List-Unsubscribe URLs and workspace webhook URLs match. Call `migrate()` yourself. `autoMigrate` defaults to false. Importing the package does not migrate. Postgres and MySQL reuse one pool per database URL for the life of the client. A SQLite file and a named in-memory URL reuse one connection. Call `notifications.close()` on shutdown. Anonymous `sqlite::memory:` still opens and closes a connection per operation.
 

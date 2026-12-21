@@ -4,7 +4,7 @@
 
 | Command | What it does |
 |---------|----------------|
-| `inspect --json` | Suggests the `inbox` preset and the generic host helpers. Never suggests `all`. The host chooses another preset. |
+| `inspect --json` | Suggests the `inbox` preset and the generic host helpers. The JSON field `bridges` lists those helpers. Never suggests `all`. The host chooses another preset. |
 | `init --preset <name> --dry-run` | Prints env lines and a host module. `--apply` writes files and refuses to overwrite unless `--force`. |
 | `doctor --json` | Checks configuration. See [doctor](../agents/doctor.md). |
 | `manifest --json` | Prints tested ids, presets, `providerLiveSuite`, and `providerLive`. |
