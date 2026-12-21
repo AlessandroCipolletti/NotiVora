@@ -313,3 +313,37 @@ jobs:
           else
             echo "skipped: no report was written" >> "$GITHUB_STEP_SUMMARY"
           fi
+
+  web-push:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: provider-live
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - name: Run Web Push live scenarios
+        run: pnpm run test:providers --provider web-push --scenario web-push-stored-subscription --report reports/web-push.json
+        env:
+          NOTIVORA_VAPID_PUBLIC_KEY: ${{ secrets.NOTIVORA_VAPID_PUBLIC_KEY }}
+          NOTIVORA_VAPID_PRIVATE_KEY: ${{ secrets.NOTIVORA_VAPID_PRIVATE_KEY }}
+          NOTIVORA_VAPID_SUBJECT: ${{ secrets.NOTIVORA_VAPID_SUBJECT }}
+          NOTIVORA_PROVIDER_LIVE_WEB_PUSH_SUBSCRIPTION: ${{ secrets.NOTIVORA_PROVIDER_LIVE_WEB_PUSH_SUBSCRIPTION }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: provider-live-web-push
+          path: |
+            reports/web-push.json
+            reports/web-push.md
+          if-no-files-found: ignore
+      - name: Publish the job summary
+        if: always()
+        run: |
+          report="reports/web-push.md"
+          if [ -f "$report" ] && ! grep -E -q 'fcm\.googleapis\.com/|android\.googleapis\.com/|push\.services\.mozilla\.com/|push\.apple\.com/|notify\.windows\.com/|api\.telegram\.org/bot|api_secret|re_|whsec_|hooks\.slack\.com|discord(app)?\.com/api/webhooks|smtps?://' "$report"; then
+            cat "$report" >> "$GITHUB_STEP_SUMMARY"
+          elif [ -f "$report" ]; then
+            echo "Job summary omitted because the report matched a secret shape." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "skipped: no report was written" >> "$GITHUB_STEP_SUMMARY"
+          fi

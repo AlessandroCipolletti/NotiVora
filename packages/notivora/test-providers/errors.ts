@@ -11,3 +11,10 @@ export class ScenarioError extends Error {
     this.parity = extras?.parity
   }
 }
+
+export class ScenarioSkip extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'ScenarioSkip'
+  }
+}

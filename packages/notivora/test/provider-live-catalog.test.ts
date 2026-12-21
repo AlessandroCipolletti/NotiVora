@@ -6,12 +6,13 @@ import { join } from 'node:path'
 import test from 'node:test'
 import tls from 'node:tls'
 import { sesPeerInstalled } from '../dist/channels/ses.js'
+import { generateVapidKeys } from '../dist/channels/web-push.js'
 import type { SmtpSocket } from '../dist/channels/smtp.js'
 import { FEATURE_IDS } from '../dist/features/ids.js'
 import { PHASE1_PATHS, REQUIRED_PATHS, providerLiveMap, scenarios } from '../test-providers-dist/catalog.js'
 import { writeReport } from '../test-providers-dist/report.js'
 import { parseFlags, runSuite } from '../test-providers-dist/run.js'
-import { assertAllowlistedDestination, assertBrevoLiveDestination, assertDiscordLiveWebhook, assertResendLiveDestination, assertSesLiveDestination, assertSlackLiveWebhook, assertSmtpCaptureHost, assertSmtpLiveDestination, assertSmtpLiveUrl, assertTelegramLiveChatId, assertTwilioMagicDestination, assertTwilioMagicFrom, assertVonageLiveDestination, invalidSecretReason, redact } from '../test-providers-dist/safety.js'
+import { assertAllowlistedDestination, assertBrevoLiveDestination, assertDiscordLiveWebhook, assertResendLiveDestination, assertSesLiveDestination, assertSlackLiveWebhook, assertSmtpCaptureHost, assertSmtpLiveDestination, assertSmtpLiveUrl, assertTelegramLiveChatId, assertTwilioMagicDestination, assertTwilioMagicFrom, assertVonageLiveDestination, assertWebPushLiveEndpoint, invalidSecretReason, redact } from '../test-providers-dist/safety.js'
 import {
   assertResendEmailPost,
   pollLastEvent,
@@ -72,6 +73,14 @@ import {
   telegramLiveText,
   telegramSendAcceptedId,
 } from '../test-providers-dist/scenarios/telegram.js'
+import {
+  FAKE_WEB_PUSH_ENDPOINT,
+  assertWebPushPost,
+  createFakeWebPushSubscription,
+  runWebPushFakeSend,
+  webPushAccepted,
+  webPushExpired,
+} from '../test-providers-dist/scenarios/web-push.js'
 
 const RESEND_OUTBOUND = new Set(['resend-send-delivered', 'resend-send-bounced', 'resend-send-complained'])
 const SES_SIMULATOR = new Set(['ses-simulator-success', 'ses-simulator-bounce'])
@@ -82,7 +91,8 @@ const DISCORD_WEBHOOK = new Set(['discord-webhook-send'])
 const SMTP_CAPTURE = new Set(['smtp-capture-send'])
 const VONAGE_SMS = new Set(['vonage-sms-verified-send'])
 const TELEGRAM = new Set(['telegram-getme-and-send'])
-const LANDED = new Set([...RESEND_OUTBOUND, ...SES_SIMULATOR, ...TWILIO_SMS, ...BREVO_SANDBOX, ...SLACK_WEBHOOK, ...DISCORD_WEBHOOK, ...SMTP_CAPTURE, ...VONAGE_SMS, ...TELEGRAM])
+const WEB_PUSH = new Set(['web-push-stored-subscription'])
+const LANDED = new Set([...RESEND_OUTBOUND, ...SES_SIMULATOR, ...TWILIO_SMS, ...BREVO_SANDBOX, ...SLACK_WEBHOOK, ...DISCORD_WEBHOOK, ...SMTP_CAPTURE, ...VONAGE_SMS, ...TELEGRAM, ...WEB_PUSH])
 
 const FEATURES = new Set<string>(FEATURE_IDS)
 
@@ -129,6 +139,7 @@ test('providerLive map is generated from the catalog and stays skipped', () => {
   assert.equal(expected['smtp-capture-send'], 'skipped: live run not recorded yet')
   assert.equal(expected['vonage-sms-verified-send'], 'skipped: live run not recorded yet')
   assert.equal(expected['telegram-getme-and-send'], 'skipped: live run not recorded yet')
+  assert.equal(expected['web-push-stored-subscription'], 'skipped: live run not recorded yet')
   assert.equal(docs.features.resend?.tested, true)
   assert.equal(docs.features.ses?.tested, true)
   assert.equal(docs.features['twilio-sms']?.tested, true)
@@ -138,6 +149,7 @@ test('providerLive map is generated from the catalog and stays skipped', () => {
   assert.equal(docs.features.smtp?.tested, true)
   assert.equal(docs.features['vonage-sms']?.tested, true)
   assert.equal(docs.features.telegram?.tested, true)
+  assert.equal(docs.features['web-push']?.tested, true)
   for (const id of PHASE1_PATHS) {
     const row = scenarios.find((scenario) => scenario.id === id)
     assert.equal(row?.skipReason, undefined)
@@ -202,6 +214,12 @@ test('provider live catalog keeps unlanded paths skipped and does not call a pro
           assert.equal(scenario.requires.includes('NOTIVORA_TELEGRAM_BOT_USERNAME'), true)
           assert.equal(scenario.requires.includes('NOTIVORA_TELEGRAM_WEBHOOK_SECRET'), true)
           assert.equal(scenario.requires.includes('NOTIVORA_PROVIDER_LIVE_TELEGRAM_CHAT_ID'), true)
+        }
+        if (WEB_PUSH.has(scenario.id)) {
+          assert.equal(scenario.requires.includes('NOTIVORA_VAPID_PUBLIC_KEY'), true)
+          assert.equal(scenario.requires.includes('NOTIVORA_VAPID_PRIVATE_KEY'), true)
+          assert.equal(scenario.requires.includes('NOTIVORA_VAPID_SUBJECT'), true)
+          assert.equal(scenario.requires.includes('NOTIVORA_PROVIDER_LIVE_WEB_PUSH_SUBSCRIPTION'), true)
         }
         continue
       }
@@ -670,6 +688,136 @@ test('provider live Telegram skips with no secrets and does not open a socket', 
         ),
       /NOTIVORA_TELEGRAM_WEBHOOK_SECRET is present but invalid/,
     )
+  } finally {
+    console.log = originalLog
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('provider live Web Push fake send stays offline and omits subscription secrets', async () => {
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = (async () => {
+    throw new Error('fake Web Push send must not open a network socket')
+  }) as typeof fetch
+  try {
+    await runWebPushFakeSend('offlinewebpush')
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('provider live Web Push skips with no secrets and does not open a socket', async () => {
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = (async () => {
+    throw new Error('missing Web Push secrets must not open a network socket')
+  }) as typeof fetch
+  const lines: string[] = []
+  const originalLog = console.log
+  console.log = (message?: unknown) => {
+    lines.push(String(message ?? ''))
+  }
+  try {
+    const code = await runSuite({ providers: ['web-push'], scenarios: [] }, {})
+    assert.equal(code, 0)
+    assert.deepEqual(
+      lines.map((line) => line.split(' — ')[0]),
+      ['skipped: web-push-stored-subscription'],
+    )
+    const vapid = generateVapidKeys()
+    const missingSubscription: string[] = []
+    console.log = (message?: unknown) => {
+      missingSubscription.push(String(message ?? ''))
+    }
+    const missingCode = await runSuite(
+      { providers: ['web-push'], scenarios: ['web-push-stored-subscription'] },
+      {
+        NOTIVORA_VAPID_PUBLIC_KEY: vapid.publicKey,
+        NOTIVORA_VAPID_PRIVATE_KEY: vapid.privateKey,
+        NOTIVORA_VAPID_SUBJECT: vapid.subject,
+      },
+    )
+    assert.equal(missingCode, 0)
+    assert.equal(missingSubscription[0]?.includes('NOTIVORA_PROVIDER_LIVE_WEB_PUSH_SUBSCRIPTION'), true)
+    assert.equal(missingSubscription.join('\n').includes(vapid.privateKey), false)
+    const fake = createFakeWebPushSubscription()
+    await assert.rejects(
+      () =>
+        runSuite(
+          { providers: ['web-push'], scenarios: ['web-push-stored-subscription'] },
+          {
+            NOTIVORA_VAPID_PUBLIC_KEY: 'not-a-vapid-key',
+            NOTIVORA_VAPID_PRIVATE_KEY: vapid.privateKey,
+            NOTIVORA_VAPID_SUBJECT: vapid.subject,
+            NOTIVORA_PROVIDER_LIVE_WEB_PUSH_SUBSCRIPTION: JSON.stringify(fake),
+          },
+        ),
+      /NOTIVORA_VAPID_PUBLIC_KEY is present but invalid/,
+    )
+    await assert.rejects(
+      () =>
+        runSuite(
+          { providers: ['web-push'], scenarios: ['web-push-stored-subscription'] },
+          {
+            NOTIVORA_VAPID_PUBLIC_KEY: vapid.publicKey,
+            NOTIVORA_VAPID_PRIVATE_KEY: vapid.privateKey,
+            NOTIVORA_VAPID_SUBJECT: vapid.subject,
+            NOTIVORA_PROVIDER_LIVE_WEB_PUSH_SUBSCRIPTION: JSON.stringify({
+              endpoint: 'https://push.example/subscription',
+              keys: fake.keys,
+            }),
+          },
+        ),
+      /NOTIVORA_PROVIDER_LIVE_WEB_PUSH_SUBSCRIPTION is present but invalid/,
+    )
+    await assert.rejects(
+      () =>
+        runSuite(
+          { providers: ['web-push'], scenarios: ['web-push-stored-subscription'] },
+          {
+            NOTIVORA_VAPID_PUBLIC_KEY: vapid.publicKey,
+            NOTIVORA_VAPID_PRIVATE_KEY: vapid.privateKey,
+            NOTIVORA_VAPID_SUBJECT: 'mailto:',
+            NOTIVORA_PROVIDER_LIVE_WEB_PUSH_SUBSCRIPTION: JSON.stringify(fake),
+          },
+        ),
+      /NOTIVORA_VAPID_SUBJECT is present but invalid/,
+    )
+    const expiredLines: string[] = []
+    console.log = (message?: unknown) => {
+      expiredLines.push(String(message ?? ''))
+    }
+    globalThis.fetch = (async () => new Response(null, { status: 410 })) as typeof fetch
+    const expiredCode = await runSuite(
+      { providers: ['web-push'], scenarios: ['web-push-stored-subscription'] },
+      {
+        NOTIVORA_VAPID_PUBLIC_KEY: vapid.publicKey,
+        NOTIVORA_VAPID_PRIVATE_KEY: vapid.privateKey,
+        NOTIVORA_VAPID_SUBJECT: vapid.subject,
+        NOTIVORA_PROVIDER_LIVE_WEB_PUSH_SUBSCRIPTION: JSON.stringify(fake),
+      },
+    )
+    assert.equal(expiredCode, 0)
+    assert.equal(expiredLines[0]?.startsWith('skipped: web-push-stored-subscription'), true)
+    assert.equal(expiredLines.join('\n').includes('subscription expired'), true)
+    assert.equal(expiredLines.join('\n').includes(vapid.privateKey), false)
+    assert.equal(expiredLines.join('\n').includes(fake.keys.auth), false)
+    const goneLines: string[] = []
+    console.log = (message?: unknown) => {
+      goneLines.push(String(message ?? ''))
+    }
+    globalThis.fetch = (async () => new Response(null, { status: 404 })) as typeof fetch
+    const goneCode = await runSuite(
+      { providers: ['web-push'], scenarios: ['web-push-stored-subscription'] },
+      {
+        NOTIVORA_VAPID_PUBLIC_KEY: vapid.publicKey,
+        NOTIVORA_VAPID_PRIVATE_KEY: vapid.privateKey,
+        NOTIVORA_VAPID_SUBJECT: vapid.subject,
+        NOTIVORA_PROVIDER_LIVE_WEB_PUSH_SUBSCRIPTION: JSON.stringify(fake),
+      },
+    )
+    assert.equal(goneCode, 0)
+    assert.equal(goneLines[0]?.startsWith('skipped: web-push-stored-subscription'), true)
+    assert.equal(goneLines.join('\n').includes('subscription expired'), true)
   } finally {
     console.log = originalLog
     globalThis.fetch = originalFetch
@@ -1663,6 +1811,60 @@ test('provider live safety helpers refuse bad destinations and redact secrets', 
     assert.equal(telegramJson.includes('api.telegram.org/bot123456789'), false)
     assert.equal(telegramMarkdown.includes('api.telegram.org/bot123456789'), false)
     assert.equal(redact('token 123456789:AALiveTelegramTokenDoNotLeakXX'), 'token [redacted]')
+  const webPushPost = {
+    method: 'POST',
+    headers: {
+      authorization: 'vapid t=fake, k=fake',
+      'content-encoding': 'aes128gcm',
+      'content-type': 'application/octet-stream',
+      ttl: '86400',
+    },
+    body: new Uint8Array([1, 2, 3]),
+  }
+  assert.throws(() => assertWebPushLiveEndpoint('https://push.example/subscription'), /allowlist/)
+  assert.throws(() => assertWebPushLiveEndpoint('http://fcm.googleapis.com/fcm/send/notivora-live-fake'), /allowlist/)
+  assertWebPushLiveEndpoint('https://fcm.googleapis.com/fcm/send/notivora-live-fake')
+  assertWebPushLiveEndpoint('https://android.googleapis.com/gcm/send/notivora-live-fake')
+  assertWebPushLiveEndpoint('https://updates.push.services.mozilla.com/wpush/v2/notivora-live-fake')
+  assertWebPushLiveEndpoint('https://web.push.apple.com/notivora-live-fake')
+  assertWebPushLiveEndpoint('https://wns2-par02p.notify.windows.com/w/?token=notivora-live-fake')
+  assert.throws(
+    () => assertWebPushPost('https://example.com/push', webPushPost, FAKE_WEB_PUSH_ENDPOINT),
+    /allowlist/,
+  )
+  assertWebPushPost(FAKE_WEB_PUSH_ENDPOINT, webPushPost, FAKE_WEB_PUSH_ENDPOINT)
+  assert.throws(
+    () => assertWebPushPost(FAKE_WEB_PUSH_ENDPOINT, { ...webPushPost, body: new Uint8Array() }, FAKE_WEB_PUSH_ENDPOINT),
+    /encrypted body/,
+  )
+  assert.equal(webPushAccepted(201), true)
+  assert.equal(webPushExpired(410), true)
+  assert.equal(webPushExpired(404), true)
+  assert.equal(webPushExpired(201), false)
+  writeReport(
+    join(dir, 'web-push.json'),
+    [{
+      id: 'web-push-stored-subscription',
+      provider: 'web-push',
+      status: 'failed',
+      reason: 'Web Push did not accept the send (vapid-private-do-not-leak auth-secret-do-not-leak)',
+      durationMs: 1,
+      requestIds: ['https://fcm.googleapis.com/fcm/send/secret-endpoint-do-not-leak'],
+    }],
+    ['vapid-private-do-not-leak', 'auth-secret-do-not-leak', 'https://fcm.googleapis.com/fcm/send/secret-endpoint-do-not-leak'],
+  )
+  const webPushJson = readFileSync(join(dir, 'web-push.json'), 'utf8')
+  const webPushMarkdown = readFileSync(join(dir, 'web-push.md'), 'utf8')
+  assert.equal(webPushJson.includes('vapid-private-do-not-leak'), false)
+  assert.equal(webPushMarkdown.includes('vapid-private-do-not-leak'), false)
+  assert.equal(webPushJson.includes('auth-secret-do-not-leak'), false)
+  assert.equal(webPushMarkdown.includes('auth-secret-do-not-leak'), false)
+  assert.equal(webPushJson.includes('secret-endpoint-do-not-leak'), false)
+  assert.equal(webPushMarkdown.includes('secret-endpoint-do-not-leak'), false)
+  assert.equal(
+    redact('endpoint https://fcm.googleapis.com/fcm/send/secret-endpoint-do-not-leak'),
+    'endpoint https://push.example/[redacted]',
+  )
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

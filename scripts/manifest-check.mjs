@@ -1147,6 +1147,12 @@ if (!liveSuitePage.includes('telegram-getme-and-send') || !liveSuitePage.include
 if (!liveSuitePage.includes('Inbound `/start` and replies stay unclaimed')) {
   fail('the live-suite page must leave Telegram inbound unclaimed.')
 }
+if (!liveSuitePage.includes('web-push-stored-subscription') || !liveSuitePage.includes('subscription expired')) {
+  fail('the live-suite page must say the Web Push scenario skips an expired subscription.')
+}
+if (!liveSuitePage.includes('fcm.googleapis.com') || !liveSuitePage.includes('android.googleapis.com')) {
+  fail('the live-suite page must name the allowlisted Web Push hosts.')
+}
 if (!liveSuitePage.includes('providerLiveSuite') || !liveSuitePage.includes('That suite claim is not a live call')) {
   fail('the live-suite page must say providerLiveSuite tested is not a live call.')
 }
@@ -1243,6 +1249,26 @@ for (const relativePath of providerPages) {
     if (capabilitiesPkg.providerLive['discord-webhook-send'] !== 'tested' && !page.includes('`skipped`')) {
       fail('discord page must say providerLive stays skipped until a real run exists.')
     }
+  } else if (relativePath === 'docs/agents/web-push.md') {
+    if (!page.includes('never open a socket')) fail('web-push page must keep the fake-suite socket sentence.')
+    if (!page.includes('{ title, body }') || !page.includes('HTTP 2xx') || !page.includes('pushSubscriptions.put')) {
+      fail('web-push page must say what the live suite proves.')
+    }
+    if (!page.includes('subscription expired')) {
+      fail('web-push page must say a gone subscription skips with subscription expired.')
+    }
+    if (!page.includes('omit the VAPID private key') && !page.includes('omits the VAPID private key')) {
+      fail('web-push page must say the VAPID private key and subscription auth secret stay out of list JSON, doctor, reports, and logs.')
+    }
+    if (!page.includes('fcm.googleapis.com') || !page.includes('android.googleapis.com')) {
+      fail('web-push page must name the allowlisted push service hosts.')
+    }
+    if (!page.includes('the endpoint')) {
+      fail('web-push page must say the endpoint stays out of list JSON, doctor, reports, and logs.')
+    }
+    if (capabilitiesPkg.providerLive['web-push-stored-subscription'] !== 'tested' && !page.includes('`skipped`')) {
+      fail('web-push page must say providerLive stays skipped until a real run exists.')
+    }
   } else if (relativePath === 'docs/agents/telegram.md') {
     if (!page.includes('never open a socket')) fail('telegram page must keep the fake-suite socket sentence.')
     if (!page.includes('getMe') || !page.includes('sendMessage') || !page.includes('known chat')) {
@@ -1327,6 +1353,7 @@ if (!workflow.includes('--provider discord')) fail('provider-live.yml must pass 
 if (!workflow.includes('--provider smtp')) fail('provider-live.yml must pass --provider smtp.')
 if (!workflow.includes('--provider vonage-sms')) fail('provider-live.yml must pass --provider vonage-sms.')
 if (!workflow.includes('--provider telegram')) fail('provider-live.yml must pass --provider telegram.')
+if (!workflow.includes('--provider web-push')) fail('provider-live.yml must pass --provider web-push.')
 if (!workflow.includes('@aws-sdk/client-sesv2')) fail('provider-live.yml must install the optional SES peer.')
 for (const phrase of [
   'resend-send-delivered',
@@ -1345,6 +1372,8 @@ for (const phrase of [
 if (!workflow.includes('smtp-capture-send')) fail('provider-live.yml must pin smtp-capture-send.')
 if (!workflow.includes('vonage-sms-verified-send')) fail('provider-live.yml must pin vonage-sms-verified-send.')
 if (!workflow.includes('telegram-getme-and-send')) fail('provider-live.yml must pin telegram-getme-and-send.')
-if (workflow.includes('resend-inbound-signed') || workflow.includes('ses-sns-signed') || workflow.includes('twilio-sms-live-delivery') || workflow.includes('web-push-stored-subscription')) {
+if (!workflow.includes('web-push-stored-subscription')) fail('provider-live.yml must pin web-push-stored-subscription.')
+if (!workflow.includes('android\\.googleapis\\.com')) fail('provider-live.yml must refuse an Android Web Push endpoint in the job summary.')
+if (workflow.includes('resend-inbound-signed') || workflow.includes('ses-sns-signed') || workflow.includes('twilio-sms-live-delivery')) {
   fail('provider-live.yml must not run later phase 2 or never-claimed paths.')
 }

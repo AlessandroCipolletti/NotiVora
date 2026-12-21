@@ -6,6 +6,7 @@ import { runSlackIncomingWebhook, slackLiveAllowlist } from './scenarios/slack.j
 import { runSmtpCaptureSend } from './scenarios/smtp.js'
 import { runTwilioSmsTestCredentials, twilioSmsLiveAllowlist } from './scenarios/twilio-sms.js'
 import { runTelegramGetMeAndSend } from './scenarios/telegram.js'
+import { runWebPushStoredSubscription } from './scenarios/web-push.js'
 import { runVonageSmsVerifiedSend } from './scenarios/vonage-sms.js'
 
 export type ScenarioTier = 'api' | 'webhook'
@@ -134,6 +135,13 @@ const TELEGRAM_REQUIRES = [
   'NOTIVORA_PROVIDER_LIVE_TELEGRAM_CHAT_ID',
 ]
 const TELEGRAM_CLAIM = 'live run not recorded yet'
+const WEB_PUSH_REQUIRES = [
+  'NOTIVORA_VAPID_PUBLIC_KEY',
+  'NOTIVORA_VAPID_PRIVATE_KEY',
+  'NOTIVORA_VAPID_SUBJECT',
+  'NOTIVORA_PROVIDER_LIVE_WEB_PUSH_SUBSCRIPTION',
+]
+const WEB_PUSH_CLAIM = 'live run not recorded yet'
 
 export const scenarios: Scenario[] = [
   {
@@ -263,19 +271,15 @@ export const scenarios: Scenario[] = [
     claimSkipReason: TELEGRAM_CLAIM,
     run: (env) => runTelegramGetMeAndSend(env),
   },
-  skipped({
+  {
     id: 'web-push-stored-subscription',
     provider: 'web-push',
     features: ['web-push'],
     tier: 'api',
-    requires: [
-      'NOTIVORA_VAPID_PUBLIC_KEY',
-      'NOTIVORA_VAPID_PRIVATE_KEY',
-      'NOTIVORA_VAPID_SUBJECT',
-      'NOTIVORA_PROVIDER_LIVE_WEB_PUSH_SUBSCRIPTION',
-    ],
-    skipReason: LATER,
-  }),
+    requires: WEB_PUSH_REQUIRES,
+    claimSkipReason: WEB_PUSH_CLAIM,
+    run: (env) => runWebPushStoredSubscription(env),
+  },
   skipped({
     id: 'resend-inbound-signed',
     provider: 'resend',

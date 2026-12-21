@@ -53,6 +53,10 @@ export function collectSecrets(env: NodeJS.ProcessEnv): string[] {
     const value = envValue(env, key)
     if (value) values.push(value)
   }
+  const subscription = parseWebPushLiveSubscription(envValue(env, 'NOTIVORA_PROVIDER_LIVE_WEB_PUSH_SUBSCRIPTION'))
+  if (subscription) {
+    values.push(subscription.endpoint, subscription.keys.p256dh, subscription.keys.auth)
+  }
   return values
 }
 
@@ -70,6 +74,7 @@ export function redact(text: string, secrets: readonly string[] = []): string {
     .replace(/\bsmtps?:\/\/[^\s"'\\]+/gi, 'smtp://[redacted]')
     .replace(/https:\/\/api\.telegram\.org\/bot[^/\s"'\\]+/gi, 'https://api.telegram.org/bot[redacted]')
     .replace(/\b\d{5,}:[A-Za-z0-9_-]{20,}\b/g, '[redacted]')
+    .replace(/https:\/\/(?:fcm\.googleapis\.com|android\.googleapis\.com|updates\.push\.services\.mozilla\.com|[a-z0-9.-]+\.push\.services\.mozilla\.com|web\.push\.apple\.com|[a-z0-9.-]+\.push\.apple\.com|[a-z0-9.-]+\.notify\.windows\.com)\/[^\s"'\\]+/gi, 'https://push.example/[redacted]')
     .replace(/\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/g, '[redacted]')
 }
 
@@ -122,6 +127,72 @@ export function isTelegramWebhookSecret(value: string): boolean {
 
 export function assertTelegramLiveChatId(value: string, allowed: string): void {
   if (!isTelegramChatId(value) || !isTelegramChatId(allowed) || value !== allowed) {
+    throw new Error('refusing a destination that is not on the scenario allowlist')
+  }
+}
+
+export interface WebPushLiveSubscription {
+  endpoint: string
+  keys: { p256dh: string; auth: string }
+}
+
+function decodeBase64Url(value: string): Buffer {
+  const trimmed = value.trim()
+  if (!trimmed) return Buffer.alloc(0)
+  return Buffer.from(trimmed, 'base64url')
+}
+
+export function isVapidPublicKey(value: string): boolean {
+  const decoded = decodeBase64Url(value)
+  return decoded.length === 65 && decoded[0] === 0x04
+}
+
+export function isVapidPrivateKey(value: string): boolean {
+  return decodeBase64Url(value).length === 32
+}
+
+export function isWebPushLiveHost(hostname: string): boolean {
+  const host = hostname.toLowerCase()
+  return (
+    host === 'fcm.googleapis.com' ||
+    host === 'android.googleapis.com' ||
+    host === 'updates.push.services.mozilla.com' ||
+    host.endsWith('.push.services.mozilla.com') ||
+    host === 'web.push.apple.com' ||
+    host.endsWith('.push.apple.com') ||
+    host.endsWith('.notify.windows.com')
+  )
+}
+
+export function isWebPushLiveEndpoint(value: string): boolean {
+  try {
+    const parsed = new URL(value)
+    if (parsed.protocol !== 'https:') return false
+    if (parsed.username || parsed.password) return false
+    return isWebPushLiveHost(parsed.hostname)
+  } catch {
+    return false
+  }
+}
+
+export function parseWebPushLiveSubscription(raw: string): WebPushLiveSubscription | null {
+  if (!raw.trim()) return null
+  try {
+    const parsed = JSON.parse(raw) as { endpoint?: unknown; keys?: { p256dh?: unknown; auth?: unknown } }
+    const endpoint = typeof parsed.endpoint === 'string' ? parsed.endpoint.trim() : ''
+    const p256dh = typeof parsed.keys?.p256dh === 'string' ? parsed.keys.p256dh.trim() : ''
+    const auth = typeof parsed.keys?.auth === 'string' ? parsed.keys.auth.trim() : ''
+    const publicKey = decodeBase64Url(p256dh)
+    const authSecret = decodeBase64Url(auth)
+    if (!endpoint || publicKey.length !== 65 || publicKey[0] !== 0x04 || authSecret.length !== 16) return null
+    return { endpoint, keys: { p256dh, auth } }
+  } catch {
+    return null
+  }
+}
+
+export function assertWebPushLiveEndpoint(value: string): void {
+  if (!isWebPushLiveEndpoint(value)) {
     throw new Error('refusing a destination that is not on the scenario allowlist')
   }
 }
@@ -347,8 +418,23 @@ export function invalidSecretReason(env: NodeJS.ProcessEnv, keys: readonly strin
     return 'NOTIVORA_PROVIDER_LIVE_TELEGRAM_CHAT_ID is present but invalid'
   }
   const vapidSubject = envValue(env, 'NOTIVORA_VAPID_SUBJECT')
-  if (check('NOTIVORA_VAPID_SUBJECT') && vapidSubject && !vapidSubject.startsWith('mailto:')) {
+  if (check('NOTIVORA_VAPID_SUBJECT') && vapidSubject && (!vapidSubject.startsWith('mailto:') || vapidSubject.length <= 'mailto:'.length)) {
     return 'NOTIVORA_VAPID_SUBJECT is present but invalid'
+  }
+  const vapidPublic = envValue(env, 'NOTIVORA_VAPID_PUBLIC_KEY')
+  if (check('NOTIVORA_VAPID_PUBLIC_KEY') && vapidPublic && !isVapidPublicKey(vapidPublic)) {
+    return 'NOTIVORA_VAPID_PUBLIC_KEY is present but invalid'
+  }
+  const vapidPrivate = envValue(env, 'NOTIVORA_VAPID_PRIVATE_KEY')
+  if (check('NOTIVORA_VAPID_PRIVATE_KEY') && vapidPrivate && !isVapidPrivateKey(vapidPrivate)) {
+    return 'NOTIVORA_VAPID_PRIVATE_KEY is present but invalid'
+  }
+  const webPushSubscription = envValue(env, 'NOTIVORA_PROVIDER_LIVE_WEB_PUSH_SUBSCRIPTION')
+  if (check('NOTIVORA_PROVIDER_LIVE_WEB_PUSH_SUBSCRIPTION') && webPushSubscription) {
+    const parsed = parseWebPushLiveSubscription(webPushSubscription)
+    if (!parsed || !isWebPushLiveEndpoint(parsed.endpoint)) {
+      return 'NOTIVORA_PROVIDER_LIVE_WEB_PUSH_SUBSCRIPTION is present but invalid'
+    }
   }
   const publicBase = envValue(env, 'NOTIVORA_PROVIDER_LIVE_PUBLIC_BASE_URL')
   if (check('NOTIVORA_PROVIDER_LIVE_PUBLIC_BASE_URL') && publicBase && !publicBase.startsWith('https://')) {

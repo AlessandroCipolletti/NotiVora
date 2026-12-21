@@ -112,7 +112,7 @@
     "smtp-capture-send": "skipped: live run not recorded yet",
     "vonage-sms-verified-send": "skipped: live run not recorded yet",
     "telegram-getme-and-send": "skipped: live run not recorded yet",
-    "web-push-stored-subscription": "skipped: live scenario lands in a later step",
+    "web-push-stored-subscription": "skipped: live run not recorded yet",
     "resend-inbound-signed": "skipped: live scenario lands in a later step",
     "ses-sns-signed": "skipped: live scenario lands in a later step",
     "twilio-whatsapp": "skipped: sandbox needs a phone join, a 3-day session, and approved templates",

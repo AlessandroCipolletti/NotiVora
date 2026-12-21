@@ -1,6 +1,6 @@
 import { sesPeerInstalled } from '../dist/channels/ses.js'
 import { scenarios, type Scenario } from './catalog.js'
-import { ScenarioError } from './errors.js'
+import { ScenarioError, ScenarioSkip } from './errors.js'
 import { writeReport, type ReportEntry } from './report.js'
 import {
   collectSecrets,
@@ -120,6 +120,19 @@ export async function runSuite(flags: SuiteFlags, env: NodeJS.ProcessEnv = proce
       })
       console.log(`passed: ${scenario.id}`)
     } catch (error) {
+      if (error instanceof ScenarioSkip) {
+        const reason = redact(error.message, secrets)
+        console.log(`skipped: ${scenario.id} — ${reason}`)
+        entries.push({
+          id: scenario.id,
+          provider: scenario.provider,
+          status: 'skipped',
+          reason,
+          durationMs: Date.now() - started,
+          requestIds: [],
+        })
+        continue
+      }
       const message = redact(error instanceof Error ? error.message : 'scenario failed', secrets)
       const failed = error instanceof ScenarioError ? error : undefined
       entries.push({

@@ -15,6 +15,8 @@
 - Add the Vonage SMS verified-number live scenario. Keep that `providerLive` path skipped until a real run exists, and leave delivery receipts and inbound SMS unclaimed.
 - Add the Telegram getMe and known-chat outbound live scenario. Keep that `providerLive` path skipped until a real run exists, and leave inbound `/start` and replies unclaimed.
 - Tighten the Telegram live send so it posts only `{ chat_id, text }` to the allowlisted chat, omits the full chat id from list JSON, and keeps the bot token out of doctor JSON, reports, and logs.
+- Add the Web Push stored-subscription live scenario. Keep that `providerLive` path skipped until a real run exists, and skip with `subscription expired` when the push service returns 404 or 410.
+- Tighten the Web Push live send so it posts VAPID with TTL and an encrypted body only to an allowlisted push host, and keeps the private key, auth secret, and endpoint out of reports.
 - Use one install-wide environment API key per provider, keep feature selection at install level, isolate workspace inbox rows, allow personal Slack and Discord destination webhooks, and verify workspace webhook paths with the same install credentials.
 - Add Slack and Discord action buttons, SMS `reply 1`, `expectsReply.ttl`, `onReply` media fetch, doctor inbound URL, and disable live state.
 - Close the remaining master-plan gaps: ship `llms.txt`, implement `features enable --apply`, and mount signed Vonage, Slack, and Discord inbound webhooks.
