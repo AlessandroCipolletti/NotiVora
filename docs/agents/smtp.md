@@ -25,14 +25,4 @@ SMTP 4xx replies retry with the dispatch backoff. SMTP 5xx replies mark the deli
 
 Tests pass a fake socket factory to `createNotivora`. They never connect to a real server. The maintainer live suite is separate. It connects to a capture SMTP server, proves STARTTLS or the `smtps` URL scheme, AUTH, and accept, and asserts delivery `sent`. A capture server on `smtp://` must advertise STARTTLS. The suite refuses a host or recipient that is not the configured capture destination, and a capture URL without a password. Doctor JSON, reports, and logs omit the SMTP URL. That live path does not prove bounce handling or SMTP inbound, because SMTP is send-only. `providerLive` stays `skipped` until a real run exists. The inbox preset does not require `NOTIVORA_SMTP_URL`.
 
-## Configure
-
-- Feature id: `smtp`
-- tested: true
-- Env keys: `NOTIVORA_SMTP_URL`, `NOTIVORA_EMAIL_FROM`
-- Secret field names: `NOTIVORA_SMTP_URL`, `NOTIVORA_EMAIL_FROM`
-- Enable with `NOTIVORA_FEATURES`.
-- Enable for the install with `config.setFeatures`.
-- Webhook path: none
-- Workspace webhook path: none
-- Do not add a second client for this provider.
+Env keys, secrets, and webhook paths are in [configure](configure.md) and `notivora features list --json`.

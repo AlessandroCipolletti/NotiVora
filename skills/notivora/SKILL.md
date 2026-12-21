@@ -25,7 +25,7 @@ Preset `all` is present and not tested. Other combinations of present features a
 
 ## Configure
 
-- Environment variables set the install features and one API key per provider.
+- Environment variables set the install features and one API key per provider. Shared env keys, secrets, and webhook paths are in `docs/agents/configure.md` and `notivora features list --json`.
 - An install admin may override features with `config.setFeatures` and store an optional install secret with `config.setSecret`. A workspace does not pick a provider.
 - The host maps its admin check to `configureScope`. NotiVora does not import AuthVora.
 - Never print a secret. `config.get` and doctor return only whether a provider is configured, and whether that credential came from the install secret or the environment.

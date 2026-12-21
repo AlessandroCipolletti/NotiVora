@@ -44,14 +44,4 @@ Do not loop `send` per member.
 
 It sets `queued` deliveries for that tenant and subject to `cancelled`. Unread `in_app` rows for that pair also become `cancelled`, so the default inbox list hides them. Rows already `sent` on email stay `sent`. A read `in_app` row stays `sent`.
 
-## Configure
-
-- Feature id: `audiences`
-- tested: true
-- Env keys: none
-- Secret field names: none
-- Enable with `NOTIVORA_FEATURES`.
-- Enable for the install with `config.setFeatures`.
-- Webhook path: none
-- Workspace webhook path: none
-- Do not add a second client for this provider.
+Env keys, secrets, and webhook paths are in [configure](configure.md) and `notivora features list --json`.

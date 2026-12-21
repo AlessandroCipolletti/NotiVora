@@ -37,14 +37,4 @@ await notifications.send({
 
 Tests pass a fake `fetch` to `createNotivora`. They never open a socket. The maintainer live suite is separate. It posts a template id and params with `X-Sib-Sandbox: drop` on the request and in the JSON `headers` object to `notivora-live+<run>@example.com`. That live path proves auth and payload accept and stores the returned `messageId`. The production adapter does not send that header. The live path does not deliver mail and does not prove inbound. `providerLive` stays `skipped` until a real run exists. The inbox preset does not require `NOTIVORA_BREVO_API_KEY`.
 
-## Configure
-
-- Feature id: `brevo`
-- tested: true
-- Env keys: `NOTIVORA_BREVO_API_KEY`, `NOTIVORA_EMAIL_FROM`, `NOTIVORA_EMAIL_FROM_NAME`
-- Secret field names: `NOTIVORA_BREVO_API_KEY`, `NOTIVORA_EMAIL_FROM`, `NOTIVORA_EMAIL_FROM_NAME`
-- Enable with `NOTIVORA_FEATURES`.
-- Enable for the install with `config.setFeatures`.
-- Webhook path: none
-- Workspace webhook path: none
-- Do not add a second client for this provider.
+Env keys, secrets, and webhook paths are in [configure](configure.md) and `notivora features list --json`.

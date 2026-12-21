@@ -34,14 +34,4 @@ await notifications.send({
 
 Tests pass a fake `fetch` to `createNotivora`. They never open a socket. The maintainer live suite is separate. It calls `getMe` to prove the dedicated test bot token, stores the known chat id on a subject endpoint the same way a successful `/start` would, sends through NotiVora `sendMessage`, and asserts delivery `sent`. The suite refuses any other chat id. List JSON omits the full chat id. Doctor JSON, reports, and logs omit the bot token. That live path covers outbound only. It does not prove inbound `/start` or replies, which need a public webhook or a one-time human message. `providerLive` stays `skipped` until a real run exists. Preset `inbox` does not mount the Telegram link or webhook routes.
 
-## Configure
-
-- Feature id: `telegram`
-- tested: true
-- Env keys: `NOTIVORA_TELEGRAM_BOT_TOKEN`, `NOTIVORA_TELEGRAM_WEBHOOK_SECRET`, `NOTIVORA_TELEGRAM_BOT_USERNAME`
-- Secret field names: `NOTIVORA_TELEGRAM_BOT_TOKEN`, `NOTIVORA_TELEGRAM_WEBHOOK_SECRET`, `NOTIVORA_TELEGRAM_BOT_USERNAME`
-- Enable with `NOTIVORA_FEATURES`.
-- Enable for the install with `config.setFeatures`.
-- Webhook path: `POST /notivora/webhooks/telegram`
-- Workspace webhook path: `POST /notivora/webhooks/telegram/:tenantId`
-- Do not add a second client for this provider.
+Env keys, secrets, and webhook paths are in [configure](configure.md) and `notivora features list --json`.

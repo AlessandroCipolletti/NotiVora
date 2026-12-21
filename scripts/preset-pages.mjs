@@ -3,7 +3,6 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { FEATURE_PRESETS, resolveFeatureSelection } from '../packages/notivora/dist/features/registry.js'
 import { envFor, routesFor, tablesFor } from '../packages/notivora/dist/features/list.js'
-import { applyFeatureConfigure, renderFeatureConfigure } from './feature-configure.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -361,9 +360,8 @@ ${stopList(preset).map((line) => `- ${line}`).join('\n')}
     preset === 'interactive'
       ? ' Set `NOTIVORA_ACTION_SECRET` and `NOTIVORA_PUBLIC_BASE_URL`. Pass `onAction` and `onReply` on `createNotivora`.'
       : ''
-  }
+  } Env keys and webhook paths are in [configure](../configure.md) and \`notivora features list --json\`.
 `
-  if (preset === 'inbox') return applyFeatureConfigure(page, renderFeatureConfigure('in-app'))
   return page
 }
 

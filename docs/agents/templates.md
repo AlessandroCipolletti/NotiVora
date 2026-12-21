@@ -38,14 +38,4 @@ await notifications.send({
 
 Selecting `templates` adds no table and no route. If `templates` is not selected, `send({ template })` throws `FEATURE_NOT_ENABLED`.
 
-## Configure
-
-- Feature id: `templates`
-- tested: true
-- Env keys: none
-- Secret field names: none
-- Enable with `NOTIVORA_FEATURES`.
-- Enable for the install with `config.setFeatures`.
-- Webhook path: none
-- Workspace webhook path: none
-- Do not add a second client for this provider.
+Env keys, secrets, and webhook paths are in [configure](configure.md) and `notivora features list --json`.

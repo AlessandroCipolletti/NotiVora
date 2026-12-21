@@ -4,7 +4,7 @@ The host keeps the database, auth, and UI. NotiVora keeps delivery.
 
 Mount `createNotivoraHandler({ notifications, authenticate, prefix })` on the host HTTP server. Default `prefix` is `/notivora`. Pass the same prefix as `httpPrefix` on `createNotivora` so List-Unsubscribe URLs and workspace webhook URLs match. Call `migrate()` yourself. `autoMigrate` defaults to false. Importing the package does not migrate. Postgres and MySQL reuse one pool per database URL for the life of the client. A SQLite file and a named in-memory URL reuse one connection. Call `notifications.close()` on shutdown. Anonymous `sqlite::memory:` still opens and closes a connection per operation.
 
-Start with `notivora inspect --json`, then `notivora init --preset <name> --dry-run`, `notivora features list --json`, `notivora migrate`, and `notivora doctor --json`. `features list --json` is the route and env catalog.
+Start with `notivora inspect --json`, then `notivora init --preset <name> --dry-run`, `notivora features list --json`, `notivora migrate`, and `notivora doctor --json`. `features list --json` is the route and env catalog. The same env keys, secrets, and webhook paths are in [configure](configure.md).
 
 Runtime feature changes are described in [runtime config](runtime-config.md). The host `authenticate` callback returns `configureScope`. Workspace callback URLs come from `config.get({ tenantId }).webhookUrls`. A personal install and a multi-workspace platform are described in [deployment modes](deployment-modes.md). The host owns events and message content. NotiVora delivers.
 

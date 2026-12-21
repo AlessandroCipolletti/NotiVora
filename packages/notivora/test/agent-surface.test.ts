@@ -68,26 +68,39 @@ test('every preset page documents the registry tables and env keys from features
   }
 })
 
-test('every selectable feature page ends with a Configure section from features list --json', () => {
+test('configure.md is the single catalog for env keys, secrets, and webhook paths', () => {
   const report = featuresListJson('inbox')
+  const catalog = readFileSync(path.join(root, 'docs/agents/configure.md'), 'utf8')
   for (const feature of report.features) {
-    const docs = readFileSync(path.join(root, feature.docs), 'utf8')
-    assert.equal(docs.includes('## Configure'), true, `${feature.id} is missing Configure`)
-    assert.equal(docs.trimEnd().endsWith('Do not add a second client for this provider.'), true)
-    assert.equal(docs.includes(`Feature id: \`${feature.id}\``), true)
+    assert.equal(catalog.includes(`| \`${feature.id}\` |`), true, `configure.md is missing ${feature.id}`)
     for (const key of feature.env) {
-      assert.equal(docs.includes(`\`${key}\``), true, `${feature.id} Configure is missing env ${key}`)
+      assert.equal(catalog.includes(`\`${key}\``), true, `configure.md is missing env ${key}`)
     }
     for (const key of feature.secretKeys) {
-      assert.equal(docs.includes(`\`${key}\``), true, `${feature.id} Configure is missing secret ${key}`)
+      assert.equal(catalog.includes(`\`${key}\``), true, `configure.md is missing secret ${key}`)
     }
-    if (feature.webhookPath) assert.equal(docs.includes(feature.webhookPath), true)
-    else assert.equal(docs.includes('Webhook path: none'), true)
-    if (feature.tenantWebhookPath) assert.equal(docs.includes(feature.tenantWebhookPath), true)
-    else assert.equal(docs.includes('Workspace webhook path: none'), true)
-    assert.equal(docs.includes('Do not add a second client for this provider.'), true)
+    if (feature.webhookPath) assert.equal(catalog.includes(feature.webhookPath), true)
+    if (feature.tenantWebhookPath) assert.equal(catalog.includes(feature.tenantWebhookPath), true)
+    if (feature.id === 'in-app') continue
+    const docs = readFileSync(path.join(root, feature.docs), 'utf8')
+    assert.equal(docs.includes('Do not add a second client for this provider.'), false, `${feature.id} still repeats Configure`)
+    assert.equal(
+      docs.includes('Env keys, secrets, and webhook paths are in [configure](configure.md)'),
+      true,
+      `${feature.id} must point to configure.md`,
+    )
   }
   assert.equal(FEATURE_IDS.length, report.features.length)
+})
+
+test('llms-full.txt includes unique feature behavior, not only links', () => {
+  const full = readFileSync(path.join(root, 'llms-full.txt'), 'utf8')
+  assert.equal(full.includes('This file is the self-contained agent digest.'), true)
+  assert.equal(full.split(/\r?\n/).length > 400, true)
+  assert.equal(full.includes('WHATSAPP_TEMPLATE_REQUIRED'), true)
+  assert.equal(full.includes('PROVIDER_GROUP_CONFLICT'), true)
+  assert.equal(full.includes('Feature `smtp` sends email through a host mail server.'), true)
+  assert.equal(full.includes('Do not add a second client for this provider.'), false)
 })
 
 test('errors.md lists every code the package throws', () => {

@@ -5,6 +5,8 @@ import { FEATURE_IDS, FEATURES } from '../packages/notivora/dist/features/regist
 import { featureListReport } from '../packages/notivora/dist/features/list.js'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const SEE_ALSO =
+  'Env keys, secrets, and webhook paths are in [configure](configure.md) and `notivora features list --json`.'
 
 function listOrNone(values) {
   return values.length === 0 ? 'none' : values.map((value) => `\`${value}\``).join(', ')
@@ -19,74 +21,92 @@ function testedFlag(featureId) {
   return capabilities.features?.[featureId]?.tested === true
 }
 
-export function renderFeatureConfigure(featureId) {
-  const report = featureListReport()
-  const feature = report.features.find((entry) => entry.id === featureId)
-  if (!feature) throw new Error(`Unknown feature ${featureId}.`)
-  return `## Configure
-
-- Feature id: \`${feature.id}\`
-- tested: ${testedFlag(feature.id)}
-- Env keys: ${listOrNone(feature.env)}
-- Secret field names: ${listOrNone(feature.secretKeys)}
-- Enable with \`NOTIVORA_FEATURES\`.
-- Enable for the install with \`config.setFeatures\`.
-- Webhook path: ${pathOrNone(feature.webhookPath)}
-- Workspace webhook path: ${pathOrNone(feature.tenantWebhookPath)}
-- Do not add a second client for this provider.
-`
+export function configureDocsPath() {
+  return path.join(root, 'docs/agents/configure.md')
 }
 
-export function applyFeatureConfigure(page, section) {
-  const marker = '\n## Configure\n'
-  const index = page.lastIndexOf(marker)
-  const body = index === -1 ? page.trimEnd() : page.slice(0, index).trimEnd()
-  return `${body}\n\n${section}`
+export function renderConfigurePage() {
+  const report = featureListReport()
+  const rows = report.features.map((feature) => {
+    return `| \`${feature.id}\` | ${testedFlag(feature.id)} | ${listOrNone(feature.env)} | ${listOrNone(feature.secretKeys)} | ${pathOrNone(feature.webhookPath)} | ${pathOrNone(feature.tenantWebhookPath)} |`
+  })
+  return `# Configure
+
+Enable a feature with \`NOTIVORA_FEATURES\` or \`config.setFeatures\`. Credentials resolve from the install secret, then the environment. Never print a secret. \`notivora features list --json\` is the machine catalog. This page is the same data for a human reader.
+
+| Feature | tested | Env keys | Secret field names | Webhook path | Workspace webhook path |
+| --- | --- | --- | --- | --- | --- |
+${rows.join('\n')}
+`
 }
 
 export function featureDocsPath(featureId) {
   return path.join(root, FEATURES[featureId].docs)
 }
 
+function stripConfigure(page) {
+  const marker = '\n## Configure\n'
+  const index = page.lastIndexOf(marker)
+  const body = index === -1 ? page.trimEnd() : page.slice(0, index).trimEnd()
+  return body.replace(/\n+Env keys, secrets, and webhook paths are in \[configure\]\(configure\.md\) and `notivora features list --json`\.\s*$/, '')
+}
+
+export function applyFeatureSeeAlso(page) {
+  return `${stripConfigure(page)}\n\n${SEE_ALSO}\n`
+}
+
 export function writeFeatureConfigurePages() {
+  writeFileSync(configureDocsPath(), renderConfigurePage())
   for (const featureId of FEATURE_IDS) {
     const file = featureDocsPath(featureId)
+    if (file.endsWith(`${path.sep}presets${path.sep}inbox.md`)) continue
     const page = readFileSync(file, 'utf8')
-    writeFileSync(file, applyFeatureConfigure(page, renderFeatureConfigure(featureId)))
+    writeFileSync(file, applyFeatureSeeAlso(page))
   }
 }
 
 export function assertFeatureConfigure(featureId, page) {
-  const section = renderFeatureConfigure(featureId)
-  if (!page.includes('## Configure')) {
-    throw new Error(`${featureId} page is missing a Configure section.`)
-  }
-  if (!page.endsWith(section) && !page.endsWith(`${section}\n`)) {
-    throw new Error(`${featureId} Configure section does not match features list --json.`)
+  const catalog = readFileSync(configureDocsPath(), 'utf8')
+  if (catalog !== renderConfigurePage()) {
+    throw new Error('docs/agents/configure.md must match the registry generator.')
   }
   const report = featureListReport()
   const feature = report.features.find((entry) => entry.id === featureId)
   if (!feature) throw new Error(`Unknown feature ${featureId}.`)
+  if (!catalog.includes(`| \`${feature.id}\` |`)) {
+    throw new Error(`configure.md is missing feature ${featureId}.`)
+  }
   for (const key of feature.env) {
-    if (!page.includes(`\`${key}\``) && feature.env.length > 0) {
-      throw new Error(`${featureId} Configure section is missing env ${key}.`)
+    if (!catalog.includes(`\`${key}\``)) {
+      throw new Error(`configure.md is missing env ${key} for ${featureId}.`)
     }
   }
   for (const key of feature.secretKeys) {
-    if (!page.includes(`\`${key}\``)) {
-      throw new Error(`${featureId} Configure section is missing secret ${key}.`)
+    if (!catalog.includes(`\`${key}\``)) {
+      throw new Error(`configure.md is missing secret ${key} for ${featureId}.`)
     }
   }
-  if (feature.webhookPath && !page.includes(feature.webhookPath)) {
-    throw new Error(`${featureId} Configure section is missing webhook path ${feature.webhookPath}.`)
+  if (feature.webhookPath && !catalog.includes(feature.webhookPath)) {
+    throw new Error(`configure.md is missing webhook path ${feature.webhookPath}.`)
   }
-  if (feature.tenantWebhookPath && !page.includes(feature.tenantWebhookPath)) {
-    throw new Error(`${featureId} Configure section is missing workspace webhook path ${feature.tenantWebhookPath}.`)
+  if (feature.tenantWebhookPath && !catalog.includes(feature.tenantWebhookPath)) {
+    throw new Error(`configure.md is missing workspace webhook path ${feature.tenantWebhookPath}.`)
+  }
+  if (featureId === 'in-app') return
+  if (page.includes('Do not add a second client for this provider.')) {
+    throw new Error(`${featureId} page still repeats the shared Configure block.`)
+  }
+  if (!page.includes(SEE_ALSO)) {
+    throw new Error(`${featureId} page must point to configure.md.`)
   }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   if (process.argv.includes('--check')) {
+    const catalog = readFileSync(configureDocsPath(), 'utf8')
+    if (catalog !== renderConfigurePage()) {
+      throw new Error('docs/agents/configure.md must match the registry generator.')
+    }
     for (const featureId of FEATURE_IDS) {
       const page = readFileSync(featureDocsPath(featureId), 'utf8')
       assertFeatureConfigure(featureId, page)

@@ -36,14 +36,4 @@ await notifications.send({
 
 Tests pass a fake `fetch` to `createNotivora`. They never open a socket. The maintainer live suite is separate. It calls the Messages API with Twilio test credentials, `NOTIVORA_PROVIDER_LIVE_TWILIO_TEST=1`, `From` `+15005550006`, success `To` `+15005550006`, and invalid `To` `+15005550001`. That live path proves auth, request shape, and the documented invalid-to error `21211`. It does not send a real SMS, fire a status callback, or prove WhatsApp. A missing test flag skips the live path. A live `From` number is refused. `providerLive` stays `skipped` until a real run exists. `twilio-sms-live-delivery` stays skipped because it needs a real handset and a public webhook. Test credentials cannot stand in for live handset delivery or inbound SMS. Preset `inbox` and feature `telegram` do not require Twilio env.
 
-## Configure
-
-- Feature id: `twilio-sms`
-- tested: true
-- Env keys: `NOTIVORA_TWILIO_ACCOUNT_SID`, `NOTIVORA_TWILIO_AUTH_TOKEN`, `NOTIVORA_TWILIO_SMS_FROM`
-- Secret field names: `NOTIVORA_TWILIO_ACCOUNT_SID`, `NOTIVORA_TWILIO_AUTH_TOKEN`, `NOTIVORA_TWILIO_SMS_FROM`
-- Enable with `NOTIVORA_FEATURES`.
-- Enable for the install with `config.setFeatures`.
-- Webhook path: `POST /notivora/webhooks/twilio`
-- Workspace webhook path: `POST /notivora/webhooks/twilio/:tenantId`
-- Do not add a second client for this provider.
+Env keys, secrets, and webhook paths are in [configure](configure.md) and `notivora features list --json`.

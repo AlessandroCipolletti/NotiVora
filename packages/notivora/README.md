@@ -30,4 +30,4 @@ node packages/notivora/bin/notivora.js --help
 | `pnpm release:dry patch` | Dry-run a release (needs clean git on `main`) |
 | `pnpm release patch` | Maintainer publish (needs `NPM_TOKEN`) |
 
-Agent-oriented detail: [AGENTS.md](AGENTS.md) and [llms.txt](llms.txt).
+Agent-oriented detail: [AGENTS.md](AGENTS.md), [llms.txt](llms.txt), and [llms-full.txt](llms-full.txt). Shared env keys are in [configure](docs/agents/configure.md).

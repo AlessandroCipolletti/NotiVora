@@ -87,12 +87,4 @@ This preset needs no sibling bridge. A host may still call `send` from its own c
 
 ## Configure
 
-- Feature id: `in-app`
-- tested: true
-- Env keys: none
-- Secret field names: none
-- Enable with `NOTIVORA_FEATURES`.
-- Enable for the install with `config.setFeatures`.
-- Webhook path: none
-- Workspace webhook path: none
-- Do not add a second client for this provider.
+`inbox` is enabled by `NOTIVORA_FEATURES=inbox`. An admin may later change the install through the runtime config API. Env keys and webhook paths are in [configure](../configure.md) and `notivora features list --json`.

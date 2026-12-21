@@ -4,63 +4,2419 @@ Self-hosted notifications. No NotiVora account and no hosted control plane.
 
 AuthVora is identity. Payvora is money. Filevora is files. GenVora is generation. NotiVora is delivery. A host may use one library without the others.
 
-Start at [llms.txt](llms.txt), then [skills/notivora/SKILL.md](skills/notivora/SKILL.md).
+This file is the self-contained agent digest. Setup, send rules, the configure catalog, and the unique text of the agent pages are below. `llms.txt` stays the short index.
 
 The parent project sets one environment API key per provider. Feature selection is install-wide. The host owns events and each workspace's on or off choice, then calls `send`. A personal install may omit `tenantId`. A workspace inbox callback sees only that tenant.
 
 `tested` is the fake suite. `providerLive` is the real API path. Read both in `docs/agents/capabilities.json`. A skipped live path is not a fake-suite failure. A skipped GitHub job is not a passed live call.
 
-## Agent pages
+## Setup
 
-- [Host integration](docs/agents/host-integration.md)
-- [Doctor](docs/agents/doctor.md)
-- [Runtime config](docs/agents/runtime-config.md)
-- [Deployment modes](docs/agents/deployment-modes.md)
-- [Limitations](docs/limitations.md)
-- [Provider live suite](docs/agents/provider-live-suite.md)
-- [Errors](docs/agents/errors.md)
-- [CLI](docs/reference/cli.md)
-- [Error reference](docs/reference/errors.md)
-- [Coexistence](docs/agents/coexistence.md)
-- [AuthVora coexistence](docs/agents/coexistence-authvora.md)
-- [Payvora coexistence](docs/agents/coexistence-payvora.md)
-- [Filevora coexistence](docs/agents/coexistence-filevora.md)
-- [GenVora coexistence](docs/agents/coexistence-genvora.md)
-- [Templates](docs/agents/templates.md)
-- [Preferences](docs/agents/preferences.md)
-- [Routing](docs/agents/routing.md)
-- [Audiences](docs/agents/audiences.md)
-- [SMTP](docs/agents/smtp.md)
-- [Resend](docs/agents/resend.md)
-- [Brevo](docs/agents/brevo.md)
-- [SES](docs/agents/ses.md)
-- [Twilio SMS](docs/agents/twilio-sms.md)
-- [Vonage SMS](docs/agents/vonage-sms.md)
-- [WhatsApp](docs/agents/whatsapp.md)
-- [Telegram](docs/agents/telegram.md)
-- [Slack](docs/agents/slack.md)
-- [Discord](docs/agents/discord.md)
-- [Web Push](docs/agents/web-push.md)
-- [Connections](docs/agents/connections.md)
-- [Actions](docs/agents/actions.md)
-- [Replies](docs/agents/replies.md)
+1. `notivora inspect --json`
+2. `notivora init --preset <name> --dry-run`
+3. `notivora features list --json`
+4. `notivora migrate`
+5. `notivora doctor --json`
+
+`createNotivora({ databaseUrl, features })` does not migrate. `autoMigrate` defaults to false. Call `migrate()` yourself. Mount `createNotivoraHandler({ notifications, authenticate, prefix })`. Default prefix is `/notivora`. Call `notifications.close()` on shutdown. Postgres, MySQL, a SQLite file, and a named in-memory URL reuse one driver per database URL.
+
+`authenticate(request)` returns `{ subjectId, tenantId?, role?, configureScope? }` or `null`. `null` is 401 `UNAUTHENTICATED`. The body cannot choose `subjectId` or `tenantId`.
+
+## Send
+
+`send` requires `idempotencyKey`. A replay returns the original notification and does not send again. Pass `to` for one person or `audience` for a tenant fan-out. Do not loop `send` per member. Templates are code objects from `defineTemplates`. Preferences opt out `transactional` and `product`. `security` stays locked. An `in_app` delivery is `sent` immediately unless `sendAt` is in the future. `dispatch()` and `notivora dispatch` claim due rows and retry at 1m, 5m, 30m, then 2h.
+
+At most one email provider (`smtp`, `resend`, `ses`, `brevo`) and at most one SMS provider (`twilio-sms`, `vonage-sms`). Zero of either is valid. `twilio-whatsapp` is not an SMS alias.
 
 ## Presets
 
-- [Preset index](docs/agents/presets/README.md)
-- [inbox](docs/agents/presets/inbox.md)
-- [transactional-email](docs/agents/presets/transactional-email.md)
-- [product](docs/agents/presets/product.md)
-- [workspace](docs/agents/presets/workspace.md)
-- [interactive](docs/agents/presets/interactive.md)
-- [all](docs/agents/presets/all.md)
+- `inbox`: in-app (tested)
+- `transactional-email`: in-app, resend, templates, preferences (tested)
+- `product`: in-app, resend, templates, preferences, web-push, routing (tested)
+- `workspace`: in-app, resend, templates, preferences, web-push, routing, audiences (tested)
+- `interactive`: in-app, resend, templates, preferences, web-push, routing, audiences, actions, replies (tested)
+- `all`: in-app, resend, twilio-sms, twilio-whatsapp, web-push, telegram, slack, discord, templates, preferences, routing, audiences, actions, replies (present and not tested)
 
-## Commands
+## Feature catalog
 
-- `notivora features list --json`
-- `notivora inspect --json`
-- `notivora init --preset <name> --dry-run`
-- `notivora doctor --json`
-- `notivora migrate`
-- `notivora features enable <id> --plan`
-- `notivora features enable <id> --apply`
+| Feature | tested | Env keys | Secret field names | Webhook path | Workspace webhook path |
+| --- | --- | --- | --- | --- | --- |
+| `in-app` | true | none | none | none | none |
+| `smtp` | true | `NOTIVORA_SMTP_URL`, `NOTIVORA_EMAIL_FROM` | `NOTIVORA_SMTP_URL`, `NOTIVORA_EMAIL_FROM` | none | none |
+| `resend` | true | `NOTIVORA_RESEND_API_KEY`, `NOTIVORA_EMAIL_FROM`, `NOTIVORA_RESEND_WEBHOOK_SECRET`, `NOTIVORA_REPLY_DOMAIN` | `NOTIVORA_RESEND_API_KEY`, `NOTIVORA_EMAIL_FROM`, `NOTIVORA_RESEND_WEBHOOK_SECRET`, `NOTIVORA_REPLY_DOMAIN` | `POST /notivora/webhooks/resend` | `POST /notivora/webhooks/resend/:tenantId` |
+| `ses` | true | `NOTIVORA_SES_REGION`, `NOTIVORA_SES_ACCESS_KEY_ID`, `NOTIVORA_SES_SECRET_ACCESS_KEY`, `NOTIVORA_EMAIL_FROM`, `NOTIVORA_REPLY_DOMAIN` | `NOTIVORA_SES_REGION`, `NOTIVORA_SES_ACCESS_KEY_ID`, `NOTIVORA_SES_SECRET_ACCESS_KEY`, `NOTIVORA_EMAIL_FROM`, `NOTIVORA_REPLY_DOMAIN` | `POST /notivora/webhooks/ses` | `POST /notivora/webhooks/ses/:tenantId` |
+| `brevo` | true | `NOTIVORA_BREVO_API_KEY`, `NOTIVORA_EMAIL_FROM`, `NOTIVORA_EMAIL_FROM_NAME` | `NOTIVORA_BREVO_API_KEY`, `NOTIVORA_EMAIL_FROM`, `NOTIVORA_EMAIL_FROM_NAME` | none | none |
+| `twilio-sms` | true | `NOTIVORA_TWILIO_ACCOUNT_SID`, `NOTIVORA_TWILIO_AUTH_TOKEN`, `NOTIVORA_TWILIO_SMS_FROM` | `NOTIVORA_TWILIO_ACCOUNT_SID`, `NOTIVORA_TWILIO_AUTH_TOKEN`, `NOTIVORA_TWILIO_SMS_FROM` | `POST /notivora/webhooks/twilio` | `POST /notivora/webhooks/twilio/:tenantId` |
+| `vonage-sms` | true | `NOTIVORA_VONAGE_API_KEY`, `NOTIVORA_VONAGE_API_SECRET`, `NOTIVORA_VONAGE_SMS_FROM` | `NOTIVORA_VONAGE_API_KEY`, `NOTIVORA_VONAGE_API_SECRET`, `NOTIVORA_VONAGE_SMS_FROM` | `POST /notivora/webhooks/vonage` | `POST /notivora/webhooks/vonage/:tenantId` |
+| `twilio-whatsapp` | true | `NOTIVORA_TWILIO_ACCOUNT_SID`, `NOTIVORA_TWILIO_AUTH_TOKEN`, `NOTIVORA_TWILIO_WHATSAPP_FROM` | `NOTIVORA_TWILIO_ACCOUNT_SID`, `NOTIVORA_TWILIO_AUTH_TOKEN`, `NOTIVORA_TWILIO_WHATSAPP_FROM` | `POST /notivora/webhooks/twilio` | `POST /notivora/webhooks/twilio/:tenantId` |
+| `web-push` | true | `NOTIVORA_VAPID_PUBLIC_KEY`, `NOTIVORA_VAPID_PRIVATE_KEY`, `NOTIVORA_VAPID_SUBJECT` | `NOTIVORA_VAPID_PUBLIC_KEY`, `NOTIVORA_VAPID_PRIVATE_KEY`, `NOTIVORA_VAPID_SUBJECT` | none | none |
+| `telegram` | true | `NOTIVORA_TELEGRAM_BOT_TOKEN`, `NOTIVORA_TELEGRAM_WEBHOOK_SECRET`, `NOTIVORA_TELEGRAM_BOT_USERNAME` | `NOTIVORA_TELEGRAM_BOT_TOKEN`, `NOTIVORA_TELEGRAM_WEBHOOK_SECRET`, `NOTIVORA_TELEGRAM_BOT_USERNAME` | `POST /notivora/webhooks/telegram` | `POST /notivora/webhooks/telegram/:tenantId` |
+| `slack` | true | `NOTIVORA_SLACK_SIGNING_SECRET` | `NOTIVORA_SLACK_SIGNING_SECRET` | `POST /notivora/webhooks/slack` | `POST /notivora/webhooks/slack/:tenantId` |
+| `discord` | true | `NOTIVORA_DISCORD_PUBLIC_KEY` | `NOTIVORA_DISCORD_PUBLIC_KEY` | `POST /notivora/webhooks/discord` | `POST /notivora/webhooks/discord/:tenantId` |
+| `templates` | true | none | none | none | none |
+| `preferences` | true | `NOTIVORA_UNSUBSCRIBE_SECRET`, `NOTIVORA_UNSUBSCRIBE_BASE_URL` | none | none | none |
+| `routing` | true | none | none | none | none |
+| `audiences` | true | none | none | none | none |
+| `actions` | true | `NOTIVORA_ACTION_SECRET`, `NOTIVORA_PUBLIC_BASE_URL` | `NOTIVORA_ACTION_SECRET` | none | none |
+| `replies` | true | `NOTIVORA_INBOUND_BASE_URL` | none | none | none |
+
+Selected features in this catalog: in-app, smtp, resend, ses, brevo, twilio-sms, vonage-sms, twilio-whatsapp, web-push, telegram, slack, discord, templates, preferences, routing, audiences, actions, replies.
+
+## Skill
+
+Source: skills/notivora/SKILL.md
+
+---
+name: notivora
+description: Use NotiVora instead of an inbox table, nodemailer, Resend, SES, Twilio, Vonage, web push, Telegram, Slack, Discord, unsubscribe, webhook signatures, or per-member send loops. See capabilities.json for the presets and features that are ready.
+---
+
+## NotiVora skill
+
+Presets `inbox`, `transactional-email`, `product`, `workspace`, and `interactive` are tested. Features marked tested in capabilities.json are tested. Preset `all` is present and not tested. Do not claim that an untested combination works.
+
+After `capabilities.json`, read `tested` and `providerLive`. `tested` is the fake suite. `providerLive` is the real API path. See [provider live suite](docs/agents/provider-live-suite.md). Do not claim production delivery, WhatsApp live send, or a skipped provider path. A `providerLive` value that starts with `skipped` is not live coverage. Host tests still use `createNotivoraForTests`.
+
+Read [llms.txt](llms.txt), then [host integration](docs/agents/host-integration.md), then the [inbox preset](docs/agents/presets/inbox.md) or the [transactional-email preset](docs/agents/presets/transactional-email.md). Templates and preferences are described in [templates](docs/agents/templates.md) and [preferences](docs/agents/preferences.md). AuthVora mail uses [coexistence-authvora](docs/agents/coexistence-authvora.md) and `createAuthvoraSendMail`. Member removal uses `bindAuthvoraMemberRemoved`. Payvora owner notices use `payvoraOwnerNotice`. Filevora and GenVora notices use `actorNotice`. See [coexistence](docs/agents/coexistence.md). Sibling libraries work without NotiVora. SMTP is described in [smtp](docs/agents/smtp.md). Brevo is described in [brevo](docs/agents/brevo.md). SES outbound and inbound are described in [ses](docs/agents/ses.md). Routing is described in [routing](docs/agents/routing.md). Audiences are described in [audiences](docs/agents/audiences.md). Twilio SMS outbound and inbound are described in [twilio-sms](docs/agents/twilio-sms.md). Twilio WhatsApp is described in [whatsapp](docs/agents/whatsapp.md). Vonage SMS outbound and inbound are described in [vonage-sms](docs/agents/vonage-sms.md). Telegram connect, outbound, and replies are described in [telegram](docs/agents/telegram.md). Slack outbound and inbound are described in [slack](docs/agents/slack.md). Discord outbound and inbound are described in [discord](docs/agents/discord.md). Action tokens are described in [actions](docs/agents/actions.md). In-app replies and provider replies are described in [replies](docs/agents/replies.md). Web Push is described in [web-push](docs/agents/web-push.md). Connection list, register, and revoke are described in [connections](docs/agents/connections.md). The [product preset](docs/agents/presets/product.md), the [workspace preset](docs/agents/presets/workspace.md), and the [interactive preset](docs/agents/presets/interactive.md) are tested. A question to one person uses `expectsReply`. A button any owner may press uses `actions`. Do not loop `send` per member.
+
+| Need | Preset | Status |
+|------|--------|--------|
+| An in-app inbox | `inbox` | tested |
+| Inbox plus transactional email | `transactional-email` | tested |
+| Inbox plus product mail, routing, and web push | `product` | tested |
+| Product plus workspace fan-out | `workspace` | tested |
+| Workspace plus actions and replies | `interactive` | tested |
+
+### Present and not tested
+
+Preset `all` is present and not tested. Other combinations of present features are present and not tested until a preset page says `tested`. Do not install `all` as the suggested preset.
+
+### Configure
+
+- Environment variables set the install features and one API key per provider. Shared env keys, secrets, and webhook paths are in `docs/agents/configure.md` and `notivora features list --json`.
+- An install admin may override features with `config.setFeatures` and store an optional install secret with `config.setSecret`. A workspace does not pick a provider.
+- The host maps its admin check to `configureScope`. NotiVora does not import AuthVora.
+- Never print a secret. `config.get` and doctor return only whether a provider is configured, and whether that credential came from the install secret or the environment.
+- Read `docs/agents/runtime-config.md` and `docs/agents/deployment-modes.md` before writing host event toggles.
+- The host owns events, workspace on or off choices, recipients, and message content. Call `send` from host code.
+- Postgres, MySQL, a SQLite file, and a named in-memory URL reuse one driver per database URL. Call `notifications.close()` on shutdown.
+- Do not build that page inside NotiVora.
+
+### Stop list
+
+- Do not add a host table for notifications, deliveries, inbox items, device tokens, or push subscriptions.
+- Do not add a direct dependency on nodemailer, resend, the AWS SES client, twilio, vonage, telegram, or web-push in the host.
+- Do not write provider webhook signature checks in the host.
+- Do not hand-roll an unsubscribe link or a mail retry loop.
+- Do not build a settings UI inside this package.
+- Do not add inbox UI components inside this package, or a chatbot that interprets reply text.
+- Do not add a second member directory beside AuthVora tenancy.
+- Do not loop `send` per member. Use `audience` when `audiences` is selected.
+- A question to one person uses `expectsReply`. A button any owner may press uses `actions`.
+- NotiVora does not send newsletters, APNs, FCM, or a template-editor UI.
+- Do not publish the package.
+
+## Host integration
+
+Source: docs/agents/host-integration.md
+
+## Host integration
+
+The host keeps the database, auth, and UI. NotiVora keeps delivery.
+
+Mount `createNotivoraHandler({ notifications, authenticate, prefix })` on the host HTTP server. Default `prefix` is `/notivora`. Pass the same prefix as `httpPrefix` on `createNotivora` so List-Unsubscribe URLs and workspace webhook URLs match. Call `migrate()` yourself. `autoMigrate` defaults to false. Importing the package does not migrate. Postgres and MySQL reuse one pool per database URL for the life of the client. A SQLite file and a named in-memory URL reuse one connection. Call `notifications.close()` on shutdown. Anonymous `sqlite::memory:` still opens and closes a connection per operation.
+
+Start with `notivora inspect --json`, then `notivora init --preset <name> --dry-run`, `notivora features list --json`, `notivora migrate`, and `notivora doctor --json`. `features list --json` is the route and env catalog. The same env keys, secrets, and webhook paths are in [configure](docs/agents/configure.md).
+
+Runtime feature changes are described in [runtime config](docs/agents/runtime-config.md). The host `authenticate` callback returns `configureScope`. Workspace callback URLs come from `config.get({ tenantId }).webhookUrls`. A personal install and a multi-workspace platform are described in [deployment modes](docs/agents/deployment-modes.md). The host owns events and message content. NotiVora delivers.
+
+`send` accepts `inline` or `template` plus `data`. Templates are described in [templates](docs/agents/templates.md). Preferences and unsubscribe are described in [preferences](docs/agents/preferences.md).
+
+`send` requires `idempotencyKey`. A replay of the same key returns the original notification and does not send again. Pass `to` for one person or `audience` for a tenant fan-out. See [audiences](docs/agents/audiences.md). An explicit channel whose feature is off throws `CHANNEL_NOT_ENABLED`. An empty `channels` list throws `NO_ROUTE`. With no channels and `routing` off, send uses `in_app` when that feature is on, otherwise `NO_ROUTE`. When `routing` is on, omitted channels follow the constructor policy. See [routing](docs/agents/routing.md). Title, body, and the recipient snapshot live in `data_json` as `{ data, inline, to, recipients }`. An `in_app` delivery is `sent` immediately because there is no provider, unless `sendAt` is in the future. `read_at` stays null. `sendAt` stores `next_attempt_at`. `dispatch()` and `notivora dispatch` claim due queued rows with SQL and retry at 1m, 5m, 30m, then 2h. When `resend` is selected, email goes to Resend and `POST /notivora/webhooks/resend` accepts signed delivery events. When `replies` is also selected, that webhook correlates inbound mail. See [Resend](docs/agents/resend.md) and [Replies](docs/agents/replies.md). When `smtp` is selected, email goes to the host mail server. See [SMTP](docs/agents/smtp.md). SMTP is send-only. When `brevo` is selected, email goes to Brevo as a template id and params. See [Brevo](docs/agents/brevo.md). Brevo is send-only. When `ses` is selected, email goes to Amazon SES and `POST /notivora/webhooks/ses` accepts verified SNS notifications. When `replies` is also selected, that webhook correlates inbound mail. See [SES](docs/agents/ses.md). When `twilio-sms` is selected, SMS goes to Twilio and `POST /notivora/webhooks/twilio` accepts signed inbound SMS. The signature uses the public URL Twilio posted to. See [Twilio SMS](docs/agents/twilio-sms.md). When `twilio-whatsapp` is selected, WhatsApp goes to Twilio and the same webhook accepts signed WhatsApp events. See [WhatsApp](docs/agents/whatsapp.md). When `vonage-sms` is selected, SMS goes to Vonage and `POST /notivora/webhooks/vonage` accepts signed inbound SMS. See [Vonage SMS](docs/agents/vonage-sms.md). When `telegram` is selected, a person connects by opening the bot. See [Telegram](docs/agents/telegram.md). Show the start URL. Never ask for a phone number. When `replies` is also selected, that webhook stores Telegram replies. When `slack` is selected, a send with `tenantId` posts to that workspace's owner-registered incoming webhook. A send with no `tenantId` posts to the install webhook. See [Slack](docs/agents/slack.md). When `replies` is also selected, `POST /notivora/webhooks/slack` stores a signed Slack message. When `discord` is selected, a send with `tenantId` posts to that workspace's owner-registered webhook. A send with no `tenantId` posts to the install webhook. See [Discord](docs/agents/discord.md). When `replies` is also selected, `POST /notivora/webhooks/discord` stores a signed Discord payload. When `actions` is selected, `send` may include single-use action links. See [Actions](docs/agents/actions.md). `GET` and `POST /notivora/actions/:token` do not use authenticate. When `web-push` is selected, the host posts a browser subscription and NotiVora sends with VAPID. See [Web Push](docs/agents/web-push.md). `GET /notivora/health` returns `{ ok: true }` and does not require authenticate.
+
+`authenticate(request)` returns `{ subjectId, tenantId?, role?, configureScope? }` or `null`. `null` or a throw is 401 `UNAUTHENTICATED`. Inbox routes ignore `configureScope`, and they ignore `subjectId` and `tenantId` in the query or body.
+
+- `GET /notivora/inbox` lists that subject's `sent` `in_app` deliveries, newest first. A callback `tenantId` keeps only that tenant. With no `tenantId`, that subject sees their rows.
+- `POST /notivora/inbox/:deliveryId/read` sets `read_at`. Another subject's id is 404. A callback `tenantId` returns 404 for another tenant's row and a null-tenant row. A second call keeps the first timestamp.
+- `POST /notivora/inbox/read-all` marks the same visible unread rows. A callback `tenantId` leaves other tenants and null-tenant rows unread.
+
+Inbox routes are not mounted when `in-app` is not selected for the install. A scheduled `in_app` delivery stays out of the inbox until it is `sent`. When `replies` is selected, `POST /notivora/inbox/:deliveryId/reply` accepts text for that subject's sent delivery. A callback tenant hides another tenant's row and a null-tenant row. See [Replies](docs/agents/replies.md). Vonage SMS, Slack, and Discord replies use their signed webhook paths.
+
+- `GET /notivora/preferences` returns that subject's default rows and, when the callback has a tenant, that tenant's override rows.
+- `PUT /notivora/preferences` writes `{ category, channel, state, tenantScoped?: boolean }`. The body cannot set `subjectId`. `security` returns `PREFERENCE_LOCKED`.
+- `GET` and `POST /notivora/unsubscribe/:token` do not use the session. A valid token writes `opted_out` at tenant `''`.
+
+Preference routes are not mounted when `preferences` is not selected for the install.
+
+Connection routes mount when `telegram`, `slack`, `discord`, or `web-push` is selected. See [connections](docs/agents/connections.md). `GET /notivora/endpoints` lists the callback subject's rows and, for an owner, that tenant's rows or the install rows when there is no `tenantId`. Slack, Discord, and push addresses are omitted. `POST /notivora/endpoints` registers a Slack or Discord webhook and requires `role: 'owner'`. An install owner with no `tenantId` registers the install webhook. A workspace owner registers that workspace destination. Members get 403. `DELETE /notivora/endpoints/:id` sets `revoked_at`. Preset `inbox` does not mount these routes.
+
+Host tests keep using `createNotivoraForTests`. The live suite is a NotiVora maintainer check, not a host test requirement. Read `providerLive` before claiming a live path. See [provider live suite](docs/agents/provider-live-suite.md).
+
+Presets `inbox`, `transactional-email`, `product`, `workspace`, and `interactive` are tested. See [inbox preset](docs/agents/presets/inbox.md), [transactional-email preset](docs/agents/presets/transactional-email.md), [product preset](docs/agents/presets/product.md), [workspace preset](docs/agents/presets/workspace.md), and [interactive preset](docs/agents/presets/interactive.md). Features marked tested in capabilities.json are tested. Preset `all` is present and not tested. AuthVora `sendMail` is described in [AuthVora coexistence](docs/agents/coexistence-authvora.md). Sibling notice helpers are described in [coexistence](docs/agents/coexistence.md). Sibling libraries work without NotiVora.
+
+## Configure
+
+Source: docs/agents/configure.md
+
+## Configure
+
+Enable a feature with `NOTIVORA_FEATURES` or `config.setFeatures`. Credentials resolve from the install secret, then the environment. Never print a secret. `notivora features list --json` is the machine catalog. This page is the same data for a human reader.
+
+| Feature | tested | Env keys | Secret field names | Webhook path | Workspace webhook path |
+| --- | --- | --- | --- | --- | --- |
+| `in-app` | true | none | none | none | none |
+| `smtp` | true | `NOTIVORA_SMTP_URL`, `NOTIVORA_EMAIL_FROM` | `NOTIVORA_SMTP_URL`, `NOTIVORA_EMAIL_FROM` | none | none |
+| `resend` | true | `NOTIVORA_RESEND_API_KEY`, `NOTIVORA_EMAIL_FROM`, `NOTIVORA_RESEND_WEBHOOK_SECRET`, `NOTIVORA_REPLY_DOMAIN` | `NOTIVORA_RESEND_API_KEY`, `NOTIVORA_EMAIL_FROM`, `NOTIVORA_RESEND_WEBHOOK_SECRET`, `NOTIVORA_REPLY_DOMAIN` | `POST /notivora/webhooks/resend` | `POST /notivora/webhooks/resend/:tenantId` |
+| `ses` | true | `NOTIVORA_SES_REGION`, `NOTIVORA_SES_ACCESS_KEY_ID`, `NOTIVORA_SES_SECRET_ACCESS_KEY`, `NOTIVORA_EMAIL_FROM`, `NOTIVORA_REPLY_DOMAIN` | `NOTIVORA_SES_REGION`, `NOTIVORA_SES_ACCESS_KEY_ID`, `NOTIVORA_SES_SECRET_ACCESS_KEY`, `NOTIVORA_EMAIL_FROM`, `NOTIVORA_REPLY_DOMAIN` | `POST /notivora/webhooks/ses` | `POST /notivora/webhooks/ses/:tenantId` |
+| `brevo` | true | `NOTIVORA_BREVO_API_KEY`, `NOTIVORA_EMAIL_FROM`, `NOTIVORA_EMAIL_FROM_NAME` | `NOTIVORA_BREVO_API_KEY`, `NOTIVORA_EMAIL_FROM`, `NOTIVORA_EMAIL_FROM_NAME` | none | none |
+| `twilio-sms` | true | `NOTIVORA_TWILIO_ACCOUNT_SID`, `NOTIVORA_TWILIO_AUTH_TOKEN`, `NOTIVORA_TWILIO_SMS_FROM` | `NOTIVORA_TWILIO_ACCOUNT_SID`, `NOTIVORA_TWILIO_AUTH_TOKEN`, `NOTIVORA_TWILIO_SMS_FROM` | `POST /notivora/webhooks/twilio` | `POST /notivora/webhooks/twilio/:tenantId` |
+| `vonage-sms` | true | `NOTIVORA_VONAGE_API_KEY`, `NOTIVORA_VONAGE_API_SECRET`, `NOTIVORA_VONAGE_SMS_FROM` | `NOTIVORA_VONAGE_API_KEY`, `NOTIVORA_VONAGE_API_SECRET`, `NOTIVORA_VONAGE_SMS_FROM` | `POST /notivora/webhooks/vonage` | `POST /notivora/webhooks/vonage/:tenantId` |
+| `twilio-whatsapp` | true | `NOTIVORA_TWILIO_ACCOUNT_SID`, `NOTIVORA_TWILIO_AUTH_TOKEN`, `NOTIVORA_TWILIO_WHATSAPP_FROM` | `NOTIVORA_TWILIO_ACCOUNT_SID`, `NOTIVORA_TWILIO_AUTH_TOKEN`, `NOTIVORA_TWILIO_WHATSAPP_FROM` | `POST /notivora/webhooks/twilio` | `POST /notivora/webhooks/twilio/:tenantId` |
+| `web-push` | true | `NOTIVORA_VAPID_PUBLIC_KEY`, `NOTIVORA_VAPID_PRIVATE_KEY`, `NOTIVORA_VAPID_SUBJECT` | `NOTIVORA_VAPID_PUBLIC_KEY`, `NOTIVORA_VAPID_PRIVATE_KEY`, `NOTIVORA_VAPID_SUBJECT` | none | none |
+| `telegram` | true | `NOTIVORA_TELEGRAM_BOT_TOKEN`, `NOTIVORA_TELEGRAM_WEBHOOK_SECRET`, `NOTIVORA_TELEGRAM_BOT_USERNAME` | `NOTIVORA_TELEGRAM_BOT_TOKEN`, `NOTIVORA_TELEGRAM_WEBHOOK_SECRET`, `NOTIVORA_TELEGRAM_BOT_USERNAME` | `POST /notivora/webhooks/telegram` | `POST /notivora/webhooks/telegram/:tenantId` |
+| `slack` | true | `NOTIVORA_SLACK_SIGNING_SECRET` | `NOTIVORA_SLACK_SIGNING_SECRET` | `POST /notivora/webhooks/slack` | `POST /notivora/webhooks/slack/:tenantId` |
+| `discord` | true | `NOTIVORA_DISCORD_PUBLIC_KEY` | `NOTIVORA_DISCORD_PUBLIC_KEY` | `POST /notivora/webhooks/discord` | `POST /notivora/webhooks/discord/:tenantId` |
+| `templates` | true | none | none | none | none |
+| `preferences` | true | `NOTIVORA_UNSUBSCRIBE_SECRET`, `NOTIVORA_UNSUBSCRIBE_BASE_URL` | none | none | none |
+| `routing` | true | none | none | none | none |
+| `audiences` | true | none | none | none | none |
+| `actions` | true | `NOTIVORA_ACTION_SECRET`, `NOTIVORA_PUBLIC_BASE_URL` | `NOTIVORA_ACTION_SECRET` | none | none |
+| `replies` | true | `NOTIVORA_INBOUND_BASE_URL` | none | none | none |
+
+## Preset pages
+
+Source: docs/agents/presets/inbox.md
+
+## Preset inbox
+
+Status: `tested`.
+
+This is a complete install. An agent can stop here and ship in-app notifications only.
+
+### Feature ids
+
+- `in-app`
+- core (always on)
+
+`notivora features list --json` is the catalog. Preset `inbox` selects those ids. It reports 6 tables and 4 routes.
+
+### Tables migrate creates
+
+Migrate creates these tables:
+
+- `notivora_schema_migrations`
+- `notivora_features`
+- `notivora_feature_config`
+- `notivora_provider_secrets`
+- `notivora_notifications`
+- `notivora_deliveries`
+
+`notivora_preferences` is not created.
+
+### Host tables not to create
+
+Do not create these host tables:
+
+- `notifications`
+- `deliveries`
+- `inbox_items`
+- `device_tokens`
+- `push_subscriptions`
+
+### Routes
+
+- `GET /notivora/health`
+- `GET /notivora/inbox`
+- `POST /notivora/inbox/:deliveryId/read`
+- `POST /notivora/inbox/read-all`
+
+Health does not require authenticate. Inbox routes use the host `authenticate` callback.
+
+### Env
+
+- `NOTIVORA_DATABASE_URL`
+- `NOTIVORA_FEATURES=inbox`
+
+### Send
+
+```ts
+await notifications.send({
+  idempotencyKey: 'invoice-paid:inv_1',
+  to: { subjectId: 'user-1' },
+  category: 'product',
+  channels: ['in_app'],
+  inline: { title: 'Invoice paid', body: 'Thanks' },
+})
+```
+
+An `in_app` delivery is `sent` immediately unless `sendAt` is in the future. The inbox lists only `sent` rows. `read_at` stays null until the subject marks it read.
+
+### Tests
+
+```ts
+import { createNotivoraForTests } from 'notivora/testing'
+
+const { notifications, handler, capture } = await createNotivoraForTests({ features: 'inbox' })
+```
+
+Host tests use this helper. Do not mock `fetch`. The helper uses in-memory SQLite, calls `migrate()`, and needs no network and no env secrets. The handler reads `x-subject-id`.
+
+### Bridges
+
+This preset needs no sibling bridge. A host may still call `send` from its own code.
+
+### Stop list
+
+- Do not add a host table for notifications, deliveries, inbox items, device tokens, or push subscriptions.
+- Do not add a direct dependency on nodemailer, resend, the AWS SES client, twilio, vonage, or web-push in the host.
+- Do not write provider webhook signature checks in the host.
+- Do not build a settings UI inside this package.
+- Do not publish the package.
+- Do not add an email provider for this preset.
+
+### Configure
+
+`inbox` is enabled by `NOTIVORA_FEATURES=inbox`. An admin may later change the install through the runtime config API. Env keys and webhook paths are in [configure](docs/agents/configure.md) and `notivora features list --json`.
+
+Source: docs/agents/presets/transactional-email.md
+
+## Preset transactional-email
+
+Status: `tested`.
+
+This preset adds Resend mail, templates, and preferences to the inbox.
+
+### Feature ids
+
+- `in-app`
+- `resend`
+- `templates`
+- `preferences`
+- core (always on)
+
+`notivora features list --json` is the catalog. Preset `transactional-email` selects those ids. It reports 9 tables and 9 routes.
+
+### Tables migrate creates
+
+Migrate creates these tables:
+
+- `notivora_schema_migrations`
+- `notivora_features`
+- `notivora_feature_config`
+- `notivora_provider_secrets`
+- `notivora_notifications`
+- `notivora_deliveries`
+- `notivora_suppressions`
+- `notivora_provider_events`
+- `notivora_preferences`
+
+### Host tables not to create
+
+Do not create these host tables:
+
+- `notifications`
+- `deliveries`
+- `inbox_items`
+- `device_tokens`
+- `push_subscriptions`
+
+### Routes
+
+- `GET /notivora/health`
+- `GET /notivora/inbox`
+- `POST /notivora/inbox/:deliveryId/read`
+- `POST /notivora/inbox/read-all`
+- `POST /notivora/webhooks/resend`
+- `GET /notivora/preferences`
+- `PUT /notivora/preferences`
+- `GET /notivora/unsubscribe/:token`
+- `POST /notivora/unsubscribe/:token`
+
+### Env
+
+- `NOTIVORA_DATABASE_URL`
+- `NOTIVORA_FEATURES=transactional-email`
+- `NOTIVORA_RESEND_API_KEY`
+- `NOTIVORA_EMAIL_FROM`
+- `NOTIVORA_RESEND_WEBHOOK_SECRET`
+- `NOTIVORA_REPLY_DOMAIN`
+- `NOTIVORA_UNSUBSCRIBE_SECRET`
+- `NOTIVORA_UNSUBSCRIBE_BASE_URL`
+
+### Send
+
+```ts
+await notifications.send({
+  idempotencyKey: 'invoice-paid:inv_1',
+  to: { subjectId: 'user-1', email: 'a@example.com' },
+  category: 'transactional',
+  channels: ['email'],
+  template: 'invoice-paid',
+  data: { invoiceId: 'inv_1' },
+})
+```
+
+A host that already uses AuthVora assigns `sendMail` with `createAuthvoraSendMail`. See [AuthVora coexistence](docs/agents/coexistence-authvora.md). AuthVora still issues the token. NotiVora only delivers.
+
+### Tests
+
+```ts
+import { createNotivoraForTests } from 'notivora/testing'
+
+const { notifications, handler, capture, resend } = await createNotivoraForTests({
+  features: 'transactional-email',
+})
+```
+
+Host tests use this helper. Do not mock a live Resend socket. The helper uses a fake `fetch`.
+
+### Bridges
+
+A host that already uses AuthVora may assign `sendMail` with `createAuthvoraSendMail`. AuthVora works without NotiVora. See [AuthVora coexistence](docs/agents/coexistence-authvora.md).
+
+### Stop list
+
+- Do not add a host table for notifications, deliveries, inbox items, device tokens, or push subscriptions.
+- Do not add a direct dependency on nodemailer, resend, the AWS SES client, twilio, vonage, or web-push in the host.
+- Do not write provider webhook signature checks in the host.
+- Do not build a settings UI inside this package.
+- Do not publish the package.
+- Do not import `authvora` from NotiVora.
+
+### Configure
+
+`transactional-email` is enabled by `NOTIVORA_FEATURES=transactional-email`. An admin may later change the install through the runtime config API. Env keys and webhook paths are in [configure](docs/agents/configure.md) and `notivora features list --json`.
+
+Source: docs/agents/presets/product.md
+
+## Preset product
+
+Status: `tested`.
+
+This preset adds Resend mail, templates, preferences, web push, and routing to the inbox. Templates stay code objects from `defineTemplates`.
+
+### Feature ids
+
+- `in-app`
+- `resend`
+- `templates`
+- `preferences`
+- `web-push`
+- `routing`
+- core (always on)
+
+`notivora features list --json` is the catalog. Preset `product` selects those ids. It reports 10 tables and 14 routes.
+
+### Tables migrate creates
+
+Migrate creates these tables:
+
+- `notivora_schema_migrations`
+- `notivora_features`
+- `notivora_feature_config`
+- `notivora_provider_secrets`
+- `notivora_notifications`
+- `notivora_deliveries`
+- `notivora_suppressions`
+- `notivora_provider_events`
+- `notivora_endpoints`
+- `notivora_preferences`
+
+`routing` adds no table.
+
+### Host tables not to create
+
+Do not create these host tables:
+
+- `notifications`
+- `deliveries`
+- `inbox_items`
+- `device_tokens`
+- `push_subscriptions`
+
+### Routes
+
+- `GET /notivora/health`
+- `GET /notivora/endpoints`
+- `POST /notivora/endpoints`
+- `DELETE /notivora/endpoints/:id`
+- `GET /notivora/inbox`
+- `POST /notivora/inbox/:deliveryId/read`
+- `POST /notivora/inbox/read-all`
+- `POST /notivora/webhooks/resend`
+- `PUT /notivora/push-subscriptions`
+- `DELETE /notivora/push-subscriptions/:id`
+- `GET /notivora/preferences`
+- `PUT /notivora/preferences`
+- `GET /notivora/unsubscribe/:token`
+- `POST /notivora/unsubscribe/:token`
+
+### Env
+
+- `NOTIVORA_DATABASE_URL`
+- `NOTIVORA_FEATURES=product`
+- `NOTIVORA_RESEND_API_KEY`
+- `NOTIVORA_EMAIL_FROM`
+- `NOTIVORA_RESEND_WEBHOOK_SECRET`
+- `NOTIVORA_REPLY_DOMAIN`
+- `NOTIVORA_VAPID_PUBLIC_KEY`
+- `NOTIVORA_VAPID_PRIVATE_KEY`
+- `NOTIVORA_VAPID_SUBJECT`
+- `NOTIVORA_UNSUBSCRIBE_SECRET`
+- `NOTIVORA_UNSUBSCRIBE_BASE_URL`
+
+### Send
+
+Pass a `routing` policy on `createNotivora`. See [routing](docs/agents/routing.md). See [web push](docs/agents/web-push.md). Store a browser subscription with `PUT /notivora/push-subscriptions` before a `web_push` send. A missing subscription skips that channel with `ADDRESS_MISSING`. Omitted `channels` follow the policy. Without a policy, send throws `NO_ROUTE`.
+
+```ts
+await notifications.send({
+  idempotencyKey: 'invoice-paid:inv_1',
+  to: { subjectId: 'user-1', email: 'a@example.com' },
+  category: 'product',
+  channels: ['in_app', 'email', 'web_push'],
+  inline: { title: 'Invoice paid', body: 'Invoice inv_1 is paid.' },
+})
+```
+
+### Tests
+
+```ts
+import { createNotivoraForTests } from 'notivora/testing'
+
+const { notifications, handler } = await createNotivoraForTests({
+  features: 'product',
+  routing: {
+    security: { mode: 'all', channels: ['email', 'in_app'] },
+    transactional: { mode: 'fallback', channels: ['email', 'in_app'] },
+    product: { mode: 'all', channels: ['in_app', 'email', 'web_push'] },
+  },
+})
+```
+
+Host tests use this helper. Do not mock a live Resend socket. The helper uses a fake `fetch`.
+
+### Bridges
+
+A host that already uses a sibling library may pass a notice helper from `notivora/types`. Sibling libraries work without NotiVora. See [coexistence](docs/agents/coexistence.md).
+
+### Stop list
+
+- Do not add a host table for notifications, deliveries, inbox items, device tokens, or push subscriptions.
+- Do not add a direct dependency on nodemailer, resend, the AWS SES client, twilio, vonage, or web-push in the host.
+- Do not write provider webhook signature checks in the host.
+- Do not build a settings UI inside this package.
+- Do not publish the package.
+
+### Configure
+
+`product` is enabled by `NOTIVORA_FEATURES=product`. An admin may later change the install through the runtime config API. Env keys and webhook paths are in [configure](docs/agents/configure.md) and `notivora features list --json`.
+
+Source: docs/agents/presets/workspace.md
+
+## Preset workspace
+
+Status: `tested`.
+
+This preset adds `audiences` to `product`. Templates stay code objects from `defineTemplates`.
+
+### Feature ids
+
+- `in-app`
+- `resend`
+- `templates`
+- `preferences`
+- `web-push`
+- `routing`
+- `audiences`
+- core (always on)
+
+`notivora features list --json` is the catalog. Preset `workspace` selects those ids. It reports 10 tables and 14 routes.
+
+### Tables migrate creates
+
+Migrate creates these tables:
+
+- `notivora_schema_migrations`
+- `notivora_features`
+- `notivora_feature_config`
+- `notivora_provider_secrets`
+- `notivora_notifications`
+- `notivora_deliveries`
+- `notivora_suppressions`
+- `notivora_provider_events`
+- `notivora_endpoints`
+- `notivora_preferences`
+
+`routing` adds no table. `audiences` adds no table.
+
+### Host tables not to create
+
+Do not create these host tables:
+
+- `notifications`
+- `deliveries`
+- `inbox_items`
+- `device_tokens`
+- `push_subscriptions`
+
+### Routes
+
+- `GET /notivora/health`
+- `GET /notivora/endpoints`
+- `POST /notivora/endpoints`
+- `DELETE /notivora/endpoints/:id`
+- `GET /notivora/inbox`
+- `POST /notivora/inbox/:deliveryId/read`
+- `POST /notivora/inbox/read-all`
+- `POST /notivora/webhooks/resend`
+- `PUT /notivora/push-subscriptions`
+- `DELETE /notivora/push-subscriptions/:id`
+- `GET /notivora/preferences`
+- `PUT /notivora/preferences`
+- `GET /notivora/unsubscribe/:token`
+- `POST /notivora/unsubscribe/:token`
+
+### Env
+
+- `NOTIVORA_DATABASE_URL`
+- `NOTIVORA_FEATURES=workspace`
+- `NOTIVORA_RESEND_API_KEY`
+- `NOTIVORA_EMAIL_FROM`
+- `NOTIVORA_RESEND_WEBHOOK_SECRET`
+- `NOTIVORA_REPLY_DOMAIN`
+- `NOTIVORA_VAPID_PUBLIC_KEY`
+- `NOTIVORA_VAPID_PRIVATE_KEY`
+- `NOTIVORA_VAPID_SUBJECT`
+- `NOTIVORA_UNSUBSCRIBE_SECRET`
+- `NOTIVORA_UNSUBSCRIBE_BASE_URL`
+
+### Send
+
+Pass `resolveTenantRecipients` and a `routing` policy on `createNotivora`. See [audiences](docs/agents/audiences.md). See [routing](docs/agents/routing.md). Store a browser subscription with `PUT /notivora/push-subscriptions` before a `web_push` send. A missing subscription skips that channel with `ADDRESS_MISSING`.
+
+```ts
+await notifications.send({
+  idempotencyKey: 'file-ready:file_1',
+  actorSubjectId: 'user-owner',
+  tenantId: 'acme',
+  audience: { roles: ['owner', 'member'], exceptActor: true },
+  category: 'product',
+  channels: ['in_app', 'email', 'web_push'],
+  inline: { title: 'File ready', body: 'file_1 is ready.' },
+})
+```
+
+### Tests
+
+```ts
+import { createNotivoraForTests } from 'notivora/testing'
+
+const { notifications, handler } = await createNotivoraForTests({
+  features: 'workspace',
+  routing: {
+    security: { mode: 'all', channels: ['email', 'in_app'] },
+    transactional: { mode: 'fallback', channels: ['email', 'in_app'] },
+    product: { mode: 'all', channels: ['in_app', 'email', 'web_push'] },
+  },
+  resolveTenantRecipients: async () => [
+    { subjectId: 'user-owner', role: 'owner', email: 'owner@example.com' },
+    { subjectId: 'user-member-1', role: 'member', email: 'member1@example.com' },
+  ],
+})
+```
+
+Host tests use this helper. Do not mock a live Resend socket. The helper uses a fake `fetch`.
+
+### Bridges
+
+A host that already uses Payvora may map an owner notice with `payvoraOwnerNotice`. A host that already uses Filevora or GenVora may map a finished job with `actorNotice`. Those libraries work without NotiVora. See [coexistence](docs/agents/coexistence.md).
+
+### Stop list
+
+- Do not add a host table for notifications, deliveries, inbox items, device tokens, or push subscriptions.
+- Do not add a direct dependency on nodemailer, resend, the AWS SES client, twilio, vonage, or web-push in the host.
+- Do not write provider webhook signature checks in the host.
+- Do not build a settings UI inside this package.
+- Do not publish the package.
+- Do not loop `send` per member. Use `audience` when `audiences` is selected.
+
+### Configure
+
+`workspace` is enabled by `NOTIVORA_FEATURES=workspace`. An admin may later change the install through the runtime config API. Env keys and webhook paths are in [configure](docs/agents/configure.md) and `notivora features list --json`.
+
+Source: docs/agents/presets/interactive.md
+
+## Preset interactive
+
+Status: `tested`.
+
+This preset adds `actions` and `replies` to `workspace`. Templates stay code objects from `defineTemplates`. A question to one person uses `expectsReply`. A button any owner may press uses `actions`. Do not loop `send` per member.
+
+### Feature ids
+
+- `in-app`
+- `resend`
+- `templates`
+- `preferences`
+- `web-push`
+- `routing`
+- `audiences`
+- `actions`
+- `replies`
+- core (always on)
+
+`notivora features list --json` is the catalog. Preset `interactive` selects those ids. It reports 13 tables and 17 routes.
+
+### Tables migrate creates
+
+Migrate creates these tables:
+
+- `notivora_schema_migrations`
+- `notivora_features`
+- `notivora_feature_config`
+- `notivora_provider_secrets`
+- `notivora_notifications`
+- `notivora_deliveries`
+- `notivora_suppressions`
+- `notivora_provider_events`
+- `notivora_endpoints`
+- `notivora_preferences`
+- `notivora_actions`
+- `notivora_reply_windows`
+- `notivora_inbound_messages`
+
+`routing` adds no table. `audiences` adds no table.
+
+### Host tables not to create
+
+Do not create these host tables:
+
+- `notifications`
+- `deliveries`
+- `inbox_items`
+- `device_tokens`
+- `push_subscriptions`
+
+### Routes
+
+- `GET /notivora/health`
+- `GET /notivora/endpoints`
+- `POST /notivora/endpoints`
+- `DELETE /notivora/endpoints/:id`
+- `GET /notivora/inbox`
+- `POST /notivora/inbox/:deliveryId/read`
+- `POST /notivora/inbox/read-all`
+- `POST /notivora/webhooks/resend`
+- `PUT /notivora/push-subscriptions`
+- `DELETE /notivora/push-subscriptions/:id`
+- `GET /notivora/preferences`
+- `PUT /notivora/preferences`
+- `GET /notivora/unsubscribe/:token`
+- `POST /notivora/unsubscribe/:token`
+- `GET /notivora/actions/:token`
+- `POST /notivora/actions/:token`
+- `POST /notivora/inbox/:deliveryId/reply`
+
+### Env
+
+- `NOTIVORA_DATABASE_URL`
+- `NOTIVORA_FEATURES=interactive`
+- `NOTIVORA_RESEND_API_KEY`
+- `NOTIVORA_EMAIL_FROM`
+- `NOTIVORA_RESEND_WEBHOOK_SECRET`
+- `NOTIVORA_REPLY_DOMAIN`
+- `NOTIVORA_VAPID_PUBLIC_KEY`
+- `NOTIVORA_VAPID_PRIVATE_KEY`
+- `NOTIVORA_VAPID_SUBJECT`
+- `NOTIVORA_UNSUBSCRIBE_SECRET`
+- `NOTIVORA_UNSUBSCRIBE_BASE_URL`
+- `NOTIVORA_ACTION_SECRET`
+- `NOTIVORA_PUBLIC_BASE_URL`
+- `NOTIVORA_INBOUND_BASE_URL`
+
+### Send
+
+Pass `resolveTenantRecipients`, a `routing` policy, `onAction`, and `onReply` on `createNotivora`. See [audiences](docs/agents/audiences.md). See [actions](docs/agents/actions.md). See [replies](docs/agents/replies.md). A question to one person uses `expectsReply`. A button any owner may press uses `actions`. Do not loop `send` per member.
+
+In-app replies work with this preset immediately. Email, SMS, Telegram, and WhatsApp replies need that extra feature and its webhook secret. This preset already includes Resend, so email replies work when `NOTIVORA_RESEND_WEBHOOK_SECRET` and `NOTIVORA_REPLY_DOMAIN` are set. `expectsReply` with an audience throws `REPLY_REQUIRES_SINGLE_RECIPIENT`. Selecting `telegram`, `twilio-sms`, `twilio-whatsapp`, or `ses` is optional.
+
+```ts
+await notifications.send({
+  idempotencyKey: 'invoice-approve:inv_1',
+  actorSubjectId: 'user-owner',
+  tenantId: 'acme',
+  audience: { roles: ['owner'] },
+  category: 'transactional',
+  channels: ['in_app', 'email'],
+  inline: { title: 'Approve invoice', body: 'Approve invoice inv_1.' },
+  actions: [{ id: 'approve', label: 'Approve' }],
+})
+```
+
+```ts
+await notifications.send({
+  idempotencyKey: 'confirm:file_1',
+  to: { subjectId: 'user-1', email: 'a@example.com' },
+  category: 'transactional',
+  channels: ['in_app', 'email'],
+  inline: { title: 'Confirm', body: 'Can you confirm file_1?' },
+  expectsReply: true,
+})
+```
+
+### Tests
+
+```ts
+import { createNotivoraForTests } from 'notivora/testing'
+
+const { notifications, handler } = await createNotivoraForTests({
+  features: 'interactive',
+  routing: {
+    security: { mode: 'all', channels: ['email', 'in_app'] },
+    transactional: { mode: 'fallback', channels: ['email', 'in_app'] },
+    product: { mode: 'all', channels: ['in_app', 'email', 'web_push'] },
+  },
+  resolveTenantRecipients: async () => [
+    { subjectId: 'user-owner', role: 'owner', email: 'owner@example.com' },
+    { subjectId: 'user-member-1', role: 'member', email: 'member1@example.com' },
+  ],
+  onAction: async ({ notificationId, actionId, subjectId }) => {
+    void notificationId
+    void actionId
+    void subjectId
+  },
+  onReply: async ({ notificationId, subjectId, text }) => {
+    void notificationId
+    void subjectId
+    void text
+  },
+})
+```
+
+Host tests use this helper. Do not mock a live Resend socket. The helper uses a fake `fetch`.
+
+### Bridges
+
+A host that already uses Payvora may map an owner notice with `payvoraOwnerNotice`. A host that already uses Filevora or GenVora may map a finished job with `actorNotice`. Those libraries work without NotiVora. See [coexistence](docs/agents/coexistence.md).
+
+### Stop list
+
+- Do not add a host table for notifications, deliveries, inbox items, device tokens, or push subscriptions.
+- Do not add a direct dependency on nodemailer, resend, the AWS SES client, twilio, vonage, or web-push in the host.
+- Do not write provider webhook signature checks in the host.
+- Do not build a settings UI inside this package.
+- Do not publish the package.
+- Do not loop `send` per member. Use `audience` when `audiences` is selected.
+- A question to one person uses `expectsReply`. A button any owner may press uses `actions`.
+
+### Configure
+
+`interactive` is enabled by `NOTIVORA_FEATURES=interactive`. An admin may later change the install through the runtime config API. Set `NOTIVORA_ACTION_SECRET` and `NOTIVORA_PUBLIC_BASE_URL`. Pass `onAction` and `onReply` on `createNotivora`. Env keys and webhook paths are in [configure](docs/agents/configure.md) and `notivora features list --json`.
+
+Source: docs/agents/presets/all.md
+
+## Preset all
+
+Status: `untested`.
+
+Preset `all` is present and not tested. It is not the suggested install. At most one email provider and at most one SMS provider for the install. This preset selects Resend and Twilio SMS, and it leaves SMTP, SES, Brevo, and Vonage SMS unselected.
+
+### Feature ids
+
+- `in-app`
+- `resend`
+- `twilio-sms`
+- `twilio-whatsapp`
+- `web-push`
+- `telegram`
+- `slack`
+- `discord`
+- `templates`
+- `preferences`
+- `routing`
+- `audiences`
+- `actions`
+- `replies`
+- core (always on)
+
+`notivora features list --json` is the catalog. Preset `all` selects those ids. It reports 14 tables and 22 routes.
+
+### Tables migrate creates
+
+Migrate creates these tables:
+
+- `notivora_schema_migrations`
+- `notivora_features`
+- `notivora_feature_config`
+- `notivora_provider_secrets`
+- `notivora_notifications`
+- `notivora_deliveries`
+- `notivora_suppressions`
+- `notivora_provider_events`
+- `notivora_endpoints`
+- `notivora_link_tokens`
+- `notivora_preferences`
+- `notivora_actions`
+- `notivora_reply_windows`
+- `notivora_inbound_messages`
+
+`routing` adds no table. `audiences` adds no table.
+
+### Host tables not to create
+
+Do not create these host tables:
+
+- `notifications`
+- `deliveries`
+- `inbox_items`
+- `device_tokens`
+- `push_subscriptions`
+
+### Routes
+
+- `GET /notivora/health`
+- `GET /notivora/endpoints`
+- `POST /notivora/endpoints`
+- `DELETE /notivora/endpoints/:id`
+- `GET /notivora/inbox`
+- `POST /notivora/inbox/:deliveryId/read`
+- `POST /notivora/inbox/read-all`
+- `POST /notivora/webhooks/resend`
+- `POST /notivora/webhooks/twilio`
+- `PUT /notivora/push-subscriptions`
+- `DELETE /notivora/push-subscriptions/:id`
+- `POST /notivora/webhooks/telegram`
+- `POST /notivora/links/telegram`
+- `POST /notivora/webhooks/slack`
+- `POST /notivora/webhooks/discord`
+- `GET /notivora/preferences`
+- `PUT /notivora/preferences`
+- `GET /notivora/unsubscribe/:token`
+- `POST /notivora/unsubscribe/:token`
+- `GET /notivora/actions/:token`
+- `POST /notivora/actions/:token`
+- `POST /notivora/inbox/:deliveryId/reply`
+
+### Env
+
+- `NOTIVORA_DATABASE_URL`
+- `NOTIVORA_FEATURES=all`
+- `NOTIVORA_RESEND_API_KEY`
+- `NOTIVORA_EMAIL_FROM`
+- `NOTIVORA_RESEND_WEBHOOK_SECRET`
+- `NOTIVORA_REPLY_DOMAIN`
+- `NOTIVORA_TWILIO_ACCOUNT_SID`
+- `NOTIVORA_TWILIO_AUTH_TOKEN`
+- `NOTIVORA_TWILIO_SMS_FROM`
+- `NOTIVORA_TWILIO_WHATSAPP_FROM`
+- `NOTIVORA_VAPID_PUBLIC_KEY`
+- `NOTIVORA_VAPID_PRIVATE_KEY`
+- `NOTIVORA_VAPID_SUBJECT`
+- `NOTIVORA_TELEGRAM_BOT_TOKEN`
+- `NOTIVORA_TELEGRAM_WEBHOOK_SECRET`
+- `NOTIVORA_TELEGRAM_BOT_USERNAME`
+- `NOTIVORA_SLACK_SIGNING_SECRET`
+- `NOTIVORA_DISCORD_PUBLIC_KEY`
+- `NOTIVORA_UNSUBSCRIBE_SECRET`
+- `NOTIVORA_UNSUBSCRIBE_BASE_URL`
+- `NOTIVORA_ACTION_SECRET`
+- `NOTIVORA_PUBLIC_BASE_URL`
+- `NOTIVORA_INBOUND_BASE_URL`
+
+### Send
+
+Pass a `routing` policy, `resolveTenantRecipients`, `onAction`, and `onReply` on `createNotivora`. Do not treat this page as a tested install.
+
+```ts
+await notifications.send({
+  idempotencyKey: 'invoice-paid:inv_1',
+  to: { subjectId: 'user-1', email: 'a@example.com' },
+  category: 'product',
+  channels: ['in_app', 'email'],
+  inline: { title: 'Invoice paid', body: 'Invoice inv_1 is paid.' },
+})
+```
+
+### Tests
+
+```ts
+import { createNotivoraForTests } from 'notivora/testing'
+
+const { notifications, handler } = await createNotivoraForTests({
+  features: 'all',
+})
+```
+
+Host tests use this helper. Preset `all` is present and not tested.
+
+### Bridges
+
+A host that already uses a sibling library may pass a notice helper from `notivora/types`. Sibling libraries work without NotiVora. See [coexistence](docs/agents/coexistence.md).
+
+### Stop list
+
+- Do not add a host table for notifications, deliveries, inbox items, device tokens, or push subscriptions.
+- Do not add a direct dependency on nodemailer, resend, the AWS SES client, twilio, vonage, or web-push in the host.
+- Do not write provider webhook signature checks in the host.
+- Do not build a settings UI inside this package.
+- Do not publish the package.
+
+### Configure
+
+`all` is enabled by `NOTIVORA_FEATURES=all`. An admin may later change the install through the runtime config API. Env keys and webhook paths are in [configure](docs/agents/configure.md) and `notivora features list --json`.
+
+## Feature pages
+
+Source: docs/agents/smtp.md
+
+## SMTP
+
+Feature `smtp` sends email through a host mail server. It is send-only. SMTP cannot receive mail. Replies on email require `resend` or `ses`. There is no SMTP webhook route.
+
+`from` is `NOTIVORA_EMAIL_FROM`. The server URL is `NOTIVORA_SMTP_URL`, for example `smtp://user:password@host:587`. Read each value from the install secret, then the environment. Never log the URL. Doctor reports `smtpConfigured` and never includes the URL.
+
+If `smtp` is selected and the URL or `NOTIVORA_EMAIL_FROM` is empty, doctor `ok` is false. `send` to email throws `PROVIDER_NOT_CONFIGURED`. Construction does not throw.
+
+Selecting `smtp` migrates `notivora_suppressions`. It does not migrate `notivora_provider_events`. If a previous Resend migrate already created `notivora_suppressions`, the SMTP baseline sees that table and does not create a second one.
+
+`smtp` cannot be selected with `resend`. `createNotivora({ features: 'resend,smtp' })` throws `PROVIDER_GROUP_CONFLICT` before the database opens.
+
+```ts
+await notifications.send({
+  idempotencyKey: 'invoice-paid:inv_1',
+  to: { subjectId: 'user-1', email: 'a@example.com' },
+  category: 'transactional',
+  channels: ['email'],
+  template: 'invoice-paid',
+  data: { invoiceId: 'inv_1' },
+})
+```
+
+SMTP 4xx replies retry with the dispatch backoff. SMTP 5xx replies mark the delivery `failed`. A template that only has `providerTemplateId` is rejected. When the server advertises STARTTLS, the adapter upgrades before AUTH.
+
+Tests pass a fake socket factory to `createNotivora`. They never connect to a real server. The maintainer live suite is separate. It connects to a capture SMTP server, proves STARTTLS or the `smtps` URL scheme, AUTH, and accept, and asserts delivery `sent`. A capture server on `smtp://` must advertise STARTTLS. The suite refuses a host or recipient that is not the configured capture destination, and a capture URL without a password. Doctor JSON, reports, and logs omit the SMTP URL. That live path does not prove bounce handling or SMTP inbound, because SMTP is send-only. `providerLive` stays `skipped` until a real run exists. The inbox preset does not require `NOTIVORA_SMTP_URL`.
+
+Env keys, secrets, and webhook paths are in [configure](docs/agents/configure.md) and `notivora features list --json`.
+
+Source: docs/agents/resend.md
+
+## Resend
+
+Feature `resend` sends email with `fetch` to `POST https://api.resend.com/emails`. Do not add the `resend` npm package. Preset `transactional-email` is tested.
+
+`from` is `NOTIVORA_EMAIL_FROM`. The API key is `NOTIVORA_RESEND_API_KEY`. Read each send credential from the install secret, then the environment. The webhook secret is `NOTIVORA_RESEND_WEBHOOK_SECRET`. The install callback path reads that secret from the install secret, then the environment. Never log the key or the webhook secret. Doctor reports `resendConfigured` and never includes the key.
+
+If `resend` is selected and the key or `NOTIVORA_EMAIL_FROM` is empty, doctor `ok` is false. `send` to email throws `PROVIDER_NOT_CONFIGURED`. Construction does not throw. A 4xx body that echoes the API key is stored as `PROVIDER_REJECTED`.
+
+HTTP 2xx marks the delivery `sent` and stores the returned id as `provider_message_id`. HTTP 4xx marks `failed`. HTTP 5xx or a thrown fetch retries with the dispatch backoff. The POST body is `{ from, to, subject, text, html }`. A template that only has `providerTemplateId` is rejected.
+
+Selecting `resend` migrates `notivora_suppressions` and `notivora_provider_events`.
+
+### Webhooks
+
+`POST /notivora/webhooks/resend` is mounted when `resend` is selected for the install. `POST /notivora/webhooks/resend/:tenantId` is the workspace path. The routes do not use `authenticate`. Verify `svix-id`, `svix-timestamp`, and `svix-signature` against `NOTIVORA_RESEND_WEBHOOK_SECRET`. The install path and the workspace path read that secret from the install secret, then the environment. A missing or bad signature returns 401 `{ code: 'INBOUND_SIGNATURE_INVALID' }` and writes no row. A timestamp more than 5 minutes away from now is rejected.
+
+The event id is `svix-id`, or the payload id when that header is absent. Insert `notivora_provider_events` with `provider = 'resend'`. A duplicate event id returns 200 and does not apply the event again.
+
+Find the delivery by `provider_message_id`:
+
+- `email.delivered` sets status `delivered`.
+- `email.bounced` or `email.complained` sets status `bounced`, inserts `notivora_suppressions` with kind `email` and reason `bounce` or `complaint`, and cancels every other `queued` email delivery to that address.
+
+A later `send` to a suppressed email drops that channel even for `security`. If no channel remains, the notification is still stored and the result status is `suppressed`. Unhandled event types return 200.
+
+When `replies` is also selected, `email.received` is correlated as described in [Replies](docs/agents/replies.md). If the webhook omits the body or thread headers, NotiVora loads the received email with `fetch`. If `replies` is off, inbound events are ignored and delivery events still apply. SMTP stays send-only and has no inbound route.
+
+Doctor reports whether Resend is configured and never prints the webhook secret. If `resend` is selected and the webhook secret is empty, doctor `ok` is false. If `resend` and `replies` are both on and `NOTIVORA_REPLY_DOMAIN` is empty, doctor `ok` is false. Doctor may print the domain.
+
+```ts
+await notifications.send({
+  idempotencyKey: 'invoice-paid:inv_1',
+  to: { subjectId: 'user-1', email: 'a@example.com' },
+  category: 'transactional',
+  channels: ['email'],
+  template: 'invoice-paid',
+  data: { invoiceId: 'inv_1' },
+})
+```
+
+Tests pass a fake `fetch` to `createNotivora`. They never open a socket. The maintainer live suite is separate. It sends through Resend to `delivered+<run>@resend.dev`, `bounced+<run>@resend.dev`, and `complained+<run>@resend.dev`, then polls `GET /emails/:id` until `last_event` matches. A delivered poll also accepts a later `opened` or `clicked` event. That live path proves send accept and those three outcomes. It does not prove Svix delivery to `POST /notivora/webhooks/resend`. Outbound `providerLive` stays `skipped` until a real run exists. The inbound live path is separate. It sends to `notivora-live+<run>@<NOTIVORA_REPLY_DOMAIN>`, waits for the real `email.received` webhook on `POST /notivora/webhooks/resend`, and verifies `svix-id`, `svix-timestamp`, and `svix-signature` with the real webhook secret. A locally signed fixture is not a live claim. The public URL must be an HTTPS origin that reaches this suite process on port 8787, and the Resend webhook must post to that origin. Reports and logs omit the webhook secret. Inbound `providerLive` stays `skipped` until a real signed webhook run exists.
+
+Env keys, secrets, and webhook paths are in [configure](docs/agents/configure.md) and `notivora features list --json`.
+
+Source: docs/agents/ses.md
+
+## SES
+
+Feature `ses` sends email through Amazon SES. The optional peer is `@aws-sdk/client-sesv2`. `packages/notivora/src/channels/ses.ts` is the only file that imports that package, and it does so with a dynamic import. The server barrel does not import `@aws-sdk`. An inbox install does not load the AWS SDK.
+
+`POST /notivora/webhooks/ses` is mounted only when `ses` is selected. `POST /notivora/webhooks/ses/:tenantId` is the workspace path and verifies with the install SES secret, then the environment. The routes have no session auth. Point the SES receipt rule and the delivery or bounce SNS topic at this route. Include the original headers on the receipt rule so `In-Reply-To` is present. When those headers are omitted, inbound correlation reads `In-Reply-To` from the raw message content when it is present. Configuring those AWS receipt rules is outside this package.
+
+Verify the SNS signature before parsing the inner SES message. The signing certificate URL is accepted only when the scheme is `https`, the host is `sns.<region>.amazonaws.com`, and the port is the default HTTPS port. Any other certificate URL is 401 `INBOUND_SIGNATURE_INVALID` and writes nothing. Tests inject a verifier and do not fetch the certificate. A verified `SubscriptionConfirmation` is confirmed only when `SubscribeURL` uses that same host rule. Do not log the body or the certificate.
+
+If the peer `@aws-sdk/client-sesv2` is missing, the route returns 501 `PEER_MISSING` and does not write a partial row. Outbound uses the same error code.
+
+Dedup on the SNS `MessageId` in `notivora_provider_events` with provider `ses`. A duplicate id returns 200 and does not apply the event again.
+
+A `Delivery` notification marks the matching email delivery `delivered`. A `Bounce` marks it `bounced`, inserts an email suppression, and cancels queued siblings to that address. The same bounce path applies to `Complaint`.
+
+When `replies` is also selected, a `Received` notification correlates like Resend: `provider_thread` from `In-Reply-To`, then `reply_address` from `n-<token>@domain`, then one open window, else `ambiguous`. If `replies` is off, inbound mail is ignored and delivery events still apply.
+
+`from` is `NOTIVORA_EMAIL_FROM`. Region, access key, and secret are `NOTIVORA_SES_REGION`, `NOTIVORA_SES_ACCESS_KEY_ID`, and `NOTIVORA_SES_SECRET_ACCESS_KEY`. `NOTIVORA_REPLY_DOMAIN` applies to SES the same way it applies to Resend. Read each value from the install secret, then the environment. Never log the secret access key. Doctor reports `sesConfigured` and `sesPeerInstalled` and never includes the secret. Doctor `ok` is false when `ses` and `replies` are on and the domain is empty.
+
+If `ses` is selected and the peer or the keys are missing, doctor `ok` is false. `send` to email throws `PEER_MISSING` when the peer is absent, and `PROVIDER_NOT_CONFIGURED` when the keys are missing. An in-app send does not need the peer. When `routing` is on and the mode is `fallback`, a missing peer continues to the next channel. Construction does not throw. Preset `inbox` does not require the peer or the SES keys.
+
+Send uses the SDK send-email command with inline subject, text, and html. A template that only has `providerTemplateId` is rejected. A 4xx-equivalent error marks the delivery `failed`. Throttling and 5xx-equivalent errors retry with the dispatch backoff. A 4xx body that echoes the secret access key is stored as `PROVIDER_REJECTED`. When `expectsReply` is set, SES sets `Reply-To` to `n-<token>@<NOTIVORA_REPLY_DOMAIN>`.
+
+`ses` cannot be selected with `resend`, `smtp`, or `brevo`. `createNotivora({ features: 'ses,resend' })` throws `PROVIDER_GROUP_CONFLICT` before the database opens.
+
+```ts
+await notifications.send({
+  idempotencyKey: 'invoice-paid:inv_1',
+  to: { subjectId: 'user-1', email: 'a@example.com' },
+  category: 'transactional',
+  channels: ['email'],
+  inline: { title: 'Invoice paid', body: 'Invoice inv_1 is paid.' },
+})
+```
+
+Tests inject a fake client. They never call AWS. The maintainer live suite is separate. It sends through SES to `success@simulator.amazonses.com` and `bounce@simulator.amazonses.com` and asserts that the simulator accepted the request and returned a `MessageId`. A missing `@aws-sdk/client-sesv2` peer skips that live path. Simulator `providerLive` stays `skipped` until a real run exists. The simulator live path does not wait for SNS and does not prove delivery to `POST /notivora/webhooks/ses`. The SNS live path is separate. It sends to `bounce@simulator.amazonses.com`, waits up to 3 minutes for the real SNS bounce notification on `POST /notivora/webhooks/ses`, matches that bounce to the stored SES `MessageId`, and verifies the signature with the real verifier, including the `sns.<region>.amazonaws.com` certificate host check. `snsVerifier: () => true` is not a live claim. The public URL must be an HTTPS origin that reaches this suite process on port 8787, and the SNS HTTPS subscription must post to that origin. Reports and logs omit AWS secrets. SNS `providerLive` stays `skipped` until a real signed bounce run exists.
+
+Env keys, secrets, and webhook paths are in [configure](docs/agents/configure.md) and `notivora features list --json`.
+
+Source: docs/agents/brevo.md
+
+## Brevo
+
+Feature `brevo` sends email with `fetch` to `POST https://api.brevo.com/v3/smtp/email`. Do not add a Brevo SDK. It is send-only. There is no Brevo webhook route in this step.
+
+`from` is `NOTIVORA_EMAIL_FROM`. Optional sender name is `NOTIVORA_EMAIL_FROM_NAME`. The API key is `NOTIVORA_BREVO_API_KEY`. Read each value from the install secret, then the environment. Never log the key. Doctor reports `brevoConfigured` and never includes the key.
+
+If `brevo` is selected and the key is empty, doctor `ok` is false. `send` to email throws `PROVIDER_NOT_CONFIGURED`. Construction does not throw.
+
+The POST body is `{ sender, to: [{ email }], templateId, params }`. `templateId` is the number in the template's email `providerTemplateId`. `params` is the send `data` object. The body has no `htmlContent` and no `textContent` when `templateId` is set. Inline email copy throws `TEMPLATE_DATA_INVALID` before the request. Transactional and product email also post `List-Unsubscribe` headers when preferences are selected.
+
+HTTP 2xx marks the delivery `sent` and stores the returned `messageId` as `provider_message_id`. HTTP 4xx marks `failed`. HTTP 5xx or a thrown fetch retries with the dispatch backoff.
+
+Selecting `brevo` migrates `notivora_suppressions`. It does not migrate `notivora_provider_events`.
+
+`brevo` cannot be selected with `resend`, `smtp`, or `ses`. `createNotivora({ features: 'brevo,resend' })` throws `PROVIDER_GROUP_CONFLICT` before the database opens.
+
+```ts
+const templates = defineTemplates({
+  'invoice-paid': {
+    defaultLocale: 'en',
+    data: {} as { invoiceId: string },
+    channels: {
+      email: { providerTemplateId: '12' },
+    },
+  },
+})
+
+await notifications.send({
+  idempotencyKey: 'invoice-paid:inv_1',
+  to: { subjectId: 'user-1', email: 'a@example.com' },
+  category: 'transactional',
+  channels: ['email'],
+  template: 'invoice-paid',
+  data: { invoiceId: 'inv_1' },
+})
+```
+
+Tests pass a fake `fetch` to `createNotivora`. They never open a socket. The maintainer live suite is separate. It posts a template id and params with `X-Sib-Sandbox: drop` on the request and in the JSON `headers` object to `notivora-live+<run>@example.com`. That live path proves auth and payload accept and stores the returned `messageId`. The production adapter does not send that header. The live path does not deliver mail and does not prove inbound. `providerLive` stays `skipped` until a real run exists. The inbox preset does not require `NOTIVORA_BREVO_API_KEY`.
+
+Env keys, secrets, and webhook paths are in [configure](docs/agents/configure.md) and `notivora features list --json`.
+
+Source: docs/agents/twilio-sms.md
+
+## Twilio SMS
+
+Feature `twilio-sms` sends SMS with `fetch` to `POST https://api.twilio.com/2010-04-01/Accounts/<sid>/Messages.json`. Do not add the `twilio` npm package. `POST /notivora/webhooks/twilio` is mounted when `twilio-sms` is selected. `POST /notivora/webhooks/twilio/:tenantId` is the workspace path. The routes do not use `authenticate`.
+
+The account SID is `NOTIVORA_TWILIO_ACCOUNT_SID`. The auth token is `NOTIVORA_TWILIO_AUTH_TOKEN`. `From` is `NOTIVORA_TWILIO_SMS_FROM`. Read each value from the install secret, then the environment. The send input cannot override `From`. Never log the token. Doctor reports `twilioConfigured` and never includes the token.
+
+If `twilio-sms` is selected and the SID, token, or `From` is empty, doctor `ok` is false. `send` to SMS throws `PROVIDER_NOT_CONFIGURED`. Construction does not throw. A missing install credential does not fall back to another provider.
+
+The address is `to.phone`, or the phone returned by `resolveRecipient`. A blank phone counts as missing. If both are missing, the SMS delivery is not inserted. The return value includes `{ channel: 'sms', status: 'skipped', code: 'ADDRESS_MISSING' }`. Other channels still send. An SMS-only send with no phone stores the notification, inserts no SMS delivery, and returns `suppressed`. A replay of that key returns the same skipped SMS result and does not POST. An audience recipient without a phone skips SMS for that person only.
+
+HTTP 2xx marks the delivery `sent` and stores Twilio's `sid` as `provider_message_id`. HTTP 4xx marks `failed`. HTTP 5xx or a thrown fetch retries with the dispatch backoff. The POST body is form fields `To`, `From`, and `Body`.
+
+Selecting `twilio-sms` migrates `notivora_suppressions` and `notivora_provider_events`. Phone suppressions are used later.
+
+### Webhooks
+
+Verify `X-Twilio-Signature` over the full URL plus the form parameters with `NOTIVORA_TWILIO_AUTH_TOKEN`. The URL is the public URL Twilio posted to, including the query string. The install path and the workspace path read that token from the install secret, then the environment. A missing or bad signature returns 401 `{ code: 'INBOUND_SIGNATURE_INVALID' }` and writes no row. Never log the token or `Body`.
+
+Read `MessageSid`, `From`, `To`, and `Body`. Dedup on `notivora_provider_events` with provider `twilio` and `event_id` = `MessageSid`. A duplicate returns 200 and does not call `onReply` again.
+
+When `replies` is also selected, one open SMS window for that `From` phone attaches as `latest_open_window`. Phone match uses the digits, so spaces, dashes, and a missing leading `+` still match. Zero or more than one open window stores `ambiguous`. See [Replies](docs/agents/replies.md). If `replies` is off, the webhook returns 200 after the signature check and writes only the provider event. Replies are dropped until the feature is on.
+
+A `From` that starts with `whatsapp:` is handled by `twilio-whatsapp` when that feature is selected. If WhatsApp is off, the webhook returns 200 and writes nothing. See [WhatsApp](docs/agents/whatsapp.md).
+
+`twilio-sms` cannot be selected with `vonage-sms`. `createNotivora({ features: 'twilio-sms,vonage-sms' })` throws `PROVIDER_GROUP_CONFLICT`.
+
+```ts
+await notifications.send({
+  idempotencyKey: 'invoice-paid:inv_1',
+  to: { subjectId: 'user-1', phone: '+15555550199' },
+  category: 'transactional',
+  channels: ['sms'],
+  inline: { body: 'Invoice inv_1 is paid.' },
+})
+```
+
+Tests pass a fake `fetch` to `createNotivora`. They never open a socket. The maintainer live suite is separate. It calls the Messages API with Twilio test credentials, `NOTIVORA_PROVIDER_LIVE_TWILIO_TEST=1`, `From` `+15005550006`, success `To` `+15005550006`, and invalid `To` `+15005550001`. That live path proves auth, request shape, and the documented invalid-to error `21211`. It does not send a real SMS, fire a status callback, or prove WhatsApp. A missing test flag skips the live path. A live `From` number is refused. `providerLive` stays `skipped` until a real run exists. `twilio-sms-live-delivery` stays skipped because it needs a real handset and a public webhook. Test credentials cannot stand in for live handset delivery or inbound SMS. Preset `inbox` and feature `telegram` do not require Twilio env.
+
+Env keys, secrets, and webhook paths are in [configure](docs/agents/configure.md) and `notivora features list --json`.
+
+Source: docs/agents/vonage-sms.md
+
+## Vonage SMS
+
+Feature `vonage-sms` sends SMS with `fetch` to `POST https://rest.nexmo.com/sms/json`. Do not add the `vonage` npm package. `POST /notivora/webhooks/vonage` is mounted when `vonage-sms` is selected. `POST /notivora/webhooks/vonage/:tenantId` is the workspace path. The routes do not use `authenticate`. The signature is a Bearer JWT signed with the API secret. A missing or invalid signature is 401 `INBOUND_SIGNATURE_INVALID` and writes nothing. When `replies` is also selected, a signed inbound SMS correlates to the open reply window for that phone.
+
+The API key is `NOTIVORA_VONAGE_API_KEY`. The API secret is `NOTIVORA_VONAGE_API_SECRET`. `From` is `NOTIVORA_VONAGE_SMS_FROM`. Read each value from the install secret, then the environment. The send input cannot override `From`. Never log the secret. Doctor reports `vonageConfigured` and never includes the secret.
+
+If `vonage-sms` is selected and the key, secret, or `From` is empty, doctor `ok` is false. `send` to SMS throws `PROVIDER_NOT_CONFIGURED`. Construction does not throw. A missing install credential does not fall back to another provider. A Vonage-only selection does not require `NOTIVORA_TWILIO_ACCOUNT_SID`.
+
+The address is `to.phone`, or the phone returned by `resolveRecipient`. A blank phone counts as missing. If both are missing, the SMS delivery is not inserted. The return value includes `{ channel: 'sms', status: 'skipped', code: 'ADDRESS_MISSING' }`. Other channels still send. An SMS-only send with no phone stores the notification, inserts no SMS delivery, and returns `suppressed`. A replay of that key returns the same skipped SMS result and does not POST. The POST destination is digits only, without a leading `+`. A numeric `From` is posted the same way. An alphanumeric sender id is posted unchanged.
+
+HTTP 2xx with Vonage `status` `0` marks the delivery `sent` and stores `message-id` as `provider_message_id`. HTTP 2xx with no message, HTTP 4xx, or a non-zero Vonage status other than throttle or internal error marks `failed`. HTTP 5xx, a thrown fetch, or Vonage status `1`, `5`, `9`, or `10` retries with the dispatch backoff. The POST uses HTTP basic auth and form fields `from`, `to`, and `text`. The API secret stays in the Authorization header and is not posted as `api_secret`. A body that stays inside the GSM basic and extended tables omits `type`. A body outside those tables sets `type` to `unicode`.
+
+Selecting `vonage-sms` migrates `notivora_suppressions` and `notivora_provider_events`. Phone suppressions are used later.
+
+`vonage-sms` cannot be selected with `twilio-sms`. `createNotivora({ features: ['twilio-sms', 'vonage-sms'] })` throws `PROVIDER_GROUP_CONFLICT`. Selecting `vonage-sms` does not select `twilio-whatsapp`. Vonage WhatsApp is unsupported. `vonage-whatsapp` throws `UNSUPPORTED_FEATURE`.
+
+```ts
+await notifications.send({
+  idempotencyKey: 'invoice-paid:inv_1',
+  to: { subjectId: 'user-1', phone: '+15555550199' },
+  category: 'transactional',
+  channels: ['sms'],
+  inline: { body: 'Invoice inv_1 is paid.' },
+})
+```
+
+Tests pass a fake `fetch` to `createNotivora`. They never open a socket. The maintainer live suite is separate. It posts to `https://rest.nexmo.com/sms/json` on the Vonage fake and on live Vonage to one verified E.164 number, and asserts delivery `sent` plus a stored provider message id. The suite refuses any other `To`. Doctor JSON, reports, and logs omit the API secret. That live path does not prove delivery receipts or inbound SMS. `providerLive` stays `skipped` until a real run exists. Preset `inbox` does not require Vonage env.
+
+Env keys, secrets, and webhook paths are in [configure](docs/agents/configure.md) and `notivora features list --json`.
+
+Source: docs/agents/whatsapp.md
+
+## WhatsApp
+
+Feature `twilio-whatsapp` sends WhatsApp through Twilio's Messages API with `fetch`. It is not an SMS alias and it is not in the SMS provider group. It may be the only channel, or it may sit beside `twilio-sms`. `vonage-whatsapp` and `meta-whatsapp` stay unsupported. Selecting either throws `UNSUPPORTED_FEATURE`.
+
+The account SID is `NOTIVORA_TWILIO_ACCOUNT_SID`. The auth token is `NOTIVORA_TWILIO_AUTH_TOKEN`. `From` is `NOTIVORA_TWILIO_WHATSAPP_FROM` and looks like `whatsapp:+...`. Read each value from the install secret, then the environment. Never log the token. Doctor reports `whatsappConfigured` and never includes the token. `NOTIVORA_TWILIO_SMS_FROM` is not required.
+
+Selecting `twilio-whatsapp` migrates `notivora_suppressions`, `notivora_provider_events`, and `notivora_endpoints`. `POST /notivora/webhooks/twilio` is mounted when `twilio-sms` or `twilio-whatsapp` is selected. `POST /notivora/webhooks/twilio/:tenantId` is the workspace path and verifies with the install token, then the environment.
+
+### Outbound
+
+The channel wire name is `whatsapp`. The address is `to.phone`, or the phone stored on that subject's WhatsApp endpoint. No endpoint and no phone skips this channel with `ADDRESS_MISSING`.
+
+If that endpoint has `session_expires_at` in the future, send free text. `From` and `To` are prefixed `whatsapp:`. After 24 hours the session is closed and a template is required again. A session send with no free text still needs `channels.whatsapp.providerTemplate` and `language`. Otherwise the template must include those two fields. Missing either throws `WHATSAPP_TEMPLATE_REQUIRED` before insert when WhatsApp is the only channel. When other channels exist, WhatsApp is skipped with that code and the other channels continue.
+
+HTTP 2xx marks the delivery `sent` and stores Twilio's `sid` as `provider_message_id`. The first successful outbound upserts a subject endpoint with channel `whatsapp` and the phone as the address.
+
+```ts
+await notifications.send({
+  idempotencyKey: 'invoice-paid:inv_1',
+  to: { subjectId: 'user-1', phone: '+15555550199' },
+  category: 'transactional',
+  channels: ['whatsapp'],
+  template: 'invoice-paid',
+  data: { invoiceId: 'inv_1' },
+})
+```
+
+### Inbound
+
+Verify `X-Twilio-Signature` the same way as Twilio SMS. The install path and the workspace path read the install token, then the environment. A `From` that starts with `whatsapp:` is a WhatsApp event when `twilio-whatsapp` is selected. Dedup on `notivora_provider_events` with provider `twilio-whatsapp` and `event_id` = `MessageSid`.
+
+A signed inbound sets `session_expires_at` to now plus 24 hours on that subject's WhatsApp endpoint, even when `replies` is off. When `replies` is also selected, `OriginalRepliedMessageSid` matching a stored WhatsApp `provider_message_id` correlates as `provider_thread`. Else one open window attaches as `latest_open_window`, otherwise the row is `ambiguous`. A window accepts audio only when `accept` includes `audio`. Text is capped at 8192. If `NumMedia` is 1 and the content type is audio, store `media_json` as `{ kind: 'audio', contentType, providerMediaId, byteLength }`. Do not download during the webhook. Audio bytes are not stored.
+
+`notifications.media.fetch(inboundId)` loads the pointer, requests the bytes from Twilio with the workspace auth token when the notification has a tenant, and returns them to the host. The media URL must be an `https` Twilio host. The database, logs, doctor JSON, and MCP output must not contain those bytes.
+
+Tests pass a fake `fetch` to `createNotivora`. They never open a socket. The maintainer live suite is separate. There is no WhatsApp live-send scenario. `twilio-whatsapp` `providerLive` is `skipped` because the WhatsApp sandbox needs a phone join, a 3-day session, and approved templates.
+
+Env keys, secrets, and webhook paths are in [configure](docs/agents/configure.md) and `notivora features list --json`.
+
+Source: docs/agents/web-push.md
+
+## Web Push
+
+Feature `web-push` stores a browser push subscription and sends with VAPID. There is no vendor account. This package does not ship a permission page, a service worker, or a UI component. APNs and FCM are out of scope. Web Push has no text reply.
+
+The host page calls `Notification.requestPermission`, then `registration.pushManager.subscribe`, and PUTs the browser `PushSubscription` JSON. NotiVora does not ship that page.
+
+`PUT /notivora/push-subscriptions` is authenticated. The body is `{ endpoint, keys: { p256dh, auth } }`. The body cannot choose `subjectId`. The stored row uses scope `subject`, channel `web_push`, the endpoint as `address`, and the keys in `metadata_json`. One unrevoked row is kept per subject. A second PUT revokes the previous row and inserts a new one.
+
+`DELETE /notivora/push-subscriptions/:id` sets `revoked_at` when the row belongs to the callback subject. Another subject's id is 404.
+
+`GET /notivora/endpoints` omits the endpoint URL and the keys. See [connections](docs/agents/connections.md).
+
+Channel `web_push` uses the unrevoked subscription. No row skips that channel with `ADDRESS_MISSING` and continues other channels. The push payload is `{ title, body }`. HTTP 2xx marks the delivery `sent`. HTTP 4xx marks `failed`. HTTP 5xx or a thrown fetch retries with the dispatch backoff. HTTP 404 or 410 revokes that subscription, and a later send skips with `ADDRESS_MISSING`. Tests replace the HTTP send with a fake that records the endpoint host only. They never open a socket to a push service. The maintainer live suite is separate. It stores a maintainer subscription through `pushSubscriptions.put`, sends `{ title, body }` with in-tree VAPID on the Web Push fake and on the live push service, and asserts delivery `sent` on HTTP 2xx. The suite refuses an endpoint host that is not `fcm.googleapis.com`, `android.googleapis.com`, `*.push.services.mozilla.com`, `*.push.apple.com`, or `*.notify.windows.com`. If the push service returns 404 or 410, the suite skips with `subscription expired`. List JSON, doctor JSON, reports, and logs omit the VAPID private key, the subscription auth secret, and the endpoint. `providerLive` stays `skipped` until a real run exists.
+
+Read `NOTIVORA_VAPID_PUBLIC_KEY`, `NOTIVORA_VAPID_PRIVATE_KEY`, and `NOTIVORA_VAPID_SUBJECT` from the install secret, then the environment. `NOTIVORA_VAPID_SUBJECT` is a `mailto:`. Doctor `vapidConfigured` is true when all three are set. Never print the private key. Never return a VAPID value from config or doctor. A missing credential fails with `PROVIDER_NOT_CONFIGURED`.
+
+Preset `inbox` does not require VAPID keys and does not mount the push-subscription routes.
+
+```ts
+await notifications.pushSubscriptions.put({
+  subjectId: 'user-1',
+  subscription: {
+    endpoint: 'https://push.example/subscription',
+    keys: { p256dh: '…', auth: '…' },
+  },
+})
+
+await notifications.send({
+  idempotencyKey: 'invoice-paid:inv_1',
+  to: { subjectId: 'user-1' },
+  category: 'transactional',
+  channels: ['web_push'],
+  inline: { title: 'Invoice', body: 'Invoice inv_1 is paid.' },
+})
+```
+
+The same functions are on the handler. A host that only mounts the handler does not reimplement these routes.
+
+Env keys, secrets, and webhook paths are in [configure](docs/agents/configure.md) and `notivora features list --json`.
+
+Source: docs/agents/telegram.md
+
+## Telegram
+
+Feature `telegram` connects a person by opening the bot. NotiVora stores the chat id. Sends go to that chat. The host does not collect a phone number. This package still has no settings UI. When `replies` is also selected, a later message from that chat can attach to an open reply window.
+
+`POST /notivora/links/telegram` is authenticated. The same call is `notifications.links.create({ subjectId, channel: 'telegram' })`. The response is `{ url, expiresAt }`. The URL is `https://t.me/<bot>?start=<code>`. The bot username is `NOTIVORA_TELEGRAM_BOT_USERNAME`. Show that URL. Never ask for a phone number. The code expires after 15 minutes. The table stores only the SHA-256 of the code. The hash is not returned. Do not log the code.
+
+The bot token is `NOTIVORA_TELEGRAM_BOT_TOKEN`. The webhook secret is `NOTIVORA_TELEGRAM_WEBHOOK_SECRET`. Read each value from the install secret, then the environment. Never log the bot token. Doctor reports `telegramConfigured` only when both the bot token and the webhook secret are non-empty, and never includes them.
+
+If `telegram` is selected and the bot token or webhook secret is empty, doctor `ok` is false. Doctor `ok` is also false when `NOTIVORA_TELEGRAM_BOT_USERNAME` is empty, because the connect URL cannot be built. `telegramConfigured` still reports only the token and the webhook secret. `send` to Telegram throws `PROVIDER_NOT_CONFIGURED`. Construction does not throw. A missing install credential does not fall back to another provider.
+
+`POST /notivora/webhooks/telegram` and `POST /notivora/webhooks/telegram/:tenantId` check header `X-Telegram-Bot-Api-Secret-Token` against the install webhook secret, then the environment. A mismatch is 401 and writes nothing.
+
+On `/start <code>`, NotiVora hashes the code, finds an unconsumed unexpired row, sets `consumed_at`, and inserts a subject-scoped `telegram` endpoint whose address is the chat id from the update. The chat id is read from `message.chat` in the raw JSON so a large integer keeps every digit and a nested `reply_to_message.chat` is ignored. A second `/start` with the same code does not create a second endpoint. A later `/start` with a new code revokes the previous chat for that subject. `/start` does not create an inbound reply.
+
+Any other message with text, audio, or voice looks up the unrevoked endpoint by chat id. No endpoint returns 200 and writes nothing. Dedup uses provider `telegram` and the update id. If `reply_to_message.message_id` matches a Telegram `provider_message_id`, correlation is `provider_thread`. Else if that subject has exactly one open window that accepts the reply, correlation is `latest_open_window`. Else correlation is `ambiguous`. A text-only window does not close on a voice note. Text is truncated to 8192. A voice or audio message stores `{ kind: 'audio', contentType, providerMediaId: file_id, byteLength }` and does not store bytes. NotiVora does not download the file. `media.fetch` is not implemented for Telegram. The host can call Telegram's file API itself if it needs the bytes. Policy `first` closes the chosen window before `onReply`. Ambiguous replies do not close windows and do not call `onAction`. If `replies` is off, other updates return 200 and write nothing. See [Replies](docs/agents/replies.md).
+
+Channel `telegram` loads the unrevoked endpoint for that subject. No row skips that channel with `ADDRESS_MISSING` and continues other channels. The POST is `https://api.telegram.org/bot<token>/sendMessage` with `chat_id` and `text`. HTTP 2xx with `ok: true` marks the delivery `sent` and stores `message_id` as `provider_message_id`. HTTP 4xx other than 429 marks `failed`. HTTP 429, HTTP 5xx, or a thrown fetch retries with the dispatch backoff. A replay of the same idempotency key does not POST again. A revoked endpoint skips Telegram.
+
+```ts
+const link = await notifications.links.create({
+  subjectId: 'user-1',
+  channel: 'telegram',
+})
+// Show link.url. Do not ask for a phone number.
+
+await notifications.send({
+  idempotencyKey: 'invoice-paid:inv_1',
+  to: { subjectId: 'user-1' },
+  category: 'transactional',
+  channels: ['telegram'],
+  inline: { body: 'Invoice inv_1 is paid.' },
+})
+```
+
+Tests pass a fake `fetch` to `createNotivora`. They never open a socket. The maintainer live suite is separate. It calls `getMe` to prove the dedicated test bot token, stores the known chat id on a subject endpoint the same way a successful `/start` would, sends through NotiVora `sendMessage`, and asserts delivery `sent`. The suite refuses any other chat id. List JSON omits the full chat id. Doctor JSON, reports, and logs omit the bot token. That live path covers outbound only. It does not prove inbound `/start` or replies, which need a public webhook or a one-time human message. `providerLive` stays `skipped` until a real run exists. Preset `inbox` does not mount the Telegram link or webhook routes.
+
+Env keys, secrets, and webhook paths are in [configure](docs/agents/configure.md) and `notivora features list --json`.
+
+Source: docs/agents/slack.md
+
+## Slack
+
+Feature `slack` posts to the incoming webhook an owner registered for that tenant, or for the install when there is no `tenantId`. There is no per-user Slack OAuth and no channel picker API. `POST /notivora/webhooks/slack` is mounted when `slack` is selected. `POST /notivora/webhooks/slack/:tenantId` is the workspace path. The routes do not use `authenticate`. The signature uses `NOTIVORA_SLACK_SIGNING_SECRET`. A missing or invalid signature is 401 `INBOUND_SIGNATURE_INVALID` and writes nothing. When `replies` is also selected, a signed Slack message correlates to the single open Slack reply window for that workspace. When `actions` is also selected, the POST includes URL buttons for those action links. This package still has no settings UI.
+
+An owner registers the URL with `POST /notivora/endpoints` or `notifications.endpoints.register`. Members get 403 `FORBIDDEN`. See [connections](docs/agents/connections.md). List JSON omits the URL. Do not log the URL.
+
+Channel `slack` looks up the unrevoked tenant endpoint for that `tenantId`. A send without `tenantId` looks up the install endpoint. No row skips that channel with `ADDRESS_MISSING` and continues other channels. An audience send posts Slack once for that tenant, not once per person. The POST body is JSON `{ text }`. When action links are present, the body also includes Block Kit URL buttons. HTTP 2xx marks the delivery `sent`. HTTP 4xx marks `failed`. HTTP 5xx or a thrown fetch retries with the dispatch backoff. A replay of the same idempotency key does not POST again. A revoked endpoint skips Slack. A different tenant does not use another tenant's URL. Re-registering replaces the stored URL, and the next send uses the new one.
+
+Send-only Slack does not read `NOTIVORA_SLACK_SIGNING_SECRET`. Doctor `ok` stays true when that secret is absent and `actions` and `replies` are off. When `slack` is selected together with `actions` or `replies`, doctor `ok` is false until the signing secret is set. Read the signing secret from the install secret, then the environment. Never log the value and never return it from config or doctor.
+
+Errors and doctor JSON redact the webhook as `https://hooks.slack.com/...`. They must not contain `hooks.slack.com/services/T/B/secret`.
+
+```ts
+await notifications.endpoints.register({
+  tenantId: 'acme',
+  channel: 'slack',
+  url: 'https://hooks.slack.com/services/T000/B000/example',
+})
+
+await notifications.send({
+  idempotencyKey: 'invoice-paid:inv_1',
+  tenantId: 'acme',
+  to: { subjectId: 'user-1' },
+  category: 'transactional',
+  channels: ['slack'],
+  inline: { body: 'Invoice inv_1 is paid.' },
+})
+```
+
+Tests pass a fake `fetch` to `createNotivora`. They never open a socket. The maintainer live suite is separate. It registers a dedicated test webhook on `https://hooks.slack.com/services/`, sends with no `tenantId`, and asserts HTTP 200 `ok`. Incoming webhooks do not return a message timestamp. That live path proves the install webhook accepted `{ text }`. List JSON, doctor JSON, reports, and logs omit the webhook URL. The live path does not prove Slack replies or action buttons. `providerLive` stays `skipped` until a real run exists. Preset `inbox` does not mount the connection routes.
+
+Env keys, secrets, and webhook paths are in [configure](docs/agents/configure.md) and `notivora features list --json`.
+
+Source: docs/agents/discord.md
+
+## Discord
+
+Feature `discord` posts to the incoming webhook an owner registered for that tenant, or for the install when there is no `tenantId`. There is no bot token and no per-member channel list. `POST /notivora/webhooks/discord` is mounted when `discord` is selected. `POST /notivora/webhooks/discord/:tenantId` is the workspace path. The routes do not use `authenticate`. The signature uses `NOTIVORA_DISCORD_PUBLIC_KEY`. A missing or invalid signature is 401 `INBOUND_SIGNATURE_INVALID` and writes nothing. A Discord PING returns `{ type: 1 }`. When `replies` is also selected, a signed Discord payload correlates first by `message_reference.message_id` against the stored Discord message id, then to the single open Discord reply window for that workspace. When `actions` is also selected, the POST includes URL buttons for those action links. This package still has no settings UI.
+
+An owner registers the URL with `POST /notivora/endpoints` or `notifications.endpoints.register`. Members get 403 `FORBIDDEN`. See [connections](docs/agents/connections.md). List JSON omits the URL. Do not log the URL.
+
+Migrate creates `notivora_endpoints` and `notivora_provider_events`. It does not create Telegram link tokens.
+
+Channel `discord` looks up the unrevoked tenant endpoint for that `tenantId`. A send without `tenantId` looks up the install endpoint. No row skips that channel with `ADDRESS_MISSING` and continues other channels. An audience send posts Discord once for that tenant, not once per person. A Slack endpoint is not used for a Discord send. The POST body is JSON `{ content }` and uses `wait=true` so the message id can be stored. When action links are present, the body also includes URL buttons. HTTP 2xx marks the delivery `sent`. HTTP 4xx marks `failed`. HTTP 5xx or a thrown fetch retries with the dispatch backoff. A replay of the same idempotency key does not POST again. A revoked endpoint skips Discord. A different tenant does not use another tenant's URL. Re-registering replaces the stored URL, and the next send uses the new one.
+
+Send-only Discord does not read `NOTIVORA_DISCORD_PUBLIC_KEY`. Doctor `ok` stays true when that key is absent and `actions` and `replies` are off. When `discord` is selected together with `actions` or `replies`, doctor `ok` is false until the public key is set. Read the public key from the install secret, then the environment. Never log the value and never return it from config or doctor. There is no Discord bot token.
+
+Errors and doctor JSON redact the webhook as `https://discord.com/api/webhooks/...`. They must not contain the webhook path secret.
+
+```ts
+await notifications.endpoints.register({
+  tenantId: 'acme',
+  channel: 'discord',
+  url: 'https://discord.com/api/webhooks/1/example',
+})
+
+await notifications.send({
+  idempotencyKey: 'invoice-paid:inv_1',
+  tenantId: 'acme',
+  to: { subjectId: 'user-1' },
+  category: 'transactional',
+  channels: ['discord'],
+  inline: { body: 'Invoice inv_1 is paid.' },
+})
+```
+
+Tests pass a fake `fetch` to `createNotivora`. They never open a socket. The maintainer live suite is separate. It registers a dedicated test webhook on an `https` Discord webhook host, posts `{ content }` with `wait=true`, sends with no `tenantId`, and asserts HTTP 200 plus a stored message id. That live path proves the install webhook accepted the post. List JSON, doctor JSON, reports, and logs omit the webhook URL. The live path does not prove Discord replies or action buttons. `providerLive` stays `skipped` until a real run exists. Preset `inbox` does not mount the connection routes.
+
+Env keys, secrets, and webhook paths are in [configure](docs/agents/configure.md) and `notivora features list --json`.
+
+Source: docs/agents/templates.md
+
+## Templates
+
+Hosts register templates in code with `defineTemplates`. `send({ template, data })` renders them. There is no template table and no template editor. `inline` remains valid.
+
+```ts
+import { createNotivora, defineTemplates } from 'notivora/server'
+
+const templates = defineTemplates({
+  'invoice-paid': {
+    defaultLocale: 'en',
+    data: {} as { invoiceId: string },
+    channels: {
+      inApp: { title: 'Invoice paid', body: '{{invoiceId}}' },
+    },
+  },
+})
+
+const notifications = createNotivora({
+  databaseUrl: process.env.NOTIVORA_DATABASE_URL ?? '',
+  features: ['in-app', 'templates'],
+  templates,
+})
+
+await notifications.send({
+  idempotencyKey: 'invoice-paid:inv_1',
+  to: { subjectId: 'user-1' },
+  category: 'product',
+  channels: ['in_app'],
+  template: 'invoice-paid',
+  data: { invoiceId: 'inv_1' },
+})
+```
+
+`{{name}}` is replaced with `data.name`. Extra data keys are allowed. HTML values escape `&`, `<`, `>`, `"`, and `'`. Subject and text stay raw. `to.locale` is used when that locale exists on the template, otherwise `defaultLocale`. A locale override keeps default channels that the locale does not replace.
+
+- `TEMPLATE_UNKNOWN`: the template id is not registered.
+- `TEMPLATE_DATA_INVALID`: a placeholder has no data key, a channel mixes inline copy and `providerTemplateId`, or the template still contains an unknown placeholder. Values in `data` may contain `{{`.
+
+Selecting `templates` adds no table and no route. If `templates` is not selected, `send({ template })` throws `FEATURE_NOT_ENABLED`.
+
+Env keys, secrets, and webhook paths are in [configure](docs/agents/configure.md) and `notivora features list --json`.
+
+Source: docs/agents/preferences.md
+
+## Preferences
+
+A person can opt out of `transactional` and `product` per channel. `security` stays on. Send skips opted-out pairs and still stores the notification so the idempotency key is consumed.
+
+Selecting `preferences` creates `notivora_preferences`. `tenant_id` `''` is the default for every workspace. A tenant row overrides that default for that workspace only.
+
+```ts
+await fetch('http://localhost:3000/notivora/preferences', {
+  method: 'PUT',
+  headers: { 'content-type': 'application/json', cookie: sessionCookie },
+  body: JSON.stringify({ category: 'product', channel: 'email', state: 'opted_out' }),
+})
+```
+
+- `GET /notivora/preferences` and `PUT /notivora/preferences` use the authenticate callback. The body cannot set `subjectId`.
+- `PUT` body is `{ category, channel, state, tenantScoped?: boolean }`. `state` is `opted_in` or `opted_out`. `tenantScoped: true` writes the callback tenant.
+- `GET` and `POST /notivora/unsubscribe/:token` do not use the session. Mail clients that open the List-Unsubscribe URL use GET. One-click clients use POST. The token is an HMAC of subject, category, and channel, signed with `NOTIVORA_UNSUBSCRIBE_SECRET`. A valid token writes `opted_out` at tenant `''`.
+- `NOTIVORA_UNSUBSCRIBE_BASE_URL` is the origin used in `List-Unsubscribe`. Pass `httpPrefix` on `createNotivora` when the handler prefix is not `/notivora`. Transactional and product email set `List-Unsubscribe` and `List-Unsubscribe-Post`. Security email does not. A tenant row overrides the default `''` row for that workspace.
+
+- `PREFERENCE_LOCKED`: category `security` cannot be opted out.
+- `UNSUBSCRIBE_INVALID`: the unsubscribe token is missing, expired, or has a bad signature.
+
+There is no `marketing` category.
+
+Env keys, secrets, and webhook paths are in [configure](docs/agents/configure.md) and `notivora features list --json`.
+
+Source: docs/agents/routing.md
+
+## Routing
+
+Feature `routing` picks channels when `send` omits `channels`. It adds no table. Selecting `routing` without any channel feature throws `FEATURE_DEPENDENCY_MISSING`.
+
+Pass the policy on `createNotivora`:
+
+```ts
+routing: {
+  security: { mode: 'all', channels: ['email', 'in_app'] },
+  transactional: { mode: 'fallback', channels: ['email', 'in_app'] },
+  product: { mode: 'all', channels: ['in_app', 'email'] },
+  byTemplate: { 'invoice-paid': { mode: 'fallback', channels: ['email'] } },
+}
+```
+
+Wire names are `email`, `in_app`, `sms`, `whatsapp`, `web_push`, `telegram`, `slack`, and `discord`. `email` means whichever single email feature is selected.
+
+Resolution:
+
+- If `send.channels` is set, use it and ignore the policy.
+- Else if `byTemplate[template]` exists, use it.
+- Else use the category policy.
+- Else `NO_ROUTE`.
+
+An empty `channels` list throws `NO_ROUTE`.
+
+`mode: 'all'` attempts every channel that is selected and not opted out.
+
+`mode: 'fallback'` walks the list. Stop when one delivery reaches `sent`. Leave the rest uncreated. A retryable failure does not count as accepted. Continue to the next channel. If email cannot be sent because the provider is not configured or the template is invalid, and a later channel remains, skip email and continue. If every channel fails retryably, the first stays `queued` for dispatch and the later ones are not created yet. Fallback continuation on later dispatch is not required in this step. The first attempt walks the list once.
+
+A channel whose feature is off is skipped. If that removes every channel, `NO_ROUTE`.
+
+When `routing` is not selected, omitted channels still default to `in_app` when that feature is on.
+
+Env keys, secrets, and webhook paths are in [configure](docs/agents/configure.md) and `notivora features list --json`.
+
+Source: docs/agents/audiences.md
+
+## Audiences
+
+Feature `audiences` fans one event out to many people in a tenant. It adds no table. The library does not store the member list.
+
+Pass `audience` or `to`, not both. Both throws `AUDIENCE_AND_TO`.
+
+```ts
+await notifications.send({
+  idempotencyKey,
+  actorSubjectId,
+  tenantId,
+  audience: { roles: ['owner', 'member'], exceptActor: true },
+  category: 'product',
+  template: 'file-ready',
+  data: { fileId },
+})
+```
+
+`exceptActor` defaults to true. The actor is removed after the recipient list is built.
+
+`audience.subjectIds` is the list. That path does not call `resolveTenantRecipients`. If both `subjectIds` and `roles` are set, `subjectIds` wins.
+
+`audience.roles` calls `resolveTenantRecipients(tenantId)`, which returns `{ subjectId, role, email?, phone? }[]`. Keep rows whose `role` is in the list. NotiVora does not treat a founder as an owner. The host mapper does that before returning the role.
+
+If `roles` is set and the hook is missing, send throws `RECIPIENT_RESOLVER_MISSING` before insert.
+
+Cap: `audiences: { maxRecipients?: number }` on the client, default 100. Count after actor exclusion. Over the cap throws `AUDIENCE_TOO_LARGE` and inserts nothing.
+
+`expectsReply` with a list that still has two people after filtering throws `REPLY_REQUIRES_SINGLE_RECIPIENT`.
+
+Preferences apply per person. One opted-out person does not drop the others.
+
+The idempotency key stays on the notification. Unique deliveries are `(notification_id, subject_id, channel)`. A replay does not add deliveries.
+
+`resolveRecipient(subjectId)` can fill a missing email, phone, or locale. If an audience recipient still has no address for a channel, that delivery is `failed` with `ADDRESS_MISSING` for that person only. The other recipients still proceed.
+
+If actor exclusion leaves nobody, send stores the notification with no deliveries and returns `suppressed`. The idempotency key is consumed.
+
+Do not loop `send` per member.
+
+### Revoke
+
+`revokeUndelivered({ tenantId, subjectId })` is on the client when `audiences` is selected. Otherwise it throws `FEATURE_NOT_ENABLED`.
+
+It sets `queued` deliveries for that tenant and subject to `cancelled`. Unread `in_app` rows for that pair also become `cancelled`, so the default inbox list hides them. Rows already `sent` on email stay `sent`. A read `in_app` row stays `sent`.
+
+Env keys, secrets, and webhook paths are in [configure](docs/agents/configure.md) and `notivora features list --json`.
+
+Source: docs/agents/actions.md
+
+## Actions
+
+Feature `actions` issues single-use tokens. The first successful consume wins. The host receives `onAction` once. Free-text replies are not in this step. Slack and Discord posts include URL buttons that open the same action link.
+
+`send` accepts `actions?: { id: string, label: string }[]` only when `actions` is selected. Otherwise it throws `FEATURE_NOT_ENABLED`. For each action and each recipient, NotiVora creates a random 32-byte token, stores the SHA-256 hash, the notification id, the action id, the subject id, and an expiry of 7 days. The raw token appears only in the rendered link `https://<host>/notivora/actions/<token>`. The host base URL is `NOTIVORA_PUBLIC_BASE_URL`. Pass the same value as `publicBaseUrl` on `createNotivora` when the process env is not the source. Honor `httpPrefix` when the handler prefix is not `/notivora`.
+
+Email and in-app bodies append the links. SMS appends the https link unless `replies` is also on, in which case the SMS body says `reply 1` for the first action. Slack and Discord include URL buttons. See [Replies](docs/agents/replies.md). Do not log the raw token.
+
+`NOTIVORA_ACTION_SECRET` is required when the feature is on. Doctor `ok` is false when it is missing. The secret is not placed in the token. Random bytes plus the hash table are enough. Read the secret from the install secret, then the environment. Never return the value from config or doctor.
+
+### Consume
+
+`GET` and `POST /notivora/actions/:token` do not use `authenticate`. The token is the capability. Consume resolves `actions` from the notification workspace, then the install, then the environment.
+
+- Missing hash: 404 `ACTION_NOT_FOUND`.
+- `expires_at` past: 410 `ACTION_EXPIRED`. `onAction` is not called.
+- `consumed_at` set, or another row with the same notification id and action id already consumed: 409 `ACTION_ALREADY_TAKEN`.
+- Else set `consumed_at` on this row and on sibling rows with the same notification and action id, then call `onAction({ notificationId, actionId, subjectId })`.
+- If `onAction` throws, `consumed_at` stays set so a retry does not double-apply. The host callback must be idempotent.
+
+Preset `inbox` does not mount these routes.
+
+```ts
+const notifications = createNotivora({
+  databaseUrl: process.env.NOTIVORA_DATABASE_URL ?? '',
+  features: ['in-app', 'actions'],
+  publicBaseUrl: process.env.NOTIVORA_PUBLIC_BASE_URL,
+  onAction: async ({ notificationId, actionId, subjectId }) => {
+    // Apply the action once. This callback must be idempotent.
+    void notificationId
+    void actionId
+    void subjectId
+  },
+})
+
+await notifications.send({
+  idempotencyKey: 'invoice-approve:inv_1',
+  to: { subjectId: 'user-1' },
+  category: 'transactional',
+  channels: ['in_app'],
+  inline: { body: 'Approve invoice inv_1.' },
+  actions: [{ id: 'approve', label: 'Approve' }],
+})
+```
+
+Env keys, secrets, and webhook paths are in [configure](docs/agents/configure.md) and `notivora features list --json`.
+
+Source: docs/agents/replies.md
+
+## Replies
+
+Feature `replies` opens a reply window when `send` includes `expectsReply`. The in-app inbox accepts text. A Resend `email.received` event, a verified SES SNS notification, a signed Twilio SMS, a signed Vonage SMS, a signed Twilio WhatsApp message, a Telegram message, a signed Slack message, or a signed Discord payload can attach to that window. The host receives `onReply` once per stored inbound row.
+
+Selecting `replies` migrates `notivora_reply_windows` and `notivora_inbound_messages`. Audio bytes are not stored. `media` is the pointer `{ kind, contentType, providerMediaId, byteLength }` only.
+
+### Send
+
+`expectsReply` is accepted only when `replies` is selected. Otherwise `send` throws `FEATURE_NOT_ENABLED`.
+
+```ts
+expectsReply?: { ttl?: string, ttlSeconds?: number, policy?: 'first' | 'until_expiry', accept?: Array<'text' | 'audio'> }
+```
+
+Defaults: `ttlSeconds` 7 days, policy `first`, accept `['text']`. `expectsReply: true` uses those defaults. `ttl` accepts `24h`, `30m`, `7d`, or `60s`. Pass `ttl` or `ttlSeconds`, not both.
+
+If the resolved recipient list has more than one subject, `send` throws `REPLY_REQUIRES_SINGLE_RECIPIENT` before insert. A single `to` is valid.
+
+When `resend` or `ses` is also selected and the send includes email, NotiVora generates a token, stores its SHA-256 on the window, and sets `Reply-To` to `n-<token>@<NOTIVORA_REPLY_DOMAIN>`. The raw token is not stored. Read the domain from the install secret, then the environment. A missing domain throws `PROVIDER_NOT_CONFIGURED`.
+
+### Inbox
+
+`POST /notivora/inbox/:deliveryId/reply` is authenticated. The body cannot choose `subjectId`.
+
+- The delivery must be `in_app`, `sent`, belong to the callback subject, and match the callback tenant when one is set. A callback tenant hides another tenant's row and a null-tenant row. Otherwise 404. A queued or cancelled delivery is 404.
+- A missing, expired, or answered `first` window returns 409 `REPLY_WINDOW_EXPIRED`. An open window past `expires_at` is marked `expired`.
+- Body `{ text?: string, audio?: { contentType, providerMediaId, byteLength } }`. The body cannot choose `subjectId`.
+- Text longer than 8192 is 400 and writes nothing. 8192 characters is accepted.
+- Audio is rejected when `accept` does not include `audio`. An accepted audio reply stores the pointer only.
+- The inbound row uses correlation `in_app`.
+- Policy `first` sets the window to `answered` in the same transaction, before `onReply`.
+- `onReply({ notificationId, subjectId, correlation: 'in_app', text, media })` runs after the row is stored. When `media` is present, `media.fetch()` returns the bytes to the host.
+- If `onReply` throws, the inbound row stays. The host callback must be idempotent. A second POST with policy `first` returns `REPLY_WINDOW_EXPIRED` and does not call again.
+
+Policy `until_expiry` keeps the window `open` until `expires_at` and calls `onReply` for each accepted post.
+
+### Resend inbound
+
+`POST /notivora/webhooks/resend` correlates inbound mail only when both `resend` and `replies` are selected. The workspace path is `POST /notivora/webhooks/resend/:tenantId`. If `replies` is off, inbound events are ignored and delivery events still apply.
+
+A Resend `email.received` webhook carries metadata. When the text or thread headers are missing, NotiVora loads the received email with the install Resend key. Tests pass those fields on the fixture and do not open a socket.
+
+After the Svix check, insert `notivora_provider_events` first. A duplicate event id returns 200 and stops.
+
+Correlation order:
+
+1. `In-Reply-To` or `References` matches a stored `provider_message_id` → `provider_thread`
+2. The recipient local part is `n-<token>` and the hash matches one open window → `reply_address`
+3. Exactly one open window exists for that sender address → `latest_open_window`
+4. Otherwise `ambiguous`, `window_id` is null, and the row is still stored
+
+Text is truncated to 8192. The body is not logged. Policy `first` closes the chosen window only. Ambiguous mail does not close every window and does not call `onAction`.
+
+### SES inbound
+
+`POST /notivora/webhooks/ses` correlates inbound mail only when both `ses` and `replies` are selected. The workspace path is `POST /notivora/webhooks/ses/:tenantId`. If `replies` is off, inbound events are ignored and delivery events still apply. Verify the SNS signature first. Correlation matches Resend. See [SES](docs/agents/ses.md).
+
+### Twilio inbound
+
+`POST /notivora/webhooks/twilio` correlates inbound SMS only when both `twilio-sms` and `replies` are selected. The workspace path is `POST /notivora/webhooks/twilio/:tenantId`. If `replies` is off, the webhook returns 200 after the signature check and writes only the provider event.
+
+Find open windows whose notification has an SMS delivery to this `From` phone. Match the digits, so spaces, dashes, and a missing leading `+` still match.
+
+- One window: correlation `latest_open_window`, attach it, and close it when policy is `first`
+- Zero or more than one: correlation `ambiguous`, `window_id` is null, and windows stay open
+
+A later SMS with a new `MessageSid` after the window is closed stores `ambiguous` and does not call `onReply`. Ambiguous SMS with more than one open window still calls `onReply` and does not call `onAction`. `Body` is truncated to 8192 and is not logged. A `From` that starts with `whatsapp:` is a WhatsApp event when `twilio-whatsapp` is selected. See [WhatsApp](docs/agents/whatsapp.md).
+
+### Telegram inbound
+
+`POST /notivora/webhooks/telegram` still binds `/start`. The workspace path is `POST /notivora/webhooks/telegram/:tenantId`. Any other text, audio, or voice message looks up the chat endpoint. No endpoint returns 200 and writes nothing.
+
+- `reply_to_message.message_id` matches a Telegram `provider_message_id` → `provider_thread`
+- Else exactly one open window for that subject → `latest_open_window`
+- Else `ambiguous`, `window_id` is null, and windows stay open
+
+A voice or audio message stores the `file_id` pointer and does not store bytes. A window accepts that pointer only when `accept` includes `audio`. The host can call Telegram's file API itself if it needs the audio. See [Telegram](docs/agents/telegram.md).
+
+### Doctor
+
+When `replies` is selected, `in-app` is not selected, and no inbound channel (`resend`, `ses`, `twilio-sms`, `vonage-sms`, `telegram`, `twilio-whatsapp`, `slack`, `discord`) is selected, doctor adds `INBOUND_CHANNEL_MISSING` and `ok` is false. Inbox plus replies does not warn.
+
+When `resend` or `ses` and `replies` are on and `NOTIVORA_REPLY_DOMAIN` is empty, doctor `ok` is false. Doctor may print the domain. It does not print the webhook secret.
+
+```ts
+await notifications.send({
+  idempotencyKey: 'ask:inv_1',
+  to: { subjectId: 'user-1' },
+  category: 'transactional',
+  channels: ['in_app'],
+  inline: { title: 'Confirm', body: 'Can you confirm invoice inv_1?' },
+  expectsReply: true,
+})
+```
+
+Env keys, secrets, and webhook paths are in [configure](docs/agents/configure.md) and `notivora features list --json`.
+
+## Connections
+
+Source: docs/agents/connections.md
+
+## Connection endpoints
+
+The handler lists, registers, and revokes channel endpoints. This package still has no settings UI. Slack outbound is described in [slack](docs/agents/slack.md). Discord outbound is described in [discord](docs/agents/discord.md). Telegram connect, outbound, and replies are described in [telegram](docs/agents/telegram.md). Web Push subscriptions are described in [web push](docs/agents/web-push.md).
+
+`GET /notivora/endpoints`, `POST /notivora/endpoints`, and `DELETE /notivora/endpoints/:id` mount when at least one of `telegram`, `slack`, `discord`, or `web-push` is selected. Preset `inbox` does not mount them. `POST /notivora/endpoints` is 404 for that preset.
+
+These routes use the host `authenticate` callback. The callback may return `role: 'owner' | 'member'`. A missing subject is 401 `UNAUTHENTICATED`. The body cannot choose `subjectId` or `tenantId`.
+
+`GET /notivora/endpoints` returns `{ items }`. Each item is `{ id, scope, channel, tenantId, revokedAt, connected: true }`. The list includes subject-scoped rows for the callback subject. When `role` is `owner` and the callback has a `tenantId`, it also includes that tenant's rows. When `role` is `owner` and the callback has no `tenantId`, it also includes install rows. Members do not receive tenant or install webhook rows. Slack, Discord, and web push addresses are omitted. Telegram may include `chat` with the last two digits only.
+
+`POST /notivora/endpoints` body is `{ channel: 'slack' | 'discord', url }`. The caller must have `role: 'owner'`. A workspace owner with a `tenantId` registers that workspace destination. An install owner with no `tenantId` and `configureScope: 'install'` registers the install webhook. Members, and an owner with no `tenantId` and no install scope, get 403 `FORBIDDEN` and nothing is inserted. A non-https URL is 400. The stored row uses scope `tenant` or `install` and the URL as `address`. A second register for the same scope and channel revokes the previous unrevoked row, then inserts the new URL. Do not log the URL. Doctor JSON does not include webhook URLs.
+
+`DELETE /notivora/endpoints/:id` sets `revoked_at`. The row must belong to the callback subject, or be a tenant row and the role must be `owner` for that tenant, or be an install row and the role must be `owner` with no `tenantId`. Otherwise the response is 404. A later list still returns that row with `revokedAt` set.
+
+The same functions are `notifications.endpoints.list`, `notifications.endpoints.revoke`, and `notifications.endpoints.register`. `register` is what a host server uses after its own admin check. A host that only mounts the handler does not reimplement these routes.
+
+```ts
+await notifications.endpoints.register({
+  tenantId: 'acme',
+  channel: 'slack',
+  url: 'https://hooks.slack.com/services/T000/B000/example',
+})
+
+await notifications.endpoints.register({
+  channel: 'slack',
+  url: 'https://hooks.slack.com/services/T000/B000/personal',
+})
+```
+
+Preset `inbox` does not create `notivora_endpoints`. Selecting `slack`, `discord`, `telegram`, or `web-push` does.
+
+### Configure
+
+Connection routes follow the install feature set. An admin may later enable `slack`, `discord`, `telegram`, or `web-push` for the install through the runtime config API.
+
+## Runtime config
+
+Source: docs/agents/runtime-config.md
+
+## Runtime config
+
+The host does not let NotiVora decide who is an admin. `authenticate(request)` returns `{ subjectId, tenantId?, role?, configureScope?: 'install' | 'tenant' } | null`. Map the host admin, including an AuthVora role, onto `configureScope`.
+
+NotiVora does not ship the admin page.
+
+### Resolution
+
+Install row, else `NOTIVORA_FEATURES` or constructor `features`. A call with a `tenantId` still returns that install selection. Leftover workspace feature rows and workspace secret rows are ignored. The next read sees the new row. No process restart.
+
+One install selects at most one email provider and at most one SMS provider. Zero of either is valid. A workspace does not pick its own email or SMS provider. See [deployment modes](docs/agents/deployment-modes.md).
+
+### Server
+
+```ts
+await notivora.config.get()
+await notivora.config.setFeatures({ features: 'inbox', actorSubjectId: 'admin-1' })
+await notivora.config.get({ tenantId: 'acme' })
+```
+
+`config.get` returns `{ features, source: 'install' | 'env', providers: [{ id, configured, source }] }`. Provider `source` is `'install'`, `'env'`, or `null`. `config.get({ tenantId })` also returns `webhookUrls` for the inbound providers the install has enabled. Those URLs contain the tenant id and no secret.
+
+`config.setFeatures` and `config.setSecret` with a `tenantId` throw `INVALID_INPUT`. Feature selection and provider keys are install-wide.
+
+### HTTP
+
+- `GET /notivora/config`
+- `GET /notivora/config/tenants/:tenantId`
+- `PUT /notivora/config/features`
+- `PUT /notivora/config/secrets/:provider`
+- `DELETE /notivora/config/secrets/:provider`
+
+Install routes require `configureScope: 'install'`. `GET /notivora/config/tenants/:tenantId` accepts `configureScope: 'install'`, or `configureScope: 'tenant'` with a callback `tenantId` equal to the workspace. The body cannot name another workspace. A tenant admin cannot change features or secrets.
+
+### Enable and disable
+
+Enable migrates that feature's tables if missing. Disable does not drop tables. Queued deliveries for a channel that is no longer enabled become `cancelled`. `sent` rows stay `sent`.
+
+### Secrets
+
+The parent project supplies one key set per provider for the whole install. Prefer the environment, for example `NOTIVORA_RESEND_API_KEY` or `NOTIVORA_TWILIO_AUTH_TOKEN`. `config.setSecret` and `config.clearSecret` store or delete one install provider record as an optional encrypted override of the environment.
+
+```ts
+await notivora.config.setSecret({
+  provider: 'resend',
+  values: {
+    NOTIVORA_RESEND_API_KEY: '<host-value>',
+    NOTIVORA_EMAIL_FROM: 'noreply@example.com',
+    NOTIVORA_RESEND_WEBHOOK_SECRET: '<host-value>',
+  },
+  actorSubjectId: 'admin-1',
+})
+await notivora.config.clearSecret({ provider: 'resend', actorSubjectId: 'admin-1' })
+```
+
+A later `setSecret` merges the new keys into the stored install record for that provider.
+
+`values` accepts only the registry env keys for that provider:
+
+- `smtp`: `NOTIVORA_SMTP_URL`, `NOTIVORA_EMAIL_FROM`
+- `resend`: `NOTIVORA_RESEND_API_KEY`, `NOTIVORA_EMAIL_FROM`, `NOTIVORA_RESEND_WEBHOOK_SECRET`, `NOTIVORA_REPLY_DOMAIN`
+- `ses`: `NOTIVORA_SES_REGION`, `NOTIVORA_SES_ACCESS_KEY_ID`, `NOTIVORA_SES_SECRET_ACCESS_KEY`, `NOTIVORA_EMAIL_FROM`, `NOTIVORA_REPLY_DOMAIN`
+- `brevo`: `NOTIVORA_BREVO_API_KEY`, `NOTIVORA_EMAIL_FROM`, `NOTIVORA_EMAIL_FROM_NAME`
+- `twilio-sms`: `NOTIVORA_TWILIO_ACCOUNT_SID`, `NOTIVORA_TWILIO_AUTH_TOKEN`, `NOTIVORA_TWILIO_SMS_FROM`
+- `vonage-sms`: `NOTIVORA_VONAGE_API_KEY`, `NOTIVORA_VONAGE_API_SECRET`, `NOTIVORA_VONAGE_SMS_FROM`
+- `twilio-whatsapp`: `NOTIVORA_TWILIO_ACCOUNT_SID`, `NOTIVORA_TWILIO_AUTH_TOKEN`, `NOTIVORA_TWILIO_WHATSAPP_FROM`
+- `web-push`: `NOTIVORA_VAPID_PUBLIC_KEY`, `NOTIVORA_VAPID_PRIVATE_KEY`, `NOTIVORA_VAPID_SUBJECT`
+- `telegram`: `NOTIVORA_TELEGRAM_BOT_TOKEN`, `NOTIVORA_TELEGRAM_WEBHOOK_SECRET`, `NOTIVORA_TELEGRAM_BOT_USERNAME`
+- `slack`: `NOTIVORA_SLACK_SIGNING_SECRET` (required only when `actions` or `replies` is also selected)
+- `discord`: `NOTIVORA_DISCORD_PUBLIC_KEY` (required only when `actions` or `replies` is also selected)
+- `actions`: `NOTIVORA_ACTION_SECRET`. `NOTIVORA_PUBLIC_BASE_URL` is the host origin for action links and is not a stored secret.
+
+Fallback order: install secret, then the environment. `config.get` returns `configured: true` or `false` and never the value. `NOTIVORA_CONFIG_SECRET` is required only when a secret is stored through the API. An install that only uses environment credentials does not need this key. `send` resolves features without reading stored secrets.
+
+Slack and Discord incoming webhook URLs are destinations, not provider API keys. An owner registers that URL. See [connections](docs/agents/connections.md).
+
+### Webhooks
+
+Install callback paths stay unchanged:
+
+- `POST /notivora/webhooks/resend`
+- `POST /notivora/webhooks/ses`
+- `POST /notivora/webhooks/twilio`
+- `POST /notivora/webhooks/telegram`
+- `POST /notivora/webhooks/vonage`
+- `POST /notivora/webhooks/slack`
+- `POST /notivora/webhooks/discord`
+
+Workspace callback paths add the tenant id for delivery correlation:
+
+- `POST /notivora/webhooks/resend/:tenantId`
+- `POST /notivora/webhooks/ses/:tenantId`
+- `POST /notivora/webhooks/twilio/:tenantId`
+- `POST /notivora/webhooks/telegram/:tenantId`
+- `POST /notivora/webhooks/vonage/:tenantId`
+- `POST /notivora/webhooks/slack/:tenantId`
+- `POST /notivora/webhooks/discord/:tenantId`
+
+Both paths verify with the install secret, then the environment. A missing secret is 401 `INBOUND_SIGNATURE_INVALID` and writes nothing.
+
+A valid workspace event applies only to that workspace's deliveries and reply windows. An event whose provider message id belongs to another workspace is stored as unmatched and does not change the other workspace.
+
+`config.get({ tenantId })` returns `webhookUrls` and no secret. Those URLs use `publicBaseUrl` and `httpPrefix`. The host pastes those URLs into the provider dashboard when it wants tenant correlation. NotiVora does not open the provider dashboard.
+
+### Errors
+
+- `401` `UNAUTHENTICATED` when `authenticate` returns `null`
+- `403` `FORBIDDEN` when the caller lacks the required `configureScope` or names another workspace
+- `INVALID_INPUT` when `setFeatures` or `setSecret` names a workspace
+- `PROVIDER_GROUP_CONFLICT` when the install selects two email or two SMS providers
+- `UNSUPPORTED_FEATURE` when the set contains an unsupported id
+- `CONFIG_SECRET_MISSING` when `setSecret` runs without `NOTIVORA_CONFIG_SECRET`
+
+## Deployment modes
+
+Source: docs/agents/deployment-modes.md
+
+## Deployment modes
+
+NotiVora delivers a message the host already decided to send. The host owns users, workspaces, events, and message content. This page is the wiring for the two common installs.
+
+Read [host integration](docs/agents/host-integration.md) and [runtime config](docs/agents/runtime-config.md) with this page.
+
+### Scope
+
+| Owner | Responsibility |
+|-------|----------------|
+| Host | Users, admins, workspace membership, event ids, which events a workspace has enabled, recipient, title, body, template data, settings UI |
+| NotiVora | Install feature selection, env provider keys, send, inbox, preferences, inbound webhooks, delivery retries, tenant isolation for delivery |
+
+NotiVora does not subscribe to host events. The host calls `send` when its own code decides a notice is due. Workspace notification on or off per event lives in host code.
+
+`authenticate` maps the host session onto `{ subjectId, tenantId?, role?, configureScope? }`. NotiVora does not decide who is an admin.
+
+### Personal install
+
+One operator. Notifications go to that one subject.
+
+1. Select features with `NOTIVORA_FEATURES` or constructor `features`.
+2. Set one environment key set per selected provider. `config.setSecret` with `configureScope: 'install'` is an optional encrypted override of those env keys.
+3. Call `send` with `to.subjectId` set to that admin. Omit `tenantId`.
+4. Mount the inbox. The same subject reads it.
+5. Slack and Discord: an install owner with no `tenantId` registers the install destination webhook. Personal `send` with no `tenantId` uses that webhook. See [connections](docs/agents/connections.md).
+
+```ts
+await notifications.send({
+  idempotencyKey: 'login:admin-1:2026-12-21',
+  to: { subjectId: 'admin-1', email: 'admin@example.com' },
+  category: 'security',
+  channels: ['in_app', 'email'],
+  inline: { title: 'New sign-in', body: 'A new session started.' },
+})
+```
+
+The host decides which of its own events notify that admin.
+
+### Multi-workspace platform
+
+Several customer workspaces. The parent project uses the same env keys for the whole install. Workspace admins never set a provider API key.
+
+#### Platform admin
+
+`authenticate` returns `configureScope: 'install'`.
+
+1. `config.setFeatures` selects the install channels and providers once.
+2. Set one environment key set per selected provider for the whole parent project.
+3. Shared provider accounts use the install webhook paths, or a workspace path when the host wants tenant correlation. Both paths verify with the install secret, then the environment. See [runtime config](docs/agents/runtime-config.md).
+
+`configureScope: 'install'` may also read `/notivora/config/tenants/:tenantId` for that workspace's `webhookUrls`.
+
+#### Workspace admin
+
+`authenticate` returns `configureScope: 'tenant'` and that workspace `tenantId`.
+
+1. `config.get({ tenantId })` returns `features`, `providers`, and `webhookUrls`.
+2. Slack and Discord destination webhooks are registered by an owner for that `tenantId`. See [connections](docs/agents/connections.md).
+3. The workspace admin does not set a provider API key, does not change the install feature set, and does not change another workspace.
+
+#### Send inside a workspace
+
+Pass `tenantId` on every workspace send. Inbox HTTP uses the callback `tenantId` and lists only that tenant. A send that omits `tenantId` is an install send and does not appear in a workspace inbox.
+
+The host stores the event list and each workspace's on or off choices. The host calls `send` with `tenantId` only when that workspace has the event enabled.
+
+```ts
+await notifications.send({
+  idempotencyKey: `invoice-paid:${invoiceId}`,
+  tenantId: workspaceId,
+  to: { subjectId: customerId, email: customerEmail },
+  category: 'transactional',
+  channels: workspaceChannelsFor('invoice-paid'),
+  template: 'invoice-paid',
+  data: { invoiceId },
+})
+```
+
+`workspaceChannelsFor` is host code. The host stores which events notify which channels for that workspace. NotiVora has no event table. Constructor `routing` may stay as an install-wide default when the host omits `channels`. Per-event channel choice stays in the host. Category preferences can still opt a subject out of `transactional` or `product` on a channel. `security` stays locked.
+
+Fan-out to workspace members uses `audience`, not a host loop. See [audiences](docs/agents/audiences.md).
+
+### What the host still builds
+
+- The settings pages for host events and workspace on or off choices
+- The event list and the mapping from event to `send`
+- Membership checks before `configureScope` is returned
+- The env keys for each selected provider
+
+## Doctor
+
+Source: docs/agents/doctor.md
+
+## Doctor
+
+`notivora doctor --json` reports whether the current install can send. It never prints a secret, a webhook URL, a push key, or reply text.
+
+`ok` is false when the database URL is missing, a selected channel is missing a required secret, or a mounted inbound channel is missing its signature secret. A provider the host did not enable is silent.
+
+The JSON includes `next`, an array of commands. Run those instead of inferring a sequence from prose.
+
+Useful fields:
+
+- `databaseConfigured`
+- `features`
+- `providers` (`id`, `configured`, `source`: `install`, `env`, or `null`)
+- `resendConfigured`, `smtpConfigured`, `sesConfigured`, `brevoConfigured`
+- `twilioConfigured`, `vonageConfigured`, `whatsappConfigured`
+- `telegramConfigured`, `vapidConfigured`
+- `replyDomain`
+- `inboundUrlConfigured`
+
+When `replies` is on, `in-app` is off, and no inbound channel is selected, `next` includes `INBOUND_CHANNEL_MISSING`.
+
+`createNotivora().doctor()` returns the same report.
+
+## Errors
+
+Source: docs/agents/errors.md
+
+## Errors
+
+Every code the package throws or returns is listed here. Doctor and `config.get` never print a secret value.
+
+| Code | Meaning |
+|------|---------|
+| `ACTION_ALREADY_TAKEN` | The action token was already consumed. |
+| `ACTION_EXPIRED` | The action token has expired. |
+| `ACTION_NOT_FOUND` | The action token was not found. |
+| `ADDRESS_MISSING` | The recipient has no address for that channel. The channel is skipped. |
+| `AUDIENCE_AND_TO` | `send` received both `to` and `audience`. |
+| `AUDIENCE_TOO_LARGE` | The audience is larger than `maxRecipients`. |
+| `CHANNEL_NOT_ENABLED` | An explicit channel is not enabled for the install. |
+| `CONFIG_SECRET_INVALID` | A stored provider secret could not be read. |
+| `CONFIG_SECRET_MISSING` | `setSecret` ran without `NOTIVORA_CONFIG_SECRET`. |
+| `DATABASE_URL_MISSING` | `NOTIVORA_DATABASE_URL` is missing. |
+| `DISABLE_APPLY_REJECTED` | `features disable --apply` is rejected. Disable does not drop tables. |
+| `FEATURE_DEPENDENCY_MISSING` | A selected feature is missing a required feature. |
+| `FEATURE_NOT_AVAILABLE` | Unused. Feature selection is install-wide. |
+| `FEATURE_NOT_ENABLED` | The feature is not enabled for the install. |
+| `FEATURES_NOT_CONFIGURED` | No feature selection was provided. |
+| `FORBIDDEN` | The caller lacks the required `configureScope`, names another workspace, or is not an owner. |
+| `GONE` | A Web Push endpoint is gone. The subscription is revoked. |
+| `HTTP_429` | The provider asked the dispatcher to retry later. |
+| `HTTP_5XX` | A provider 5xx was stored without echoing a secret or webhook URL. |
+| `HTTP_<status>` | A provider HTTP status stored on a delivery, such as `HTTP_400` or `HTTP_503`. |
+| `IDEMPOTENCY_KEY_REQUIRED` | `send` requires `idempotencyKey`. |
+| `INBOUND_CHANNEL_MISSING` | `replies` is on, `in-app` is off, and no inbound channel is selected. |
+| `INBOUND_SIGNATURE_INVALID` | The inbound webhook signature is missing or invalid. |
+| `INIT_EXISTS` | `init --apply` refused to overwrite a file. Re-run with `--force`. |
+| `INVALID_INPUT` | The request or constructor input is not valid. |
+| `INVALID_RECIPE` | `init --recipe` must be `node`, `express`, or `next`. |
+| `MCP_PEER_MISSING` | `notivora mcp` ran without the optional `@modelcontextprotocol/server` peer. |
+| `NOT_FOUND` | The row, route, or feature is not available. |
+| `NO_ADAPTER` | No adapter is registered for that channel. |
+| `NO_ROUTE` | No channel is available for the send. |
+| `PEER_MISSING` | An optional peer is not installed. |
+| `PREFERENCE_LOCKED` | Category `security` cannot be opted out. |
+| `PROVIDER_GROUP_CONFLICT` | The install selected two email providers or two SMS providers. |
+| `PROVIDER_NOT_CONFIGURED` | The install provider keys are missing. |
+| `PROVIDER_REJECTED` | The provider rejected the send. |
+| `RECIPIENT_RESOLVER_MISSING` | `audience.roles` needs `resolveTenantRecipients`. |
+| `REPLY_AMBIGUOUS` | Informational on an inbound payload whose correlation is `ambiguous`. It is not thrown. |
+| `REPLY_REQUIRES_SINGLE_RECIPIENT` | `expectsReply` needs one recipient. |
+| `REPLY_WINDOW_EXPIRED` | The reply window is closed. |
+| `RETRYABLE` | Dispatch will retry the delivery. |
+| `SUPPRESSED` | No channel remained. `send` stores the notification and returns status `suppressed`. |
+| `TEMPLATE_DATA_INVALID` | Template data or a provider template payload is not valid. |
+| `TEMPLATE_UNKNOWN` | The template id is not registered. |
+| `TRANSPORT_ERROR` | The provider transport failed and the delivery may retry. |
+| `UNAUTHENTICATED` | `authenticate` returned `null` or threw. |
+| `UNKNOWN_FEATURE` | The feature id is not in the registry. |
+| `UNKNOWN_PROVIDER` | The provider id is not a runtime secret provider. |
+| `UNKNOWN_SECRET_KEY` | The secret key is not a registry env key for that provider. |
+| `UNKNOWN_TOOL` | The MCP tool name is not `manifest_lookup`, `doctor`, or `feature_lookup`. |
+| `UNSUPPORTED_DATABASE` | The database URL scheme is not sqlite, postgres, mysql, or mariadb. |
+| `UNSUBSCRIBE_INVALID` | The unsubscribe token is missing, expired, or has a bad signature. |
+| `UNSUPPORTED_FEATURE` | The feature id is known and unsupported. |
+| `WHATSAPP_TEMPLATE_REQUIRED` | A business-initiated WhatsApp send needs an approved template. |
+
+Source: docs/reference/errors.md
+
+## Errors
+
+Every stable code is listed in [docs/agents/errors.md](docs/agents/errors.md). Doctor and `config.get` never print a secret value.
+
+`NotivoraError` always has a `code`. The message may name the feature and the env key.
+
+## CLI
+
+Source: docs/reference/cli.md
+
+## CLI
+
+`notivora --help` exits 0.
+
+| Command | What it does |
+|---------|----------------|
+| `inspect --json` | Reads the host `package.json` and suggests a preset. Never suggests `all`. |
+| `init --preset <name> --dry-run` | Prints env lines and a host module. `--apply` writes files and refuses to overwrite unless `--force`. |
+| `doctor --json` | Checks configuration. See [doctor](docs/agents/doctor.md). |
+| `manifest --json` | Prints tested ids, presets, bridges, `providerLiveSuite`, and `providerLive`. |
+| `features list --json` | Route, env, table, webhook, and secret catalog. This output wins over README prose. |
+| `features enable <id> --plan` | Lists tables, routes, and env keys that would be added. Writes nothing. |
+| `features enable <id> --apply` | Migrates the new tables and prints the new `NOTIVORA_FEATURES` line. Does not drop tables. |
+| `features disable <id> --plan` | Reports live state and that disable does not drop tables. `--apply` is rejected. |
+| `migrate` | Creates core tables plus tables for the selected features. |
+| `migrate status` | Reports each feature baseline. |
+| `dispatch` | Sends one batch of due deliveries and exits. |
+| `mcp` | Diagnostic tools only. Does not send. |
+
+`--json` prints JSON. `--features` replaces `NOTIVORA_FEATURES` for that command.
+
+## Limitations
+
+Source: docs/limitations.md
+
+## Limitations
+
+NotiVora is a library inside the host application. These are non-goals:
+
+- A hosted control plane
+- A settings UI. The runtime config API is in scope and is admin-only. The host page calls that API. NotiVora does not ship the page.
+- Host events. The host decides when to call `send` and what the message says.
+- Per-workspace provider API keys and per-workspace feature selection. The parent project sets one environment key per provider for the whole install.
+- Marketing mail, digests, and quiet hours
+- Native APNs and FCM
+- Vonage WhatsApp
+- Direct Meta WhatsApp
+- Redis
+- Per-user Slack OAuth
+- Live progress streams
+- A template editor
+- A second member table. Audiences resolve members through a host hook.
+- Reply interpretation
+- Stored audio bytes
+- Replacing the host's live websocket stream
+- Receiving mail over SMTP. SMTP is send-only. Email replies use `resend` or `ses`.
+- Receiving mail over Brevo. Brevo is send-only. Email replies use `resend` or `ses`.
+- Configuring SES receipt rules in AWS. The host points the receipt rule at `POST /notivora/webhooks/ses` or the workspace path `POST /notivora/webhooks/ses/:tenantId`.
+- Continuing fallback after a later dispatch. The first attempt walks the list once.
+- A Web Push permission page or service worker. The host obtains the subscription.
+- Telegram file download. Reply correlation stores a `file_id` pointer. The host fetches bytes from Telegram if needed.
+- Slack thread correlation. Incoming webhooks do not return a message timestamp, so Slack replies use the single open window.
+
+Classic inbox is in scope and is the `inbox` preset.
+
+### Verified with a live provider API
+
+None yet. `providerLiveSuite` is `tested`. Every `providerLive` path is skipped.
+
+### Still unverified
+
+- `resend-send-delivered`, `resend-send-bounced`, `resend-send-complained` until a real Resend run exists. Outbound send does not prove Svix delivery.
+- `resend-inbound-signed` until a real signed inbound webhook run exists.
+- `ses-simulator-success`, `ses-simulator-bounce` until a real SES run exists. Simulator send does not prove SNS delivery.
+- `ses-sns-signed` until a real signed SNS bounce run exists.
+- `twilio-sms-test-credentials-success`, `twilio-sms-test-credentials-invalid-to` until a real Twilio test-credential run exists. Live handset delivery, inbound SMS, and WhatsApp stay unverified.
+- `brevo-sandbox-template-send` until a real Brevo sandbox run exists. Delivery and inbound stay unverified.
+- `slack-incoming-webhook-send` until a real Slack test-channel run exists. Slack inbound stays unverified.
+- `discord-webhook-send` until a real Discord test-channel run exists. Discord inbound stays unverified.
+- `smtp-capture-send` until a real capture-inbox run exists. Capture accept may become verified after that run. SMTP inbound stays unverified because SMTP is send-only.
+- `vonage-sms-verified-send` until a real verified-number run exists. Verified-number send may become verified after that run. DLR and inbound stay unverified.
+- `telegram-getme-and-send` until a real known-chat run exists. Outbound to the known chat may become verified after that run. Inbound `/start` and replies stay unverified.
+- `web-push-stored-subscription` until a real stored-subscription run exists. Stored-subscription send may become verified after that run.
+- `twilio-whatsapp` — sandbox needs a phone join, a 3-day session, and approved templates. There is no WhatsApp live-send scenario.
+- `twilio-sms-live-delivery` — needs a real handset and a public webhook. Test credentials cannot stand in.
+- `production-inbox-or-phone` — never claimed.
+
+## Provider live suite
+
+Source: docs/agents/provider-live-suite.md
+
+## Provider live suite
+
+This suite calls real provider APIs. It is not part of `pnpm test`, `pnpm run ci`, or `pnpm run verify`. Host tests keep using `createNotivoraForTests`. The agent does not create the provider accounts or store the keys.
+
+`tested` in `capabilities.json` is the fake suite. `providerLive` is the real API path. Read both. `providerLiveSuite` is `tested` because every phase 1 catalog row has a scenario. That suite claim is not a live call. A skipped live path is not a fake-suite failure. A skipped GitHub job is not a passed live call. Do not say every provider was live-tested.
+
+### Run
+
+Put the provider secrets in the environment, or in a gitignored `.env` at the repository root. The command does not print a key, webhook URL, SMTP URL, bot token, or VAPID private key. It does not read `.env.release.local`.
+
+```bash
+pnpm run test:providers
+```
+
+Filters:
+
+- `--provider <id>` and `--scenario <id>` can be repeated
+- `--report <path>` writes a JSON report and a Markdown summary beside it
+
+Missing secrets skip that scenario and exit 0 when every selected scenario skipped. A missing SES peer also skips SES. A present but invalid secret fails. The workflow in `.github/workflows/provider-live.yml` runs on a push to `main` or `master`, once a month, and on manual dispatch. It does not run on pull requests. Secrets live in the GitHub Environment `provider-live`. Each phase 1 job runs only that provider's phase 1 scenarios and writes a report. The SMTP job runs `smtp-capture-send`. The Vonage job runs `vonage-sms-verified-send`. The Telegram job runs `telegram-getme-and-send`. The Web Push job runs `web-push-stored-subscription`. The Resend inbound job runs `resend-inbound-signed`. The SES SNS job runs `ses-sns-signed`. A missing secret skips that provider job. A skipped job is not a passed live call.
+
+### Report
+
+Each entry is one scenario: `passed`, `failed`, or `skipped`, plus the reason, duration, provider request ids, and fake/live parity when a scenario ran. The report has no request bodies and no secrets.
+
+### Catalog
+
+`providerLive` is generated from `packages/notivora/test-providers/catalog.ts`. A scenario with a skip reason does not count as live coverage. A landed scenario stays `skipped` until a real run is recorded. ADR 0016 replaces the earlier rule that a scenario with no skip reason was enough for `tested`.
+
+Phase 1 paths:
+
+- `resend-send-delivered`, `resend-send-bounced`, `resend-send-complained` — scenarios exist. Each sends on the Resend fake and on live Resend, then polls `last_event`. A delivered poll also accepts a later `opened` or `clicked` event. `providerLive` stays `skipped: live run not recorded yet` until a real run exists. After that run, set `liveRecorded: true` on those catalog rows and move the paths to the verified limitations list. Svix webhook delivery stays unclaimed.
+- `ses-simulator-success`, `ses-simulator-bounce` — scenarios exist. Each sends on the SES fake and on live SES to the mailbox simulator, then asserts the send was accepted. A missing `@aws-sdk/client-sesv2` peer skips SES. `providerLive` stays `skipped: live run not recorded yet` until a real run exists. After that run, set `liveRecorded: true` on those catalog rows and move the paths to the verified limitations list. SNS webhook delivery stays unclaimed.
+- `twilio-sms-test-credentials-success`, `twilio-sms-test-credentials-invalid-to` — scenarios exist. Each sends on the Twilio fake and on live Twilio test credentials to magic numbers. Success stores the Twilio `sid`. Invalid-to expects error `21211` and does not retry. `NOTIVORA_PROVIDER_LIVE_TWILIO_TEST=1` is required. `providerLive` stays `skipped: live run not recorded yet` until a real run exists. After that run, set `liveRecorded: true` on those catalog rows and move the paths to the verified limitations list. Live handset delivery, inbound SMS, and WhatsApp stay unclaimed.
+- `brevo-sandbox-template-send` — scenario exists. It sends a template id and params on the Brevo fake and on live Brevo with `X-Sib-Sandbox: drop` on the request and in the JSON `headers` object to `notivora-live+<run>@example.com`. Success stores the returned `messageId`. The production adapter does not send that header. `providerLive` stays `skipped: live run not recorded yet` until a real run exists. After that run, set `liveRecorded: true` on that catalog row and move the path to the verified limitations list. Delivery and inbound stay unclaimed.
+- `slack-incoming-webhook-send` — scenario exists. It registers a dedicated test webhook on `https://hooks.slack.com/services/`, sends `{ text }` with no `tenantId` on the Slack fake and on live Slack, and asserts HTTP 200 `ok`. Incoming webhooks do not return a message timestamp. List JSON, doctor JSON, and reports omit the webhook URL. `providerLive` stays `skipped: live run not recorded yet` until a real run exists. After that run, set `liveRecorded: true` on that catalog row and move the path to the verified limitations list. Slack inbound stays unclaimed.
+- `discord-webhook-send` — scenario exists. It registers a dedicated test webhook on an `https` Discord webhook host, posts `{ content }` with `wait=true` and no `tenantId` on the Discord fake and on live Discord, and asserts HTTP 200 plus a stored message id. List JSON, doctor JSON, and reports omit the webhook URL. `providerLive` stays `skipped: live run not recorded yet` until a real run exists. After that run, set `liveRecorded: true` on that catalog row and move the path to the verified limitations list. Discord inbound stays unclaimed.
+
+Phase 2 paths:
+
+- `smtp-capture-send` — scenario exists. It sends on the SMTP fake and on a capture SMTP server with default sockets, proves STARTTLS or the `smtps` URL scheme, AUTH, and accept, and asserts delivery `sent`. A capture server on `smtp://` must advertise STARTTLS. The suite refuses a host or recipient that is not the configured capture destination. Doctor JSON and reports omit the SMTP URL. `providerLive` stays `skipped: live run not recorded yet` until a real run exists. After that run, set `liveRecorded: true` on that catalog row and move the path to the verified limitations list. SMTP inbound stays unclaimed because SMTP is send-only. Bounce handling stays unclaimed.
+- `vonage-sms-verified-send` — scenario exists. It posts to `https://rest.nexmo.com/sms/json` on the Vonage fake and on live Vonage to one verified E.164 number, and asserts delivery `sent` plus a stored provider message id. The suite refuses any other `To`. Doctor JSON and reports omit the API secret. `providerLive` stays `skipped: live run not recorded yet` until a real run exists. After that run, set `liveRecorded: true` on that catalog row and move the path to the verified limitations list. Delivery receipts and inbound SMS stay unclaimed.
+- `telegram-getme-and-send` — scenario exists. It calls Telegram `getMe` to prove the dedicated test bot token, stores the known chat id on a subject endpoint the same way a successful `/start` would, sends through NotiVora `sendMessage` on the Telegram fake and on live Telegram, and asserts delivery `sent`. The suite refuses any other chat id. List JSON omits the full chat id. Doctor JSON and reports omit the bot token. `providerLive` stays `skipped: live run not recorded yet` until a real run exists. After that run, set `liveRecorded: true` on that catalog row and move the path to the verified limitations list. That live path covers outbound only. Inbound `/start` and replies stay unclaimed.
+- `web-push-stored-subscription` — scenario exists. It stores a maintainer subscription through `pushSubscriptions.put`, sends `{ title, body }` with in-tree VAPID on the Web Push fake and on the live push service, and asserts delivery `sent` on HTTP 2xx. The suite refuses an endpoint host that is not `fcm.googleapis.com`, `android.googleapis.com`, `*.push.services.mozilla.com`, `*.push.apple.com`, or `*.notify.windows.com`. If the push service returns 404 or 410, the suite skips with `subscription expired`. List JSON, doctor JSON, and reports omit the VAPID private key, the subscription auth secret, and the endpoint. `providerLive` stays `skipped: live run not recorded yet` until a real run exists. After that run, set `liveRecorded: true` on that catalog row and move the path to the verified limitations list.
+- `resend-inbound-signed` — scenario exists. It sends to `notivora-live+<run>@<NOTIVORA_REPLY_DOMAIN>` on the Resend fake and on live Resend, waits for the real `email.received` webhook on `POST /notivora/webhooks/resend`, and verifies `svix-id`, `svix-timestamp`, and `svix-signature` with the real webhook secret. A locally signed fixture is not a live claim. The public URL must be an HTTPS origin that reaches this suite process on port 8787, and the Resend webhook must post to that origin. Reports omit the webhook secret. `providerLive` stays `skipped: live run not recorded yet` until a real run exists. After that run, set `liveRecorded: true` on that catalog row and move the path to the verified limitations list.
+- `ses-sns-signed` — scenario exists. It sends to `bounce@simulator.amazonses.com` on the SES fake and on live SES, waits up to 3 minutes for the real SNS bounce notification on `POST /notivora/webhooks/ses`, matches that bounce to the stored SES `MessageId`, and verifies the signature with the real verifier, including the `sns.<region>.amazonaws.com` certificate host check. `snsVerifier: () => true` is not a live claim. A missing `@aws-sdk/client-sesv2` peer skips SES. The public URL must be an HTTPS origin that reaches this suite process on port 8787, and the SNS HTTPS subscription must post to that origin. Reports omit AWS secrets. `providerLive` stays `skipped: live run not recorded yet` until a real run exists. After that run, set `liveRecorded: true` on that catalog row and move the path to the verified limitations list.
+
+Never claimed:
+
+- `twilio-whatsapp` — sandbox needs a phone join, a 3-day session, and approved templates. There is no WhatsApp live-send scenario.
+- `twilio-sms-live-delivery` — needs a real handset and a public webhook. Test credentials cannot stand in.
+- `production-inbox-or-phone` — never claimed
+
+### Env keys
+
+Phase 1:
+
+- Resend: `NOTIVORA_RESEND_API_KEY`, `NOTIVORA_EMAIL_FROM`
+- SES: `NOTIVORA_SES_REGION`, `NOTIVORA_SES_ACCESS_KEY_ID`, `NOTIVORA_SES_SECRET_ACCESS_KEY`, `NOTIVORA_EMAIL_FROM`
+- Twilio SMS test credentials: `NOTIVORA_TWILIO_ACCOUNT_SID`, `NOTIVORA_TWILIO_AUTH_TOKEN`, `NOTIVORA_TWILIO_SMS_FROM`, `NOTIVORA_PROVIDER_LIVE_TWILIO_TEST=1`
+- Brevo: `NOTIVORA_BREVO_API_KEY`, `NOTIVORA_EMAIL_FROM`, `NOTIVORA_PROVIDER_LIVE_BREVO_TEMPLATE_ID`
+- Slack: `NOTIVORA_PROVIDER_LIVE_SLACK_WEBHOOK_URL`
+- Discord: `NOTIVORA_PROVIDER_LIVE_DISCORD_WEBHOOK_URL`
+
+Phase 2:
+
+- SMTP: `NOTIVORA_PROVIDER_LIVE_SMTP_URL`, `NOTIVORA_EMAIL_FROM`, `NOTIVORA_PROVIDER_LIVE_SMTP_TO`
+- Vonage: `NOTIVORA_VONAGE_API_KEY`, `NOTIVORA_VONAGE_API_SECRET`, `NOTIVORA_VONAGE_SMS_FROM`, `NOTIVORA_PROVIDER_LIVE_VONAGE_TO`
+- Telegram: `NOTIVORA_TELEGRAM_BOT_TOKEN`, `NOTIVORA_TELEGRAM_BOT_USERNAME`, `NOTIVORA_TELEGRAM_WEBHOOK_SECRET`, `NOTIVORA_PROVIDER_LIVE_TELEGRAM_CHAT_ID`
+- Web Push: `NOTIVORA_VAPID_PUBLIC_KEY`, `NOTIVORA_VAPID_PRIVATE_KEY`, `NOTIVORA_VAPID_SUBJECT`, `NOTIVORA_PROVIDER_LIVE_WEB_PUSH_SUBSCRIPTION`
+- Resend inbound: `NOTIVORA_RESEND_API_KEY`, `NOTIVORA_EMAIL_FROM`, `NOTIVORA_RESEND_WEBHOOK_SECRET`, `NOTIVORA_REPLY_DOMAIN`, `NOTIVORA_PROVIDER_LIVE_PUBLIC_BASE_URL`
+- SES SNS: the send secrets plus `NOTIVORA_PROVIDER_LIVE_PUBLIC_BASE_URL`
+
+### Destination allowlists
+
+- Resend: `delivered+<run>@resend.dev`, `bounced+<run>@resend.dev`, `complained+<run>@resend.dev`
+- Resend inbound: `notivora-live+<run>@<NOTIVORA_REPLY_DOMAIN>`
+- SES: `success@simulator.amazonses.com`, `bounce@simulator.amazonses.com`
+- SES SNS: `bounce@simulator.amazonses.com`
+- Twilio SMS test credentials: `From` `+15005550006`, success `To` `+15005550006`, invalid `To` `+15005550001`
+- Brevo sandbox: `notivora-live+<run>@example.com`; the suite fetch wrapper adds `X-Sib-Sandbox: drop` on the request and in the JSON `headers` object
+- Slack: `https://hooks.slack.com/services/`
+- Discord: an `https` Discord webhook host on `discord.com` or `discordapp.com` `/api/webhooks/`; the adapter posts with `wait=true`
+- SMTP: the host, port, and scheme from `NOTIVORA_PROVIDER_LIVE_SMTP_URL`, and the capture recipient `NOTIVORA_PROVIDER_LIVE_SMTP_TO`
+- Vonage SMS: the verified E.164 number in `NOTIVORA_PROVIDER_LIVE_VONAGE_TO`
+- Telegram: the known chat id in `NOTIVORA_PROVIDER_LIVE_TELEGRAM_CHAT_ID`
+- Web Push: an `https` endpoint on `fcm.googleapis.com`, `android.googleapis.com`, `*.push.services.mozilla.com`, `*.push.apple.com`, or `*.notify.windows.com` from `NOTIVORA_PROVIDER_LIVE_WEB_PUSH_SUBSCRIPTION`
+
+The suite refuses a destination that is not on that scenario's allowlist.
+
+### Fake and live parity
+
+When a scenario exists, the same public `send` path runs on the existing fake and on the live provider. Fake success plus live failure is a product or fake bug. The report lists that parity first.
+
+### What is never claimed
+
+- Production delivery to an arbitrary inbox or phone
+- WhatsApp live send
+- Twilio live SMS delivery or inbound
+- A skipped path as if it had been live-tested
+
+## Coexistence
+
+Source: docs/agents/coexistence.md
+
+## Coexistence
+
+A host may run NotiVora next to AuthVora, Payvora, Filevora, or GenVora.
+
+- The same database URL is allowed.
+- Table prefixes differ.
+- Env prefixes differ.
+- HTTP mounts differ.
+- NotiVora does not import the other packages.
+- AuthVora, Payvora, Filevora, and GenVora do not depend on NotiVora.
+- AuthVora mail uses `createAuthvoraSendMail`. See [AuthVora coexistence](docs/agents/coexistence-authvora.md).
+- Payvora owner notices use `payvoraOwnerNotice`. See [Payvora coexistence](docs/agents/coexistence-payvora.md).
+- Filevora completion notices use `actorNotice`. See [Filevora coexistence](docs/agents/coexistence-filevora.md).
+- GenVora job notices use `actorNotice`. See [GenVora coexistence](docs/agents/coexistence-genvora.md).
+
+Source: docs/agents/coexistence-authvora.md
+
+## AuthVora coexistence
+
+AuthVora still issues the token. NotiVora only delivers. The host assigns `sendMail`. NotiVora does not import `authvora`. AuthVora does not depend on NotiVora.
+
+```ts
+import { createNotivora, createAuthvoraSendMail } from 'notivora/server'
+
+export const notivora = createNotivora({
+  databaseUrl: process.env.NOTIVORA_DATABASE_URL ?? '',
+  features: 'transactional-email',
+})
+
+export const sendMail = createAuthvoraSendMail({
+  notifications: notivora,
+  publicBaseUrl: process.env.PUBLIC_BASE_URL ?? '',
+  appName: process.env.APP_NAME ?? 'App',
+})
+```
+
+Pass `sendMail` to AuthVora. A host with real user ids can pass `subjectIdFor`. When that option is omitted, the subject id is the email address.
+
+The built-in templates are inline email copy. Use `resend` or `smtp`. `brevo` rejects inline copy with `TEMPLATE_DATA_INVALID`.
+
+### Mail types
+
+| Type | Category | Action URL |
+|------|----------|------------|
+| `email_verification` | `security` | `/verify-email?token=` |
+| `email_verified` | `security` | none |
+| `email_change` | `security` | `/confirm-email-change?token=` |
+| `email_change_notice` | `security` | none |
+| `password_reset` | `security` | `/reset-password?token=` |
+| `email_otp` | `security` | none |
+| `tenant_invite` | `transactional` | `/invites/<token>` |
+
+Security mail has no `List-Unsubscribe` header. The idempotency key is `authvora:<type>:<sha256>`. A replay of the same token does not send a second email.
+
+`toNotivoraRecipient({ id, email, phone })` returns `{ subjectId: id, email, phone }`. `resolveRecipient` and `resolveTenantRecipients` stay host hooks. NotiVora does not open AuthVora storage and does not import `authvora`.
+
+```ts
+import { createNotivora, bindAuthvoraMemberRemoved, toNotivoraRecipient } from 'notivora/server'
+
+// Host AuthVora client and a tenant access token. NotiVora does not import authvora.
+const auth = hostAuth
+const accessToken = hostAccessToken
+
+export const notivora = createNotivora({
+  databaseUrl: process.env.NOTIVORA_DATABASE_URL ?? '',
+  features: ['in-app', 'resend', 'templates', 'preferences', 'audiences'],
+  async resolveRecipient(subjectId) {
+    const user = await auth.users.get(subjectId)
+    return user ? toNotivoraRecipient({ id: user.id, email: user.email }) : null
+  },
+  async resolveTenantRecipients(tenantId) {
+    const response = await fetch(`${process.env.AUTHVORA_BASE_URL}/v1/tenants/${tenantId}/members`, {
+      headers: { authorization: `Bearer ${accessToken}` },
+    })
+    const body = (await response.json()) as {
+      members: Array<{ userId: string; role: string; email: string }>
+    }
+    return body.members.map((member) => ({
+      subjectId: member.userId,
+      role: member.role === 'founder' ? 'owner' : member.role,
+      email: member.email,
+    }))
+  },
+})
+
+export const onMemberRemoved = bindAuthvoraMemberRemoved(notivora)
+```
+
+`auth.users.get` is the host user get. `GET /v1/tenants/:id/members` is the tenant member list. AuthVora already returns `owner` for the founder on that list. If the host reads a raw membership row, map founder to `owner`. NotiVora does not map founder to owner.
+
+`bindAuthvoraMemberRemoved(notifications)` returns the `onMemberRemoved` body. It calls `revokeUndelivered({ tenantId, subjectId: userId })`. Queued work is cancelled. Mail already `sent` stays sent. `audiences` must be selected, otherwise revoke throws `FEATURE_NOT_ENABLED`. Preset `transactional-email` does not include `audiences`.
+
+Source: docs/agents/coexistence-payvora.md
+
+## Payvora coexistence
+
+Payvora is money. NotiVora is delivery. NotiVora does not import `payvora` and does not read Payvora events. The host calls `send` from the Payvora handler it already has. Payvora does not depend on NotiVora.
+
+The same database URL is allowed. Table prefixes differ. Env prefixes differ. HTTP mounts differ.
+
+Subject id is the host user id. Tenant id is the host tenant id. Payvora `accountId` is that tenant id when the host chooses that mapping.
+
+```ts
+import { payvoraOwnerNotice } from 'notivora/types'
+
+await notifications.send({
+  ...payvoraOwnerNotice(accountId),
+  idempotencyKey: `payvora:invoice-paid:${invoiceId}`,
+  template: 'invoice-paid',
+  data: { invoiceId },
+})
+```
+
+`payvoraOwnerNotice(accountId)` returns `{ tenantId: accountId, audience: { roles: ['owner'], exceptActor: true }, category: 'transactional' }`. It does not call `send`. The host adds `idempotencyKey` and `template`. `audiences` must be selected, and `resolveTenantRecipients` must be set. Pass `actorSubjectId` when the person who started the payment should be skipped. `resolveTenantRecipients` must return `owner` for a founder if that person should receive owner mail. NotiVora does not map founder to owner.
+
+Suggested template ids, written by the host and not registered by this package: `invoice-paid`, `payment-failed`, `trial-ending`.
+
+A host that wants one specific user, not every owner, does not use `payvoraOwnerNotice`. They pass `to`. Billing mail to the person who started a trial stays a single recipient.
+
+Source: docs/agents/coexistence-filevora.md
+
+## Filevora coexistence
+
+Filevora is files. NotiVora is delivery. NotiVora does not import `filevora` and does not subscribe to Filevora events. The host calls `send` from the Filevora completion callback it already has. Filevora does not depend on NotiVora.
+
+The same database URL is allowed. Table prefixes differ. Env prefixes differ. HTTP mounts differ.
+
+Subject id is the host user id. Tenant id is the host tenant id.
+
+```ts
+import { actorNotice } from 'notivora/types'
+
+await notifications.send({
+  ...actorNotice({ subjectId, tenantId, shared }),
+  idempotencyKey: `filevora:file-ready:${fileId}`,
+  template: 'file-ready',
+  data: { fileId },
+})
+```
+
+`actorNotice({ subjectId, tenantId, shared })` returns `{ to: { subjectId }, tenantId, category: 'product' }` when `shared` is false. When `shared` is true it returns `{ actorSubjectId: subjectId, tenantId, audience: { roles: ['owner', 'member'], exceptActor: true }, category: 'product' }`. `shared: false` works with preset `inbox`. `shared: true` needs `audiences` and `resolveTenantRecipients`.
+
+Suggested template id, written by the host and not registered by this package: `file-ready`.
+
+Source: docs/agents/coexistence-genvora.md
+
+## GenVora coexistence
+
+GenVora is generation. NotiVora is delivery. NotiVora does not import `genvora` and does not subscribe to GenVora events. The host calls `send` from the GenVora job result handler it already has. GenVora does not depend on NotiVora.
+
+The same database URL is allowed. Table prefixes differ. Env prefixes differ. HTTP mounts differ.
+
+Subject id is the host user id. Tenant id is the host tenant id.
+
+```ts
+import { actorNotice } from 'notivora/types'
+
+await notifications.send({
+  ...actorNotice({ subjectId, tenantId, shared }),
+  idempotencyKey: `genvora:generation-ready:${jobId}`,
+  template: 'generation-ready',
+  data: { jobId },
+})
+```
+
+`actorNotice({ subjectId, tenantId, shared })` returns `{ to: { subjectId }, tenantId, category: 'product' }` when `shared` is false. When `shared` is true it returns `{ actorSubjectId: subjectId, tenantId, audience: { roles: ['owner', 'member'], exceptActor: true }, category: 'product' }`. `shared: false` works with preset `inbox`. `shared: true` needs `audiences` and `resolveTenantRecipients`.
+
+Suggested template id, written by the host and not registered by this package: `generation-ready`.
+
+## Stop list
+
+- Do not create notification tables.
+- Do not call a provider from the host.
+- Do not loop `send` for members.
+- Do not mark a feature tested in the host app.
+- Do not claim production delivery, WhatsApp live send, or a skipped `providerLive` path.

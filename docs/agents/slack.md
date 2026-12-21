@@ -29,14 +29,4 @@ await notifications.send({
 
 Tests pass a fake `fetch` to `createNotivora`. They never open a socket. The maintainer live suite is separate. It registers a dedicated test webhook on `https://hooks.slack.com/services/`, sends with no `tenantId`, and asserts HTTP 200 `ok`. Incoming webhooks do not return a message timestamp. That live path proves the install webhook accepted `{ text }`. List JSON, doctor JSON, reports, and logs omit the webhook URL. The live path does not prove Slack replies or action buttons. `providerLive` stays `skipped` until a real run exists. Preset `inbox` does not mount the connection routes.
 
-## Configure
-
-- Feature id: `slack`
-- tested: true
-- Env keys: `NOTIVORA_SLACK_SIGNING_SECRET`
-- Secret field names: `NOTIVORA_SLACK_SIGNING_SECRET`
-- Enable with `NOTIVORA_FEATURES`.
-- Enable for the install with `config.setFeatures`.
-- Webhook path: `POST /notivora/webhooks/slack`
-- Workspace webhook path: `POST /notivora/webhooks/slack/:tenantId`
-- Do not add a second client for this provider.
+Env keys, secrets, and webhook paths are in [configure](configure.md) and `notivora features list --json`.

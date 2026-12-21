@@ -32,14 +32,4 @@ A channel whose feature is off is skipped. If that removes every channel, `NO_RO
 
 When `routing` is not selected, omitted channels still default to `in_app` when that feature is on.
 
-## Configure
-
-- Feature id: `routing`
-- tested: true
-- Env keys: none
-- Secret field names: none
-- Enable with `NOTIVORA_FEATURES`.
-- Enable for the install with `config.setFeatures`.
-- Webhook path: none
-- Workspace webhook path: none
-- Do not add a second client for this provider.
+Env keys, secrets, and webhook paths are in [configure](configure.md) and `notivora features list --json`.

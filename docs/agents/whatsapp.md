@@ -35,14 +35,4 @@ A signed inbound sets `session_expires_at` to now plus 24 hours on that subject'
 
 Tests pass a fake `fetch` to `createNotivora`. They never open a socket. The maintainer live suite is separate. There is no WhatsApp live-send scenario. `twilio-whatsapp` `providerLive` is `skipped` because the WhatsApp sandbox needs a phone join, a 3-day session, and approved templates.
 
-## Configure
-
-- Feature id: `twilio-whatsapp`
-- tested: true
-- Env keys: `NOTIVORA_TWILIO_ACCOUNT_SID`, `NOTIVORA_TWILIO_AUTH_TOKEN`, `NOTIVORA_TWILIO_WHATSAPP_FROM`
-- Secret field names: `NOTIVORA_TWILIO_ACCOUNT_SID`, `NOTIVORA_TWILIO_AUTH_TOKEN`, `NOTIVORA_TWILIO_WHATSAPP_FROM`
-- Enable with `NOTIVORA_FEATURES`.
-- Enable for the install with `config.setFeatures`.
-- Webhook path: `POST /notivora/webhooks/twilio`
-- Workspace webhook path: `POST /notivora/webhooks/twilio/:tenantId`
-- Do not add a second client for this provider.
+Env keys, secrets, and webhook paths are in [configure](configure.md) and `notivora features list --json`.

@@ -119,4 +119,4 @@ A host that already uses a sibling library may pass a notice helper from `notivo
 
 ## Configure
 
-`product` is enabled by `NOTIVORA_FEATURES=product`. An admin may later change the install through the runtime config API.
+`product` is enabled by `NOTIVORA_FEATURES=product`. An admin may later change the install through the runtime config API. Env keys and webhook paths are in [configure](../configure.md) and `notivora features list --json`.

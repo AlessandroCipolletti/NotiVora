@@ -127,4 +127,4 @@ A host that already uses Payvora may map an owner notice with `payvoraOwnerNotic
 
 ## Configure
 
-`workspace` is enabled by `NOTIVORA_FEATURES=workspace`. An admin may later change the install through the runtime config API.
+`workspace` is enabled by `NOTIVORA_FEATURES=workspace`. An admin may later change the install through the runtime config API. Env keys and webhook paths are in [configure](../configure.md) and `notivora features list --json`.

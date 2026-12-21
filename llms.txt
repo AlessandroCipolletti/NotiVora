@@ -25,6 +25,7 @@ Personal and multi-workspace installs are documented at `docs/agents/deployment-
 
 - [Skill](skills/notivora/SKILL.md)
 - [Host integration](docs/agents/host-integration.md)
+- [Configure](docs/agents/configure.md)
 - [Preset pages](docs/agents/presets/)
 - [Inbox preset](docs/agents/presets/inbox.md)
 - [Transactional email preset](docs/agents/presets/transactional-email.md)

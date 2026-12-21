@@ -22,14 +22,4 @@ await fetch('http://localhost:3000/notivora/preferences', {
 
 There is no `marketing` category.
 
-## Configure
-
-- Feature id: `preferences`
-- tested: true
-- Env keys: `NOTIVORA_UNSUBSCRIBE_SECRET`, `NOTIVORA_UNSUBSCRIBE_BASE_URL`
-- Secret field names: none
-- Enable with `NOTIVORA_FEATURES`.
-- Enable for the install with `config.setFeatures`.
-- Webhook path: none
-- Workspace webhook path: none
-- Do not add a second client for this provider.
+Env keys, secrets, and webhook paths are in [configure](configure.md) and `notivora features list --json`.

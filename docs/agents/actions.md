@@ -43,14 +43,4 @@ await notifications.send({
 })
 ```
 
-## Configure
-
-- Feature id: `actions`
-- tested: true
-- Env keys: `NOTIVORA_ACTION_SECRET`, `NOTIVORA_PUBLIC_BASE_URL`
-- Secret field names: `NOTIVORA_ACTION_SECRET`
-- Enable with `NOTIVORA_FEATURES`.
-- Enable for the install with `config.setFeatures`.
-- Webhook path: none
-- Workspace webhook path: none
-- Do not add a second client for this provider.
+Env keys, secrets, and webhook paths are in [configure](configure.md) and `notivora features list --json`.

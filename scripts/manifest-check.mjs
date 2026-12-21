@@ -9,6 +9,7 @@ const ENTRY_POINTS = ['server', 'http', 'types', 'testing', 'manifest', 'mcp']
 const REQUIRED_LLMS_LINKS = [
   'skills/notivora/SKILL.md',
   'docs/agents/host-integration.md',
+  'docs/agents/configure.md',
   'docs/limitations.md',
   'docs/agents/coexistence.md',
   'docs/agents/presets/inbox.md',
@@ -1042,17 +1043,42 @@ for (const relativePath of REQUIRED_ADRS) {
   if (!llms.includes(relativePath)) fail(`llms.txt must link ${relativePath}.`)
 }
 
+if (!existsSync(path.join(root, 'docs/agents/configure.md'))) fail('docs/agents/configure.md is missing.')
 if (!existsSync(path.join(root, 'llms-full.txt'))) fail('llms-full.txt is missing.')
 const llmsFull = readFileSync(path.join(root, 'llms-full.txt'), 'utf8')
+{
+  const { renderLlmsFull } = await import('./llms-full.mjs')
+  if (llmsFull !== renderLlmsFull()) fail('llms-full.txt must match the registry generator.')
+}
+if (!llmsFull.includes('docs/agents/configure.md')) fail('llms-full.txt must link docs/agents/configure.md.')
+if (!llmsFull.includes('This file is the self-contained agent digest.')) {
+  fail('llms-full.txt must say that it is the self-contained agent digest.')
+}
+if (llmsFull.split(/\r?\n/).length < 400) {
+  fail('llms-full.txt must include the agent page text, not only links.')
+}
 for (const relativePath of [
   'docs/agents/doctor.md',
   'docs/reference/cli.md',
   'docs/reference/errors.md',
   'docs/agents/host-integration.md',
   'skills/notivora/SKILL.md',
+  'docs/agents/smtp.md',
+  'docs/agents/resend.md',
+  'docs/agents/whatsapp.md',
+  'docs/agents/replies.md',
 ]) {
   if (!existsSync(path.join(root, relativePath))) fail(`${relativePath} is missing.`)
   if (!llmsFull.includes(relativePath)) fail(`llms-full.txt must link ${relativePath}.`)
+}
+for (const phrase of [
+  'WHATSAPP_TEMPLATE_REQUIRED',
+  'PROVIDER_GROUP_CONFLICT',
+  'Do not loop `send` per member.',
+  'createNotivoraForTests',
+  'notifications.close()',
+]) {
+  if (!llmsFull.includes(phrase)) fail(`llms-full.txt must contain: ${phrase}`)
 }
 for (const preset of TESTED_PRESETS) {
   const page = readFileSync(path.join(root, 'docs/agents/presets', `${preset}.md`), 'utf8')
