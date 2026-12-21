@@ -205,6 +205,9 @@ const smtpPage = readFileSync(path.join(root, 'docs/agents/smtp.md'), 'utf8')
 if (!smtpPage.includes('send-only')) {
   fail('smtp page must say it is send-only.')
 }
+if (!smtpPage.includes('They never connect to a real server.')) {
+  fail('smtp page must keep the fake-suite server sentence.')
+}
 const brevoFeature = capabilitiesPkg.features?.brevo
 if (brevoFeature?.status !== 'present' || brevoFeature?.tested !== true) {
   fail('feature brevo must be present and tested.')
@@ -1129,6 +1132,12 @@ if (!liveSuitePage.includes('slack-incoming-webhook-send') || !liveSuitePage.inc
 if (!liveSuitePage.includes('discord-webhook-send') || !liveSuitePage.includes('wait=true')) {
   fail('the live-suite page must say the Discord scenario posts with wait=true.')
 }
+if (!liveSuitePage.includes('smtp-capture-send') || !liveSuitePage.includes('STARTTLS')) {
+  fail('the live-suite page must say the SMTP scenario proves STARTTLS or the URL scheme.')
+}
+if (!liveSuitePage.includes('must advertise STARTTLS')) {
+  fail('the live-suite page must say a capture server on smtp:// must advertise STARTTLS.')
+}
 if (!liveSuitePage.includes('providerLiveSuite') || !liveSuitePage.includes('That suite claim is not a live call')) {
   fail('the live-suite page must say providerLiveSuite tested is not a live call.')
 }
@@ -1225,6 +1234,23 @@ for (const relativePath of providerPages) {
     if (capabilitiesPkg.providerLive['discord-webhook-send'] !== 'tested' && !page.includes('`skipped`')) {
       fail('discord page must say providerLive stays skipped until a real run exists.')
     }
+  } else if (relativePath === 'docs/agents/smtp.md') {
+    if (!page.includes('They never connect to a real server.')) fail('smtp page must keep the fake-suite server sentence.')
+    if (!page.includes('STARTTLS') || !page.includes('smtps') || !page.includes('AUTH')) {
+      fail('smtp page must say what the live suite proves.')
+    }
+    if (!page.includes('must advertise STARTTLS')) {
+      fail('smtp page must say a capture server on smtp:// must advertise STARTTLS.')
+    }
+    if (!page.includes('omit the SMTP URL') && !page.includes('omits the SMTP URL')) {
+      fail('smtp page must say the SMTP URL stays out of doctor JSON, reports, and logs.')
+    }
+    if (!page.includes('bounce') || !page.includes('inbound')) {
+      fail('smtp page must leave bounce handling and SMTP inbound unclaimed.')
+    }
+    if (capabilitiesPkg.providerLive['smtp-capture-send'] !== 'tested' && !page.includes('`skipped`')) {
+      fail('smtp page must say providerLive stays skipped until a real run exists.')
+    }
   } else if (relativePath === 'docs/agents/ses.md') {
     if (!page.includes('never call AWS')) fail('ses page must keep the fake-suite AWS sentence.')
     if (!page.includes('success@simulator.amazonses.com') || !page.includes('bounce@simulator.amazonses.com')) {
@@ -1258,6 +1284,7 @@ if (!workflow.includes('--provider twilio-sms')) fail('provider-live.yml must pa
 if (!workflow.includes('--provider brevo')) fail('provider-live.yml must pass --provider brevo.')
 if (!workflow.includes('--provider slack')) fail('provider-live.yml must pass --provider slack.')
 if (!workflow.includes('--provider discord')) fail('provider-live.yml must pass --provider discord.')
+if (!workflow.includes('--provider smtp')) fail('provider-live.yml must pass --provider smtp.')
 if (!workflow.includes('@aws-sdk/client-sesv2')) fail('provider-live.yml must install the optional SES peer.')
 for (const phrase of [
   'resend-send-delivered',
@@ -1273,6 +1300,7 @@ for (const phrase of [
 ]) {
   if (!workflow.includes(phrase)) fail(`provider-live.yml must pin phase 1 scenario ${phrase}.`)
 }
-if (workflow.includes('resend-inbound-signed') || workflow.includes('ses-sns-signed') || workflow.includes('twilio-sms-live-delivery')) {
-  fail('provider-live.yml must not run phase 2 or never-claimed paths in the phase 1 jobs.')
+if (!workflow.includes('smtp-capture-send')) fail('provider-live.yml must pin smtp-capture-send.')
+if (workflow.includes('resend-inbound-signed') || workflow.includes('ses-sns-signed') || workflow.includes('twilio-sms-live-delivery') || workflow.includes('vonage-sms-verified-send')) {
+  fail('provider-live.yml must not run later phase 2 or never-claimed paths.')
 }

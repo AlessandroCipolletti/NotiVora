@@ -23,7 +23,7 @@ await notifications.send({
 
 SMTP 4xx replies retry with the dispatch backoff. SMTP 5xx replies mark the delivery `failed`. A template that only has `providerTemplateId` is rejected. When the server advertises STARTTLS, the adapter upgrades before AUTH.
 
-Tests pass a fake socket factory to `createNotivora`. They never connect to a real server. The maintainer live suite is separate. `providerLive` is `skipped` until a capture-inbox run exists. The inbox preset does not require `NOTIVORA_SMTP_URL`.
+Tests pass a fake socket factory to `createNotivora`. They never connect to a real server. The maintainer live suite is separate. It connects to a capture SMTP server, proves STARTTLS or the `smtps` URL scheme, AUTH, and accept, and asserts delivery `sent`. A capture server on `smtp://` must advertise STARTTLS. The suite refuses a host or recipient that is not the configured capture destination. Doctor JSON, reports, and logs omit the SMTP URL. That live path does not prove bounce handling or SMTP inbound, because SMTP is send-only. `providerLive` stays `skipped` until a real run exists. The inbox preset does not require `NOTIVORA_SMTP_URL`.
 
 ## Configure
 

@@ -3,6 +3,7 @@ import { discordLiveAllowlist, runDiscordWebhook } from './scenarios/discord.js'
 import { resendLiveAllowlist, runResendOutbound } from './scenarios/resend.js'
 import { runSesSimulator, sesSimulatorAllowlist } from './scenarios/ses.js'
 import { runSlackIncomingWebhook, slackLiveAllowlist } from './scenarios/slack.js'
+import { runSmtpCaptureSend } from './scenarios/smtp.js'
 import { runTwilioSmsTestCredentials, twilioSmsLiveAllowlist } from './scenarios/twilio-sms.js'
 
 export type ScenarioTier = 'api' | 'webhook'
@@ -115,6 +116,8 @@ const SLACK_REQUIRES = ['NOTIVORA_PROVIDER_LIVE_SLACK_WEBHOOK_URL']
 const SLACK_CLAIM = 'live run not recorded yet'
 const DISCORD_REQUIRES = ['NOTIVORA_PROVIDER_LIVE_DISCORD_WEBHOOK_URL']
 const DISCORD_CLAIM = 'live run not recorded yet'
+const SMTP_REQUIRES = ['NOTIVORA_PROVIDER_LIVE_SMTP_URL', 'NOTIVORA_EMAIL_FROM', 'NOTIVORA_PROVIDER_LIVE_SMTP_TO']
+const SMTP_CLAIM = 'live run not recorded yet'
 
 export const scenarios: Scenario[] = [
   {
@@ -217,14 +220,15 @@ export const scenarios: Scenario[] = [
     allowlist: discordLiveAllowlist(),
     run: (env) => runDiscordWebhook(env),
   },
-  skipped({
+  {
     id: 'smtp-capture-send',
     provider: 'smtp',
     features: ['smtp'],
     tier: 'api',
-    requires: ['NOTIVORA_PROVIDER_LIVE_SMTP_URL', 'NOTIVORA_EMAIL_FROM', 'NOTIVORA_PROVIDER_LIVE_SMTP_TO'],
-    skipReason: LATER,
-  }),
+    requires: SMTP_REQUIRES,
+    claimSkipReason: SMTP_CLAIM,
+    run: (env) => runSmtpCaptureSend(env),
+  },
   skipped({
     id: 'vonage-sms-verified-send',
     provider: 'vonage-sms',

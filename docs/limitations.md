@@ -40,7 +40,7 @@ None yet. `providerLiveSuite` is `tested`. Every `providerLive` path is skipped.
 - `brevo-sandbox-template-send` until a real Brevo sandbox run exists. Delivery and inbound stay unverified.
 - `slack-incoming-webhook-send` until a real Slack test-channel run exists. Slack inbound stays unverified.
 - `discord-webhook-send` until a real Discord test-channel run exists. Discord inbound stays unverified.
-- `smtp-capture-send`
+- `smtp-capture-send` until a real capture-inbox run exists. Capture accept may become verified after that run. SMTP inbound stays unverified because SMTP is send-only.
 - `vonage-sms-verified-send`
 - `telegram-getme-and-send`
 - `web-push-stored-subscription`

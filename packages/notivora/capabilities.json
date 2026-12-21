@@ -109,7 +109,7 @@
     "brevo-sandbox-template-send": "skipped: live run not recorded yet",
     "slack-incoming-webhook-send": "skipped: live run not recorded yet",
     "discord-webhook-send": "skipped: live run not recorded yet",
-    "smtp-capture-send": "skipped: live scenario lands in a later step",
+    "smtp-capture-send": "skipped: live run not recorded yet",
     "vonage-sms-verified-send": "skipped: live scenario lands in a later step",
     "telegram-getme-and-send": "skipped: live scenario lands in a later step",
     "web-push-stored-subscription": "skipped: live scenario lands in a later step",

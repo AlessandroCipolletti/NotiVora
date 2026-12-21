@@ -147,6 +147,69 @@ export function assertSlackLiveWebhook(value: string): void {
   }
 }
 
+export function isSmtpLiveUrl(value: string): boolean {
+  try {
+    const parsed = new URL(value)
+    const protocol = parsed.protocol.replace(':', '').toLowerCase()
+    if (protocol !== 'smtp' && protocol !== 'smtps') return false
+    if (!parsed.hostname) return false
+    const port = parsed.port ? Number(parsed.port) : protocol === 'smtps' ? 465 : 587
+    return Number.isInteger(port) && port > 0
+  } catch {
+    return false
+  }
+}
+
+export function smtpLiveTarget(value: string): {
+  host: string
+  port: number
+  secure: boolean
+  username: string
+} {
+  if (!isSmtpLiveUrl(value)) {
+    throw new Error('refusing an SMTP URL that is not a capture smtp or smtps URL')
+  }
+  const parsed = new URL(value)
+  const secure = parsed.protocol.replace(':', '').toLowerCase() === 'smtps'
+  let username = ''
+  try {
+    username = decodeURIComponent(parsed.username)
+  } catch {
+    username = ''
+  }
+  return {
+    host: parsed.hostname,
+    port: parsed.port ? Number(parsed.port) : secure ? 465 : 587,
+    secure,
+    username,
+  }
+}
+
+export function assertSmtpLiveUrl(value: string): void {
+  if (!isSmtpLiveUrl(value)) {
+    throw new Error('refusing an SMTP URL that is not a capture smtp or smtps URL')
+  }
+}
+
+export function assertSmtpLiveDestination(value: string, expected: string): void {
+  if (!looksLikeEmail(expected) || value !== expected) {
+    throw new Error('refusing a destination that is not on the scenario allowlist')
+  }
+}
+
+export function assertSmtpCaptureHost(
+  options: { host: string; port: number; secure: boolean },
+  allowed: { host: string; port: number; secure: boolean },
+): void {
+  if (
+    options.host.toLowerCase() !== allowed.host.toLowerCase() ||
+    options.port !== allowed.port ||
+    options.secure !== allowed.secure
+  ) {
+    throw new Error('refusing an SMTP host that is not the capture server')
+  }
+}
+
 export function assertAllowlistedDestination(
   value: string,
   allowlist: readonly string[] | ((candidate: string) => boolean),
@@ -215,8 +278,12 @@ export function invalidSecretReason(env: NodeJS.ProcessEnv, keys: readonly strin
     return 'NOTIVORA_PROVIDER_LIVE_DISCORD_WEBHOOK_URL is present but invalid'
   }
   const smtp = envValue(env, 'NOTIVORA_PROVIDER_LIVE_SMTP_URL')
-  if (check('NOTIVORA_PROVIDER_LIVE_SMTP_URL') && smtp && !/^smtps?:\/\//i.test(smtp)) {
+  if (check('NOTIVORA_PROVIDER_LIVE_SMTP_URL') && smtp && (!isSmtpLiveUrl(smtp) || smtpLiveTarget(smtp).username === '')) {
     return 'NOTIVORA_PROVIDER_LIVE_SMTP_URL is present but invalid'
+  }
+  const smtpTo = envValue(env, 'NOTIVORA_PROVIDER_LIVE_SMTP_TO')
+  if (check('NOTIVORA_PROVIDER_LIVE_SMTP_TO') && smtpTo && !looksLikeEmail(smtpTo)) {
+    return 'NOTIVORA_PROVIDER_LIVE_SMTP_TO is present but invalid'
   }
   const vapidSubject = envValue(env, 'NOTIVORA_VAPID_SUBJECT')
   if (check('NOTIVORA_VAPID_SUBJECT') && vapidSubject && !vapidSubject.startsWith('mailto:')) {

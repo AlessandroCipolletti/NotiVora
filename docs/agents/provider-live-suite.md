@@ -17,7 +17,7 @@ Filters:
 - `--provider <id>` and `--scenario <id>` can be repeated
 - `--report <path>` writes a JSON report and a Markdown summary beside it
 
-Missing secrets skip that scenario and exit 0 when every selected scenario skipped. A missing SES peer also skips SES. A present but invalid secret fails. The workflow in `.github/workflows/provider-live.yml` runs on a push to `main` or `master`, once a month, and on manual dispatch. It does not run on pull requests. Secrets live in the GitHub Environment `provider-live`. Each phase 1 job runs only that provider's phase 1 scenarios and writes a report. A missing secret skips those scenarios. A skipped job is not a passed live call.
+Missing secrets skip that scenario and exit 0 when every selected scenario skipped. A missing SES peer also skips SES. A present but invalid secret fails. The workflow in `.github/workflows/provider-live.yml` runs on a push to `main` or `master`, once a month, and on manual dispatch. It does not run on pull requests. Secrets live in the GitHub Environment `provider-live`. Each phase 1 job runs only that provider's phase 1 scenarios and writes a report. The SMTP job runs `smtp-capture-send`. A missing secret skips those scenarios. A skipped job is not a passed live call.
 
 ## Report
 
@@ -35,10 +35,10 @@ Phase 1 paths:
 - `brevo-sandbox-template-send` — scenario exists. It sends a template id and params on the Brevo fake and on live Brevo with `X-Sib-Sandbox: drop` on the request and in the JSON `headers` object to `notivora-live+<run>@example.com`. Success stores the returned `messageId`. The production adapter does not send that header. `providerLive` stays `skipped: live run not recorded yet` until a real run exists. After that run, set `liveRecorded: true` on that catalog row and move the path to the verified limitations list. Delivery and inbound stay unclaimed.
 - `slack-incoming-webhook-send` — scenario exists. It registers a dedicated test webhook on `https://hooks.slack.com/services/`, sends `{ text }` with no `tenantId` on the Slack fake and on live Slack, and asserts HTTP 200 `ok`. Incoming webhooks do not return a message timestamp. List JSON, doctor JSON, and reports omit the webhook URL. `providerLive` stays `skipped: live run not recorded yet` until a real run exists. After that run, set `liveRecorded: true` on that catalog row and move the path to the verified limitations list. Slack inbound stays unclaimed.
 - `discord-webhook-send` — scenario exists. It registers a dedicated test webhook on an `https` Discord webhook host, posts `{ content }` with `wait=true` and no `tenantId` on the Discord fake and on live Discord, and asserts HTTP 200 plus a stored message id. List JSON, doctor JSON, and reports omit the webhook URL. `providerLive` stays `skipped: live run not recorded yet` until a real run exists. After that run, set `liveRecorded: true` on that catalog row and move the path to the verified limitations list. Discord inbound stays unclaimed.
+- `smtp-capture-send` — scenario exists. It sends on the SMTP fake and on a capture SMTP server with default sockets, proves STARTTLS or the `smtps` URL scheme, AUTH, and accept, and asserts delivery `sent`. A capture server on `smtp://` must advertise STARTTLS. The suite refuses a host or recipient that is not the configured capture destination. Doctor JSON and reports omit the SMTP URL. `providerLive` stays `skipped: live run not recorded yet` until a real run exists. After that run, set `liveRecorded: true` on that catalog row and move the path to the verified limitations list. SMTP inbound stays unclaimed because SMTP is send-only. Bounce handling stays unclaimed.
 
 Phase 2 paths, skipped until those steps:
 
-- `smtp-capture-send`
 - `vonage-sms-verified-send`
 - `telegram-getme-and-send`
 - `web-push-stored-subscription`
@@ -78,6 +78,7 @@ Phase 2:
 - Brevo sandbox: `notivora-live+<run>@example.com`; the suite fetch wrapper adds `X-Sib-Sandbox: drop` on the request and in the JSON `headers` object
 - Slack: `https://hooks.slack.com/services/`
 - Discord: an `https` Discord webhook host on `discord.com` or `discordapp.com` `/api/webhooks/`; the adapter posts with `wait=true`
+- SMTP: the host, port, and scheme from `NOTIVORA_PROVIDER_LIVE_SMTP_URL`, and the capture recipient `NOTIVORA_PROVIDER_LIVE_SMTP_TO`
 
 The suite refuses a destination that is not on that scenario's allowlist.
 

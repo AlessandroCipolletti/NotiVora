@@ -11,6 +11,7 @@
 - Tighten the Resend live send so it posts only an allowlisted `@resend.dev` address, refuses redirects, and checks the stored destination.
 - Pin the Discord live-suite workflow job to `--provider discord`.
 - Add the Discord webhook live scenario. Keep that `providerLive` path skipped until a real run exists, leave Discord inbound unclaimed, and mark `providerLiveSuite` tested now that every phase 1 catalog row has a scenario. The live send requires `wait=true`, HTTP 200, and a stored message id.
+- Add the SMTP capture live scenario. Keep that `providerLive` path skipped until a real run exists, and leave SMTP inbound and bounce handling unclaimed because SMTP is send-only.
 - Use one install-wide environment API key per provider, keep feature selection at install level, isolate workspace inbox rows, allow personal Slack and Discord destination webhooks, and verify workspace webhook paths with the same install credentials.
 - Add Slack and Discord action buttons, SMS `reply 1`, `expectsReply.ttl`, `onReply` media fetch, doctor inbound URL, and disable live state.
 - Close the remaining master-plan gaps: ship `llms.txt`, implement `features enable --apply`, and mount signed Vonage, Slack, and Discord inbound webhooks.

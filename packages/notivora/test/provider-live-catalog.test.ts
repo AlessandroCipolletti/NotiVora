@@ -1,14 +1,17 @@
 import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import net from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
+import tls from 'node:tls'
 import { sesPeerInstalled } from '../dist/channels/ses.js'
+import type { SmtpSocket } from '../dist/channels/smtp.js'
 import { FEATURE_IDS } from '../dist/features/ids.js'
 import { PHASE1_PATHS, REQUIRED_PATHS, providerLiveMap, scenarios } from '../test-providers-dist/catalog.js'
 import { writeReport } from '../test-providers-dist/report.js'
 import { parseFlags, runSuite } from '../test-providers-dist/run.js'
-import { assertAllowlistedDestination, assertBrevoLiveDestination, assertDiscordLiveWebhook, assertResendLiveDestination, assertSesLiveDestination, assertSlackLiveWebhook, assertTwilioMagicDestination, assertTwilioMagicFrom, invalidSecretReason, redact } from '../test-providers-dist/safety.js'
+import { assertAllowlistedDestination, assertBrevoLiveDestination, assertDiscordLiveWebhook, assertResendLiveDestination, assertSesLiveDestination, assertSlackLiveWebhook, assertSmtpCaptureHost, assertSmtpLiveDestination, assertSmtpLiveUrl, assertTwilioMagicDestination, assertTwilioMagicFrom, invalidSecretReason, redact } from '../test-providers-dist/safety.js'
 import {
   assertResendEmailPost,
   pollLastEvent,
@@ -44,6 +47,12 @@ import {
   discordWebhookAccepted,
   runDiscordFakeSend,
 } from '../test-providers-dist/scenarios/discord.js'
+import {
+  FAKE_SMTP_TO,
+  emptyObservation,
+  observeSmtpCaptureSocket,
+  runSmtpFakeSend,
+} from '../test-providers-dist/scenarios/smtp.js'
 
 const RESEND_OUTBOUND = new Set(['resend-send-delivered', 'resend-send-bounced', 'resend-send-complained'])
 const SES_SIMULATOR = new Set(['ses-simulator-success', 'ses-simulator-bounce'])
@@ -51,7 +60,8 @@ const TWILIO_SMS = new Set(['twilio-sms-test-credentials-success', 'twilio-sms-t
 const BREVO_SANDBOX = new Set(['brevo-sandbox-template-send'])
 const SLACK_WEBHOOK = new Set(['slack-incoming-webhook-send'])
 const DISCORD_WEBHOOK = new Set(['discord-webhook-send'])
-const LANDED = new Set([...RESEND_OUTBOUND, ...SES_SIMULATOR, ...TWILIO_SMS, ...BREVO_SANDBOX, ...SLACK_WEBHOOK, ...DISCORD_WEBHOOK])
+const SMTP_CAPTURE = new Set(['smtp-capture-send'])
+const LANDED = new Set([...RESEND_OUTBOUND, ...SES_SIMULATOR, ...TWILIO_SMS, ...BREVO_SANDBOX, ...SLACK_WEBHOOK, ...DISCORD_WEBHOOK, ...SMTP_CAPTURE])
 
 const FEATURES = new Set<string>(FEATURE_IDS)
 
@@ -95,12 +105,14 @@ test('providerLive map is generated from the catalog and stays skipped', () => {
   assert.equal(expected['brevo-sandbox-template-send'], 'skipped: live run not recorded yet')
   assert.equal(expected['slack-incoming-webhook-send'], 'skipped: live run not recorded yet')
   assert.equal(expected['discord-webhook-send'], 'skipped: live run not recorded yet')
+  assert.equal(expected['smtp-capture-send'], 'skipped: live run not recorded yet')
   assert.equal(docs.features.resend?.tested, true)
   assert.equal(docs.features.ses?.tested, true)
   assert.equal(docs.features['twilio-sms']?.tested, true)
   assert.equal(docs.features.brevo?.tested, true)
   assert.equal(docs.features.slack?.tested, true)
   assert.equal(docs.features.discord?.tested, true)
+  assert.equal(docs.features.smtp?.tested, true)
   for (const id of PHASE1_PATHS) {
     const row = scenarios.find((scenario) => scenario.id === id)
     assert.equal(row?.skipReason, undefined)
@@ -148,6 +160,11 @@ test('provider live catalog keeps unlanded paths skipped and does not call a pro
         if (DISCORD_WEBHOOK.has(scenario.id)) {
           assert.deepEqual(scenario.allowlist, discordLiveAllowlist())
           assert.equal(scenario.requires.includes('NOTIVORA_PROVIDER_LIVE_DISCORD_WEBHOOK_URL'), true)
+        }
+        if (SMTP_CAPTURE.has(scenario.id)) {
+          assert.equal(scenario.requires.includes('NOTIVORA_PROVIDER_LIVE_SMTP_URL'), true)
+          assert.equal(scenario.requires.includes('NOTIVORA_EMAIL_FROM'), true)
+          assert.equal(scenario.requires.includes('NOTIVORA_PROVIDER_LIVE_SMTP_TO'), true)
         }
         continue
       }
@@ -500,6 +517,144 @@ test('provider live Brevo sandbox skips with no secrets and does not open a sock
   } finally {
     console.log = originalLog
     globalThis.fetch = originalFetch
+  }
+})
+
+test('provider live SMTP fake send stays offline and omits the SMTP URL', async () => {
+  const originalFetch = globalThis.fetch
+  const originalNetConnect = net.connect
+  const originalTlsConnect = tls.connect
+  globalThis.fetch = (async () => {
+    throw new Error('fake SMTP send must not open a network socket')
+  }) as typeof fetch
+  net.connect = (() => {
+    throw new Error('fake SMTP send must not open a network socket')
+  }) as typeof net.connect
+  tls.connect = (() => {
+    throw new Error('fake SMTP send must not open a network socket')
+  }) as typeof tls.connect
+  try {
+    await runSmtpFakeSend('offlinesmtp')
+  } finally {
+    globalThis.fetch = originalFetch
+    net.connect = originalNetConnect
+    tls.connect = originalTlsConnect
+  }
+})
+
+test('provider live SMTP observer ignores message bodies and waits for DATA accept', async () => {
+  const writes: string[] = []
+  const replies = [
+    { code: 235, text: '235 2.7.0 Authentication successful' },
+    { code: 250, text: '250 2.1.0 Ok' },
+    { code: 354, text: '354 End data with <CR><LF>.<CR><LF>' },
+    { code: 250, text: '250 2.0.0 queued as smtp_1' },
+  ]
+  const inner: SmtpSocket = {
+    async write(chunk) {
+      writes.push(chunk)
+    },
+    async readReply() {
+      const reply = replies.shift()
+      if (!reply) throw new Error('missing fake SMTP reply')
+      return reply
+    },
+    async startTls() {
+      return
+    },
+    async close() {
+      return
+    },
+  }
+  const state = emptyObservation()
+  const socket = observeSmtpCaptureSocket(inner, state, FAKE_SMTP_TO)
+  await socket.write('AUTH PLAIN dGVzdA==\r\n')
+  await socket.readReply()
+  assert.equal(state.auth, true)
+  await socket.write(`RCPT TO:<${FAKE_SMTP_TO}>\r\n`)
+  await socket.readReply()
+  assert.equal(state.accepted, false)
+  await socket.write('DATA\r\n')
+  await socket.readReply()
+  assert.equal(state.accepted, false)
+  await socket.write(`Subject: check\r\n\r\nRCPT TO:<other@example.com>\r\nSTARTTLS\r\n.\r\n`)
+  assert.deepEqual(state.recipients, [FAKE_SMTP_TO])
+  assert.equal(state.accepted, false)
+  await socket.readReply()
+  assert.equal(state.accepted, true)
+  await socket.startTls()
+  assert.equal(state.startTls, true)
+  assert.equal(writes.length, 4)
+})
+
+test('provider live SMTP capture skips with no secrets and does not open a socket', async () => {
+  const originalFetch = globalThis.fetch
+  const originalNetConnect = net.connect
+  const originalTlsConnect = tls.connect
+  globalThis.fetch = (async () => {
+    throw new Error('missing SMTP secrets must not open a network socket')
+  }) as typeof fetch
+  net.connect = (() => {
+    throw new Error('missing SMTP secrets must not open a network socket')
+  }) as typeof net.connect
+  tls.connect = (() => {
+    throw new Error('missing SMTP secrets must not open a network socket')
+  }) as typeof tls.connect
+  const lines: string[] = []
+  const originalLog = console.log
+  console.log = (message?: unknown) => {
+    lines.push(String(message ?? ''))
+  }
+  try {
+    const code = await runSuite({ providers: ['smtp'], scenarios: [] }, {})
+    assert.equal(code, 0)
+    assert.deepEqual(
+      lines.map((line) => line.split(' — ')[0]),
+      ['skipped: smtp-capture-send'],
+    )
+    assert.equal(lines.join('\n').includes('smtp://'), false)
+    assert.equal(lines.join('\n').includes('smtps://'), false)
+    await assert.rejects(
+      () =>
+        runSuite(
+          { providers: ['smtp'], scenarios: ['smtp-capture-send'] },
+          {
+            NOTIVORA_PROVIDER_LIVE_SMTP_URL: 'https://smtp.example.test',
+            NOTIVORA_EMAIL_FROM: 'suite@example.com',
+            NOTIVORA_PROVIDER_LIVE_SMTP_TO: FAKE_SMTP_TO,
+          },
+        ),
+      /NOTIVORA_PROVIDER_LIVE_SMTP_URL is present but invalid/,
+    )
+    await assert.rejects(
+      () =>
+        runSuite(
+          { providers: ['smtp'], scenarios: ['smtp-capture-send'] },
+          {
+            NOTIVORA_PROVIDER_LIVE_SMTP_URL: 'smtp://sandbox.smtp.mailtrap.io:2525',
+            NOTIVORA_EMAIL_FROM: 'suite@example.com',
+            NOTIVORA_PROVIDER_LIVE_SMTP_TO: FAKE_SMTP_TO,
+          },
+        ),
+      /NOTIVORA_PROVIDER_LIVE_SMTP_URL is present but invalid/,
+    )
+    await assert.rejects(
+      () =>
+        runSuite(
+          { providers: ['smtp'], scenarios: ['smtp-capture-send'] },
+          {
+            NOTIVORA_PROVIDER_LIVE_SMTP_URL: 'smtp://user:secret@sandbox.smtp.mailtrap.io:2525',
+            NOTIVORA_EMAIL_FROM: 'suite@example.com',
+            NOTIVORA_PROVIDER_LIVE_SMTP_TO: 'not-an-email',
+          },
+        ),
+      /NOTIVORA_PROVIDER_LIVE_SMTP_TO is present but invalid/,
+    )
+  } finally {
+    console.log = originalLog
+    globalThis.fetch = originalFetch
+    net.connect = originalNetConnect
+    tls.connect = originalTlsConnect
   }
 })
 
@@ -988,6 +1143,33 @@ test('provider live safety helpers refuse bad destinations and redact secrets', 
     'url https://hooks.slack.com/[redacted]',
   )
   assert.equal(
+    invalidSecretReason({ NOTIVORA_PROVIDER_LIVE_SMTP_URL: 'https://smtp.example.test' }, [
+      'NOTIVORA_PROVIDER_LIVE_SMTP_URL',
+    ]),
+    'NOTIVORA_PROVIDER_LIVE_SMTP_URL is present but invalid',
+  )
+  assert.equal(
+    invalidSecretReason({ NOTIVORA_PROVIDER_LIVE_SMTP_TO: 'not-an-email' }, ['NOTIVORA_PROVIDER_LIVE_SMTP_TO']),
+    'NOTIVORA_PROVIDER_LIVE_SMTP_TO is present but invalid',
+  )
+  assert.equal(redact('url smtp://user:secret@sandbox.smtp.mailtrap.io:2525'), 'url smtp://[redacted]')
+  assert.throws(() => assertSmtpLiveUrl('https://smtp.example.test'), /capture smtp or smtps URL/)
+  assert.throws(() => assertSmtpLiveDestination('other@example.com', FAKE_SMTP_TO), /allowlist/)
+  assert.throws(
+    () => assertSmtpCaptureHost({ host: 'smtp.example.test', port: 587, secure: false }, { host: 'sandbox.smtp.mailtrap.io', port: 2525, secure: false }),
+    /capture server/,
+  )
+  assertSmtpLiveUrl('smtp://user:secret@sandbox.smtp.mailtrap.io:2525')
+  assertSmtpLiveDestination(FAKE_SMTP_TO, FAKE_SMTP_TO)
+  assertSmtpCaptureHost(
+    { host: 'sandbox.smtp.mailtrap.io', port: 2525, secure: false },
+    { host: 'sandbox.smtp.mailtrap.io', port: 2525, secure: false },
+  )
+  assertSmtpCaptureHost(
+    { host: 'Sandbox.SMTP.Mailtrap.io', port: 2525, secure: false },
+    { host: 'sandbox.smtp.mailtrap.io', port: 2525, secure: false },
+  )
+  assert.equal(
     invalidSecretReason({ NOTIVORA_SES_ACCESS_KEY_ID: 'not-an-access-key' }, ['NOTIVORA_SES_ACCESS_KEY_ID']),
     'NOTIVORA_SES_ACCESS_KEY_ID is present but invalid',
   )
@@ -1039,6 +1221,24 @@ test('provider live safety helpers refuse bad destinations and redact secrets', 
     const discordMarkdown = readFileSync(join(dir, 'discord.md'), 'utf8')
     assert.equal(discordJson.includes('discord.com/api/webhooks/1/'), false)
     assert.equal(discordMarkdown.includes('discord.com/api/webhooks/1/'), false)
+    writeReport(
+      join(dir, 'smtp.json'),
+      [{
+        id: 'smtp-capture-send',
+        provider: 'smtp',
+        status: 'failed',
+        reason: 'SMTP capture did not accept the send (smtp://user:secret-smtp-do-not-leak@sandbox.smtp.mailtrap.io:2525)',
+        durationMs: 1,
+        requestIds: ['smtp://user:secret-smtp-do-not-leak@sandbox.smtp.mailtrap.io:2525'],
+      }],
+      ['smtp://user:secret-smtp-do-not-leak@sandbox.smtp.mailtrap.io:2525'],
+    )
+    const smtpJson = readFileSync(join(dir, 'smtp.json'), 'utf8')
+    const smtpMarkdown = readFileSync(join(dir, 'smtp.md'), 'utf8')
+    assert.equal(smtpJson.includes('secret-smtp-do-not-leak'), false)
+    assert.equal(smtpMarkdown.includes('secret-smtp-do-not-leak'), false)
+    assert.equal(smtpJson.includes('smtp://user:'), false)
+    assert.equal(smtpMarkdown.includes('smtp://user:'), false)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

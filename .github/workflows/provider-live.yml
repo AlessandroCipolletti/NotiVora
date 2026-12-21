@@ -212,3 +212,36 @@ jobs:
           else
             echo "skipped: no report was written" >> "$GITHUB_STEP_SUMMARY"
           fi
+
+  smtp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: provider-live
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - name: Run SMTP live scenarios
+        run: pnpm run test:providers --provider smtp --scenario smtp-capture-send --report reports/smtp.json
+        env:
+          NOTIVORA_PROVIDER_LIVE_SMTP_URL: ${{ secrets.NOTIVORA_PROVIDER_LIVE_SMTP_URL }}
+          NOTIVORA_EMAIL_FROM: ${{ secrets.NOTIVORA_EMAIL_FROM }}
+          NOTIVORA_PROVIDER_LIVE_SMTP_TO: ${{ secrets.NOTIVORA_PROVIDER_LIVE_SMTP_TO }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: provider-live-smtp
+          path: |
+            reports/smtp.json
+            reports/smtp.md
+          if-no-files-found: ignore
+      - name: Publish the job summary
+        if: always()
+        run: |
+          report="reports/smtp.md"
+          if [ -f "$report" ] && ! grep -E -q 'smtps?://|re_|whsec_|hooks\.slack\.com|discord(app)?\.com/api/webhooks' "$report"; then
+            cat "$report" >> "$GITHUB_STEP_SUMMARY"
+          elif [ -f "$report" ]; then
+            echo "Job summary omitted because the report matched a secret shape." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "skipped: no report was written" >> "$GITHUB_STEP_SUMMARY"
+          fi
