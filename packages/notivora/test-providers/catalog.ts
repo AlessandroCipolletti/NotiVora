@@ -1,4 +1,5 @@
 import { brevoLiveAllowlist, runBrevoSandbox } from './scenarios/brevo.js'
+import { discordLiveAllowlist, runDiscordWebhook } from './scenarios/discord.js'
 import { resendLiveAllowlist, runResendOutbound } from './scenarios/resend.js'
 import { runSesSimulator, sesSimulatorAllowlist } from './scenarios/ses.js'
 import { runSlackIncomingWebhook, slackLiveAllowlist } from './scenarios/slack.js'
@@ -69,6 +70,19 @@ export const REQUIRED_PATHS = [
   'production-inbox-or-phone',
 ] as const
 
+export const PHASE1_PATHS = [
+  'resend-send-delivered',
+  'resend-send-bounced',
+  'resend-send-complained',
+  'ses-simulator-success',
+  'ses-simulator-bounce',
+  'twilio-sms-test-credentials-success',
+  'twilio-sms-test-credentials-invalid-to',
+  'brevo-sandbox-template-send',
+  'slack-incoming-webhook-send',
+  'discord-webhook-send',
+] as const
+
 const LATER = 'live scenario lands in a later step'
 
 async function unusedRun(): Promise<ScenarioRunResult> {
@@ -99,6 +113,8 @@ const BREVO_REQUIRES = ['NOTIVORA_BREVO_API_KEY', 'NOTIVORA_EMAIL_FROM', 'NOTIVO
 const BREVO_CLAIM = 'live run not recorded yet'
 const SLACK_REQUIRES = ['NOTIVORA_PROVIDER_LIVE_SLACK_WEBHOOK_URL']
 const SLACK_CLAIM = 'live run not recorded yet'
+const DISCORD_REQUIRES = ['NOTIVORA_PROVIDER_LIVE_DISCORD_WEBHOOK_URL']
+const DISCORD_CLAIM = 'live run not recorded yet'
 
 export const scenarios: Scenario[] = [
   {
@@ -191,15 +207,16 @@ export const scenarios: Scenario[] = [
     allowlist: slackLiveAllowlist(),
     run: (env) => runSlackIncomingWebhook(env),
   },
-  skipped({
+  {
     id: 'discord-webhook-send',
     provider: 'discord',
     features: ['discord'],
     tier: 'api',
-    requires: ['NOTIVORA_PROVIDER_LIVE_DISCORD_WEBHOOK_URL'],
-    skipReason: LATER,
-    allowlist: ['https://discord.com/api/webhooks/*', 'https://discordapp.com/api/webhooks/*'],
-  }),
+    requires: DISCORD_REQUIRES,
+    claimSkipReason: DISCORD_CLAIM,
+    allowlist: discordLiveAllowlist(),
+    run: (env) => runDiscordWebhook(env),
+  },
   skipped({
     id: 'smtp-capture-send',
     provider: 'smtp',

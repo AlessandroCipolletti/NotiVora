@@ -24,7 +24,7 @@ test('readManifest returns the notivora capability file', () => {
   const manifest = readManifest()
   assert.equal(manifest.name, 'notivora')
   assert.equal(manifest.hostedControlPlane, 'unsupported')
-  assert.equal(manifest.providerLiveSuite, 'present')
+  assert.equal(manifest.providerLiveSuite, 'tested')
   assert.equal(typeof manifest.providerLive?.['resend-send-delivered'], 'string')
 })
 

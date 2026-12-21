@@ -1059,13 +1059,22 @@ if (!existsSync(path.join(root, 'docs/agents/provider-live-suite.md'))) {
 if (capabilitiesPkg.providerLiveSuite !== 'present' && capabilitiesPkg.providerLiveSuite !== 'tested') {
   fail('providerLiveSuite must be present or tested.')
 }
-if (capabilitiesPkg.providerLiveSuite === 'tested') {
-  fail('providerLiveSuite stays present until the phase 1 catalog test passes.')
-}
 if (!existsSync(path.join(root, 'packages/notivora/test-providers-dist/catalog.js'))) {
   fail('packages/notivora/test-providers-dist/catalog.js is missing. Run typecheck first.')
 }
 const catalog = await import('../packages/notivora/test-providers-dist/catalog.js')
+const phase1Landed =
+  Array.isArray(catalog.PHASE1_PATHS) &&
+  catalog.PHASE1_PATHS.every((id) => {
+    const row = catalog.scenarios.find((scenario) => scenario.id === id)
+    return row && !row.skipReason && typeof row.run === 'function'
+  })
+if (capabilitiesPkg.providerLiveSuite === 'tested' && !phase1Landed) {
+  fail('providerLiveSuite stays present until every phase 1 catalog row has a scenario.')
+}
+if (phase1Landed && capabilitiesPkg.providerLiveSuite !== 'tested') {
+  fail('providerLiveSuite must be tested once every phase 1 catalog row has a scenario.')
+}
 const expectedLive = catalog.providerLiveMap()
 if (!capabilitiesPkg.providerLive || typeof capabilitiesPkg.providerLive !== 'object') {
   fail('capabilities.json must contain providerLive.')
@@ -1116,6 +1125,12 @@ if (!liveSuitePage.includes('brevo-sandbox-template-send') || !liveSuitePage.inc
 }
 if (!liveSuitePage.includes('slack-incoming-webhook-send') || !liveSuitePage.includes('HTTP 200')) {
   fail('the live-suite page must say the Slack scenario asserts HTTP 200 ok.')
+}
+if (!liveSuitePage.includes('discord-webhook-send') || !liveSuitePage.includes('wait=true')) {
+  fail('the live-suite page must say the Discord scenario posts with wait=true.')
+}
+if (!liveSuitePage.includes('providerLiveSuite') || !liveSuitePage.includes('That suite claim is not a live call')) {
+  fail('the live-suite page must say providerLiveSuite tested is not a live call.')
 }
 if (!liveSuitePage.includes('Slack inbound stays unclaimed')) {
   fail('the live-suite page must leave Slack inbound unclaimed.')
@@ -1195,6 +1210,20 @@ for (const relativePath of providerPages) {
     }
     if (capabilitiesPkg.providerLive['slack-incoming-webhook-send'] !== 'tested' && !page.includes('`skipped`')) {
       fail('slack page must say providerLive stays skipped until a real run exists.')
+    }
+  } else if (relativePath === 'docs/agents/discord.md') {
+    if (!page.includes('never open a socket')) fail('discord page must keep the fake-suite socket sentence.')
+    if (!page.includes('wait=true') || !page.includes('message id') || !page.includes('HTTP 200')) {
+      fail('discord page must say what the live suite proves.')
+    }
+    if (!page.includes('omit the webhook URL') && !page.includes('omits the webhook URL')) {
+      fail('discord page must say the webhook URL stays out of list JSON, doctor, reports, and logs.')
+    }
+    if (!page.includes('replies') || !page.includes('action buttons')) {
+      fail('discord page must leave Discord replies and action buttons unclaimed.')
+    }
+    if (capabilitiesPkg.providerLive['discord-webhook-send'] !== 'tested' && !page.includes('`skipped`')) {
+      fail('discord page must say providerLive stays skipped until a real run exists.')
     }
   } else if (relativePath === 'docs/agents/ses.md') {
     if (!page.includes('never call AWS')) fail('ses page must keep the fake-suite AWS sentence.')

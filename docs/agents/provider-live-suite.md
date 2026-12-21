@@ -2,7 +2,7 @@
 
 This suite calls real provider APIs. It is not part of `pnpm test`, `pnpm run ci`, or `pnpm run verify`. Host tests keep using `createNotivoraForTests`. The agent does not create the provider accounts or store the keys.
 
-`tested` in `capabilities.json` is the fake suite. `providerLive` is the real API path. Read both. A skipped live path is not a fake-suite failure. A skipped GitHub job is not a passed live call. Do not say every provider was live-tested.
+`tested` in `capabilities.json` is the fake suite. `providerLive` is the real API path. Read both. `providerLiveSuite` is `tested` because every phase 1 catalog row has a scenario. That suite claim is not a live call. A skipped live path is not a fake-suite failure. A skipped GitHub job is not a passed live call. Do not say every provider was live-tested.
 
 ## Run
 
@@ -34,8 +34,7 @@ Phase 1 paths:
 - `twilio-sms-test-credentials-success`, `twilio-sms-test-credentials-invalid-to` — scenarios exist. Each sends on the Twilio fake and on live Twilio test credentials to magic numbers. Success stores the Twilio `sid`. Invalid-to expects error `21211` and does not retry. `NOTIVORA_PROVIDER_LIVE_TWILIO_TEST=1` is required. `providerLive` stays `skipped: live run not recorded yet` until a real run exists. After that run, set `liveRecorded: true` on those catalog rows and move the paths to the verified limitations list. Live handset delivery, inbound SMS, and WhatsApp stay unclaimed.
 - `brevo-sandbox-template-send` — scenario exists. It sends a template id and params on the Brevo fake and on live Brevo with `X-Sib-Sandbox: drop` on the request and in the JSON `headers` object to `notivora-live+<run>@example.com`. Success stores the returned `messageId`. The production adapter does not send that header. `providerLive` stays `skipped: live run not recorded yet` until a real run exists. After that run, set `liveRecorded: true` on that catalog row and move the path to the verified limitations list. Delivery and inbound stay unclaimed.
 - `slack-incoming-webhook-send` — scenario exists. It registers a dedicated test webhook on `https://hooks.slack.com/services/`, sends `{ text }` with no `tenantId` on the Slack fake and on live Slack, and asserts HTTP 200 `ok`. Incoming webhooks do not return a message timestamp. List JSON, doctor JSON, and reports omit the webhook URL. `providerLive` stays `skipped: live run not recorded yet` until a real run exists. After that run, set `liveRecorded: true` on that catalog row and move the path to the verified limitations list. Slack inbound stays unclaimed.
-- Other phase 1 paths, skipped until a later step lands the scenario and a real run exists:
-  - `discord-webhook-send`
+- `discord-webhook-send` — scenario exists. It registers a dedicated test webhook on an `https` Discord webhook host, posts `{ content }` with `wait=true` and no `tenantId` on the Discord fake and on live Discord, and asserts HTTP 200 plus a stored message id. List JSON, doctor JSON, and reports omit the webhook URL. `providerLive` stays `skipped: live run not recorded yet` until a real run exists. After that run, set `liveRecorded: true` on that catalog row and move the path to the verified limitations list. Discord inbound stays unclaimed.
 
 Phase 2 paths, skipped until those steps:
 
@@ -78,7 +77,7 @@ Phase 2:
 - Twilio SMS test credentials: `From` `+15005550006`, success `To` `+15005550006`, invalid `To` `+15005550001`
 - Brevo sandbox: `notivora-live+<run>@example.com`; the suite fetch wrapper adds `X-Sib-Sandbox: drop` on the request and in the JSON `headers` object
 - Slack: `https://hooks.slack.com/services/`
-- Discord: an `https` Discord webhook host
+- Discord: an `https` Discord webhook host on `discord.com` or `discordapp.com` `/api/webhooks/`; the adapter posts with `wait=true`
 
 The suite refuses a destination that is not on that scenario's allowlist.
 

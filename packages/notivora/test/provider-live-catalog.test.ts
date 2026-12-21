@@ -5,10 +5,10 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { sesPeerInstalled } from '../dist/channels/ses.js'
 import { FEATURE_IDS } from '../dist/features/ids.js'
-import { REQUIRED_PATHS, providerLiveMap, scenarios } from '../test-providers-dist/catalog.js'
+import { PHASE1_PATHS, REQUIRED_PATHS, providerLiveMap, scenarios } from '../test-providers-dist/catalog.js'
 import { writeReport } from '../test-providers-dist/report.js'
 import { parseFlags, runSuite } from '../test-providers-dist/run.js'
-import { assertAllowlistedDestination, assertBrevoLiveDestination, assertResendLiveDestination, assertSesLiveDestination, assertSlackLiveWebhook, assertTwilioMagicDestination, assertTwilioMagicFrom, invalidSecretReason, redact } from '../test-providers-dist/safety.js'
+import { assertAllowlistedDestination, assertBrevoLiveDestination, assertDiscordLiveWebhook, assertResendLiveDestination, assertSesLiveDestination, assertSlackLiveWebhook, assertTwilioMagicDestination, assertTwilioMagicFrom, invalidSecretReason, redact } from '../test-providers-dist/safety.js'
 import {
   assertResendEmailPost,
   pollLastEvent,
@@ -36,13 +36,22 @@ import {
   slackLiveAllowlist,
   slackLiveText,
 } from '../test-providers-dist/scenarios/slack.js'
+import {
+  FAKE_DISCORD_WEBHOOK,
+  assertDiscordWebhookPost,
+  discordLiveAllowlist,
+  discordLiveContent,
+  discordWebhookAccepted,
+  runDiscordFakeSend,
+} from '../test-providers-dist/scenarios/discord.js'
 
 const RESEND_OUTBOUND = new Set(['resend-send-delivered', 'resend-send-bounced', 'resend-send-complained'])
 const SES_SIMULATOR = new Set(['ses-simulator-success', 'ses-simulator-bounce'])
 const TWILIO_SMS = new Set(['twilio-sms-test-credentials-success', 'twilio-sms-test-credentials-invalid-to'])
 const BREVO_SANDBOX = new Set(['brevo-sandbox-template-send'])
 const SLACK_WEBHOOK = new Set(['slack-incoming-webhook-send'])
-const LANDED = new Set([...RESEND_OUTBOUND, ...SES_SIMULATOR, ...TWILIO_SMS, ...BREVO_SANDBOX, ...SLACK_WEBHOOK])
+const DISCORD_WEBHOOK = new Set(['discord-webhook-send'])
+const LANDED = new Set([...RESEND_OUTBOUND, ...SES_SIMULATOR, ...TWILIO_SMS, ...BREVO_SANDBOX, ...SLACK_WEBHOOK, ...DISCORD_WEBHOOK])
 
 const FEATURES = new Set<string>(FEATURE_IDS)
 
@@ -75,8 +84,8 @@ test('providerLive map is generated from the catalog and stays skipped', () => {
     providerLiveSuite: string
     providerLive: Record<string, string>
   }
-  assert.equal(docs.providerLiveSuite, 'present')
-  assert.equal(pkg.providerLiveSuite, 'present')
+  assert.equal(docs.providerLiveSuite, 'tested')
+  assert.equal(pkg.providerLiveSuite, 'tested')
   assert.deepEqual(docs.providerLive, expected)
   assert.deepEqual(pkg.providerLive, expected)
   assert.equal(Object.values(expected).every((value) => value.startsWith('skipped: ')), true)
@@ -85,11 +94,18 @@ test('providerLive map is generated from the catalog and stays skipped', () => {
   assert.equal(expected['twilio-sms-test-credentials-success'], 'skipped: live run not recorded yet')
   assert.equal(expected['brevo-sandbox-template-send'], 'skipped: live run not recorded yet')
   assert.equal(expected['slack-incoming-webhook-send'], 'skipped: live run not recorded yet')
+  assert.equal(expected['discord-webhook-send'], 'skipped: live run not recorded yet')
   assert.equal(docs.features.resend?.tested, true)
   assert.equal(docs.features.ses?.tested, true)
   assert.equal(docs.features['twilio-sms']?.tested, true)
   assert.equal(docs.features.brevo?.tested, true)
   assert.equal(docs.features.slack?.tested, true)
+  assert.equal(docs.features.discord?.tested, true)
+  for (const id of PHASE1_PATHS) {
+    const row = scenarios.find((scenario) => scenario.id === id)
+    assert.equal(row?.skipReason, undefined)
+    assert.equal(typeof row?.run, 'function')
+  }
 })
 
 test('provider live catalog keeps unlanded paths skipped and does not call a provider', async () => {
@@ -128,6 +144,10 @@ test('provider live catalog keeps unlanded paths skipped and does not call a pro
         if (SLACK_WEBHOOK.has(scenario.id)) {
           assert.deepEqual(scenario.allowlist, slackLiveAllowlist())
           assert.equal(scenario.requires.includes('NOTIVORA_PROVIDER_LIVE_SLACK_WEBHOOK_URL'), true)
+        }
+        if (DISCORD_WEBHOOK.has(scenario.id)) {
+          assert.deepEqual(scenario.allowlist, discordLiveAllowlist())
+          assert.equal(scenario.requires.includes('NOTIVORA_PROVIDER_LIVE_DISCORD_WEBHOOK_URL'), true)
         }
         continue
       }
@@ -483,6 +503,59 @@ test('provider live Brevo sandbox skips with no secrets and does not open a sock
   }
 })
 
+test('provider live Discord fake send stays offline and omits the webhook URL', async () => {
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = (async () => {
+    throw new Error('fake Discord send must not open a network socket')
+  }) as typeof fetch
+  try {
+    const result = await runDiscordFakeSend('offlinediscord')
+    assert.equal(result.providerMessageId, 'discord-message-1')
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('provider live Discord webhook skips with no secrets and does not open a socket', async () => {
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = (async () => {
+    throw new Error('missing Discord secrets must not open a network socket')
+  }) as typeof fetch
+  const lines: string[] = []
+  const originalLog = console.log
+  console.log = (message?: unknown) => {
+    lines.push(String(message ?? ''))
+  }
+  try {
+    const code = await runSuite({ providers: ['discord'], scenarios: [] }, {})
+    assert.equal(code, 0)
+    assert.deepEqual(
+      lines.map((line) => line.split(' — ')[0]),
+      ['skipped: discord-webhook-send'],
+    )
+    assert.equal(lines.join('\n').includes('discord.com/api/webhooks/'), false)
+    await assert.rejects(
+      () =>
+        runSuite(
+          { providers: ['discord'], scenarios: ['discord-webhook-send'] },
+          { NOTIVORA_PROVIDER_LIVE_DISCORD_WEBHOOK_URL: 'https://example.com/hooks' },
+        ),
+      /NOTIVORA_PROVIDER_LIVE_DISCORD_WEBHOOK_URL is present but invalid/,
+    )
+    await assert.rejects(
+      () =>
+        runSuite(
+          { providers: ['discord'], scenarios: ['discord-webhook-send'] },
+          { NOTIVORA_PROVIDER_LIVE_DISCORD_WEBHOOK_URL: 'https://discord.com/' },
+        ),
+      /NOTIVORA_PROVIDER_LIVE_DISCORD_WEBHOOK_URL is present but invalid/,
+    )
+  } finally {
+    console.log = originalLog
+    globalThis.fetch = originalFetch
+  }
+})
+
 test('provider live Slack fake send stays offline and omits the webhook URL', async () => {
   const originalFetch = globalThis.fetch
   globalThis.fetch = (async () => {
@@ -775,6 +848,77 @@ test('provider live safety helpers refuse bad destinations and redact secrets', 
   )
   assert.equal(redact('key xkeysib-secret-value', ['xkeysib-secret-value']), 'key [redacted]')
   assert.equal(redact('key xkeysib-secret-value'), 'key [redacted]')
+  assert.throws(() => assertDiscordLiveWebhook('https://example.com/hooks'))
+  assert.throws(() => assertDiscordLiveWebhook('http://discord.com/api/webhooks/1/secret'))
+  assert.throws(() => assertDiscordLiveWebhook('https://discord.com/api/webhooks/'))
+  assert.throws(() => assertDiscordLiveWebhook('https://user:pass@discord.com/api/webhooks/1/secret'))
+  assertDiscordLiveWebhook(FAKE_DISCORD_WEBHOOK)
+  assert.equal(await discordWebhookAccepted(new Response(null, { status: 204 })), false)
+  assert.equal(await discordWebhookAccepted(new Response('{}', { status: 200 })), false)
+  assert.equal(
+    await discordWebhookAccepted(new Response(JSON.stringify({ id: '12345678901234567' }), { status: 200 })),
+    true,
+  )
+  const discordPost = {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ content: discordLiveContent('abc123') }),
+  }
+  const discordPostUrl = `${FAKE_DISCORD_WEBHOOK}?wait=true`
+  assert.throws(() =>
+    assertDiscordWebhookPost('https://example.com/hooks', discordPost, FAKE_DISCORD_WEBHOOK, discordLiveContent('abc123')),
+  )
+  assert.throws(() =>
+    assertDiscordWebhookPost(
+      'https://discord.com/api/webhooks/1/other-webhook?wait=true',
+      discordPost,
+      FAKE_DISCORD_WEBHOOK,
+      discordLiveContent('abc123'),
+    ),
+  )
+  assert.throws(() =>
+    assertDiscordWebhookPost(FAKE_DISCORD_WEBHOOK, discordPost, FAKE_DISCORD_WEBHOOK, discordLiveContent('abc123')),
+  )
+  assert.throws(() =>
+    assertDiscordWebhookPost(
+      discordPostUrl,
+      { method: 'POST', body: discordPost.body },
+      FAKE_DISCORD_WEBHOOK,
+      discordLiveContent('abc123'),
+    ),
+  )
+  assert.throws(() =>
+    assertDiscordWebhookPost(
+      discordPostUrl,
+      { method: 'GET', headers: discordPost.headers, body: discordPost.body },
+      FAKE_DISCORD_WEBHOOK,
+      discordLiveContent('abc123'),
+    ),
+  )
+  assert.throws(() =>
+    assertDiscordWebhookPost(
+      discordPostUrl,
+      {
+        method: 'POST',
+        headers: discordPost.headers,
+        body: JSON.stringify({ content: discordLiveContent('abc123'), components: [] }),
+      },
+      FAKE_DISCORD_WEBHOOK,
+      discordLiveContent('abc123'),
+    ),
+  )
+  assertDiscordWebhookPost(discordPostUrl, discordPost, FAKE_DISCORD_WEBHOOK, discordLiveContent('abc123'))
+  assert.equal(
+    invalidSecretReason(
+      { NOTIVORA_PROVIDER_LIVE_DISCORD_WEBHOOK_URL: 'https://example.com/hooks' },
+      ['NOTIVORA_PROVIDER_LIVE_DISCORD_WEBHOOK_URL'],
+    ),
+    'NOTIVORA_PROVIDER_LIVE_DISCORD_WEBHOOK_URL is present but invalid',
+  )
+  assert.equal(
+    redact('url https://discord.com/api/webhooks/1/secret-discord-do-not-leak'),
+    'url https://discord.com/api/webhooks/[redacted]',
+  )
   assert.throws(() => assertSlackLiveWebhook('https://example.com/hooks'))
   assert.throws(() => assertSlackLiveWebhook('http://hooks.slack.com/services/T000/B000/secret'))
   assert.throws(() => assertSlackLiveWebhook('https://hooks.slack.com/'))
@@ -879,6 +1023,22 @@ test('provider live safety helpers refuse bad destinations and redact secrets', 
     const slackMarkdown = readFileSync(join(dir, 'slack.md'), 'utf8')
     assert.equal(slackJson.includes('hooks.slack.com/services/'), false)
     assert.equal(slackMarkdown.includes('hooks.slack.com/services/'), false)
+    writeReport(
+      join(dir, 'discord.json'),
+      [{
+        id: 'discord-webhook-send',
+        provider: 'discord',
+        status: 'failed',
+        reason: 'Discord webhook did not accept the send (https://discord.com/api/webhooks/1/secret-discord-do-not-leak)',
+        durationMs: 1,
+        requestIds: ['https://discord.com/api/webhooks/1/secret-discord-do-not-leak'],
+      }],
+      ['https://discord.com/api/webhooks/1/secret-discord-do-not-leak'],
+    )
+    const discordJson = readFileSync(join(dir, 'discord.json'), 'utf8')
+    const discordMarkdown = readFileSync(join(dir, 'discord.md'), 'utf8')
+    assert.equal(discordJson.includes('discord.com/api/webhooks/1/'), false)
+    assert.equal(discordMarkdown.includes('discord.com/api/webhooks/1/'), false)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

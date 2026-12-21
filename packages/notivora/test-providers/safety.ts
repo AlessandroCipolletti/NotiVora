@@ -103,6 +103,34 @@ export function assertBrevoLiveDestination(value: string): void {
   }
 }
 
+const DISCORD_LIVE_HOSTS = new Set([
+  'discord.com',
+  'discordapp.com',
+  'canary.discord.com',
+  'ptb.discord.com',
+  'canary.discordapp.com',
+  'ptb.discordapp.com',
+])
+
+export function isDiscordLiveWebhook(value: string): boolean {
+  try {
+    const parsed = new URL(value)
+    if (parsed.protocol !== 'https:') return false
+    if (parsed.username || parsed.password) return false
+    if (!DISCORD_LIVE_HOSTS.has(parsed.hostname.toLowerCase())) return false
+    const parts = parsed.pathname.split('/').filter(Boolean)
+    return parts.length >= 4 && parts[0] === 'api' && parts[1] === 'webhooks' && Boolean(parts[2]) && Boolean(parts[3])
+  } catch {
+    return false
+  }
+}
+
+export function assertDiscordLiveWebhook(value: string): void {
+  if (!isDiscordLiveWebhook(value)) {
+    throw new Error('refusing a Discord webhook that is not an https Discord webhook host')
+  }
+}
+
 export function isSlackLiveWebhook(value: string): boolean {
   if (!value.startsWith('https://hooks.slack.com/services/')) return false
   try {
@@ -183,11 +211,7 @@ export function invalidSecretReason(env: NodeJS.ProcessEnv, keys: readonly strin
     return 'NOTIVORA_PROVIDER_LIVE_SLACK_WEBHOOK_URL is present but invalid'
   }
   const discord = envValue(env, 'NOTIVORA_PROVIDER_LIVE_DISCORD_WEBHOOK_URL')
-  if (
-    check('NOTIVORA_PROVIDER_LIVE_DISCORD_WEBHOOK_URL') &&
-    discord &&
-    !/^https:\/\/(?:(?:canary|ptb)\.)?discord(?:app)?\.com\/api\/webhooks\//i.test(discord)
-  ) {
+  if (check('NOTIVORA_PROVIDER_LIVE_DISCORD_WEBHOOK_URL') && discord && !isDiscordLiveWebhook(discord)) {
     return 'NOTIVORA_PROVIDER_LIVE_DISCORD_WEBHOOK_URL is present but invalid'
   }
   const smtp = envValue(env, 'NOTIVORA_PROVIDER_LIVE_SMTP_URL')

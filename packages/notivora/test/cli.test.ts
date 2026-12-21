@@ -310,7 +310,7 @@ test('manifest --json prints capabilities.json', () => {
   }
   assert.equal(manifest.name, 'notivora')
   assert.equal(manifest.hostedControlPlane, 'unsupported')
-  assert.equal(manifest.providerLiveSuite, 'present')
+  assert.equal(manifest.providerLiveSuite, 'tested')
   assert.equal(Object.values(manifest.providerLive).every((value) => value.startsWith('skipped: ')), true)
 })
 

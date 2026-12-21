@@ -30,7 +30,7 @@ Classic inbox is in scope and is the `inbox` preset.
 
 ## Verified with a live provider API
 
-None yet. `providerLiveSuite` is `present`. Every `providerLive` path is skipped.
+None yet. `providerLiveSuite` is `tested`. Every `providerLive` path is skipped.
 
 ## Still unverified
 
@@ -39,7 +39,7 @@ None yet. `providerLiveSuite` is `present`. Every `providerLive` path is skipped
 - `twilio-sms-test-credentials-success`, `twilio-sms-test-credentials-invalid-to` until a real Twilio test-credential run exists. Live handset delivery, inbound SMS, and WhatsApp stay unverified.
 - `brevo-sandbox-template-send` until a real Brevo sandbox run exists. Delivery and inbound stay unverified.
 - `slack-incoming-webhook-send` until a real Slack test-channel run exists. Slack inbound stays unverified.
-- `discord-webhook-send`
+- `discord-webhook-send` until a real Discord test-channel run exists. Discord inbound stays unverified.
 - `smtp-capture-send`
 - `vonage-sms-verified-send`
 - `telegram-getme-and-send`

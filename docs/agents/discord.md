@@ -29,7 +29,7 @@ await notifications.send({
 })
 ```
 
-Tests pass a fake `fetch` to `createNotivora`. They never open a socket. The maintainer live suite is separate. `providerLive` is the real API claim, and it stays `skipped` until a later run exists. Preset `inbox` does not mount the connection routes.
+Tests pass a fake `fetch` to `createNotivora`. They never open a socket. The maintainer live suite is separate. It registers a dedicated test webhook on an `https` Discord webhook host, posts `{ content }` with `wait=true`, sends with no `tenantId`, and asserts HTTP 200 plus a stored message id. That live path proves the install webhook accepted the post. List JSON, doctor JSON, reports, and logs omit the webhook URL. The live path does not prove Discord replies or action buttons. `providerLive` stays `skipped` until a real run exists. Preset `inbox` does not mount the connection routes.
 
 ## Configure
 
