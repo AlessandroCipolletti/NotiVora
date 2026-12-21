@@ -17,7 +17,7 @@ Filters:
 - `--provider <id>` and `--scenario <id>` can be repeated
 - `--report <path>` writes a JSON report and a Markdown summary beside it
 
-Missing secrets skip that scenario and exit 0 when every selected scenario skipped. A missing SES peer also skips SES. A present but invalid secret fails. The workflow in `.github/workflows/provider-live.yml` runs on a push to `main` or `master`, once a month, and on manual dispatch. It does not run on pull requests. Secrets live in the GitHub Environment `provider-live`. Each phase 1 job runs only that provider's phase 1 scenarios and writes a report. The SMTP job runs `smtp-capture-send`. The Vonage job runs `vonage-sms-verified-send`. A missing secret skips those scenarios. A skipped job is not a passed live call.
+Missing secrets skip that scenario and exit 0 when every selected scenario skipped. A missing SES peer also skips SES. A present but invalid secret fails. The workflow in `.github/workflows/provider-live.yml` runs on a push to `main` or `master`, once a month, and on manual dispatch. It does not run on pull requests. Secrets live in the GitHub Environment `provider-live`. Each phase 1 job runs only that provider's phase 1 scenarios and writes a report. The SMTP job runs `smtp-capture-send`. The Vonage job runs `vonage-sms-verified-send`. The Telegram job runs `telegram-getme-and-send`. A missing secret skips those scenarios. A skipped job is not a passed live call.
 
 ## Report
 
@@ -37,10 +37,10 @@ Phase 1 paths:
 - `discord-webhook-send` — scenario exists. It registers a dedicated test webhook on an `https` Discord webhook host, posts `{ content }` with `wait=true` and no `tenantId` on the Discord fake and on live Discord, and asserts HTTP 200 plus a stored message id. List JSON, doctor JSON, and reports omit the webhook URL. `providerLive` stays `skipped: live run not recorded yet` until a real run exists. After that run, set `liveRecorded: true` on that catalog row and move the path to the verified limitations list. Discord inbound stays unclaimed.
 - `smtp-capture-send` — scenario exists. It sends on the SMTP fake and on a capture SMTP server with default sockets, proves STARTTLS or the `smtps` URL scheme, AUTH, and accept, and asserts delivery `sent`. A capture server on `smtp://` must advertise STARTTLS. The suite refuses a host or recipient that is not the configured capture destination. Doctor JSON and reports omit the SMTP URL. `providerLive` stays `skipped: live run not recorded yet` until a real run exists. After that run, set `liveRecorded: true` on that catalog row and move the path to the verified limitations list. SMTP inbound stays unclaimed because SMTP is send-only. Bounce handling stays unclaimed.
 - `vonage-sms-verified-send` — scenario exists. It posts to `https://rest.nexmo.com/sms/json` on the Vonage fake and on live Vonage to one verified E.164 number, and asserts delivery `sent` plus a stored provider message id. The suite refuses any other `To`. Doctor JSON and reports omit the API secret. `providerLive` stays `skipped: live run not recorded yet` until a real run exists. After that run, set `liveRecorded: true` on that catalog row and move the path to the verified limitations list. Delivery receipts and inbound SMS stay unclaimed.
+- `telegram-getme-and-send` — scenario exists. It calls Telegram `getMe` to prove the dedicated test bot token, stores the known chat id on a subject endpoint the same way a successful `/start` would, sends through NotiVora `sendMessage` on the Telegram fake and on live Telegram, and asserts delivery `sent`. The suite refuses any other chat id. List JSON omits the full chat id. Doctor JSON and reports omit the bot token. `providerLive` stays `skipped: live run not recorded yet` until a real run exists. After that run, set `liveRecorded: true` on that catalog row and move the path to the verified limitations list. That live path covers outbound only. Inbound `/start` and replies stay unclaimed.
 
 Phase 2 paths, skipped until those steps:
 
-- `telegram-getme-and-send`
 - `web-push-stored-subscription`
 - `resend-inbound-signed`
 - `ses-sns-signed`
@@ -80,6 +80,7 @@ Phase 2:
 - Discord: an `https` Discord webhook host on `discord.com` or `discordapp.com` `/api/webhooks/`; the adapter posts with `wait=true`
 - SMTP: the host, port, and scheme from `NOTIVORA_PROVIDER_LIVE_SMTP_URL`, and the capture recipient `NOTIVORA_PROVIDER_LIVE_SMTP_TO`
 - Vonage SMS: the verified E.164 number in `NOTIVORA_PROVIDER_LIVE_VONAGE_TO`
+- Telegram: the known chat id in `NOTIVORA_PROVIDER_LIVE_TELEGRAM_CHAT_ID`
 
 The suite refuses a destination that is not on that scenario's allowlist.
 

@@ -69,6 +69,7 @@ export function redact(text: string, secrets: readonly string[] = []): string {
     .replace(/https?:\/\/(?:(?:canary|ptb)\.)?discord(?:app)?\.com\/api\/webhooks\/[^\s"'\\]+/gi, 'https://discord.com/api/webhooks/[redacted]')
     .replace(/\bsmtps?:\/\/[^\s"'\\]+/gi, 'smtp://[redacted]')
     .replace(/https:\/\/api\.telegram\.org\/bot[^/\s"'\\]+/gi, 'https://api.telegram.org/bot[redacted]')
+    .replace(/\b\d{5,}:[A-Za-z0-9_-]{20,}\b/g, '[redacted]')
     .replace(/\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/g, '[redacted]')
 }
 
@@ -99,6 +100,28 @@ export function assertTwilioMagicFrom(value: string): void {
 
 export function assertBrevoLiveDestination(value: string): void {
   if (!/^notivora-live\+[A-Za-z0-9]+@example\.com$/.test(value)) {
+    throw new Error('refusing a destination that is not on the scenario allowlist')
+  }
+}
+
+export function isTelegramChatId(value: string): boolean {
+  return /^-?[1-9][0-9]{0,19}$/.test(value)
+}
+
+export function isTelegramBotToken(value: string): boolean {
+  return /^\d+:[A-Za-z0-9_-]{8,}$/.test(value)
+}
+
+export function isTelegramBotUsername(value: string): boolean {
+  return /^[A-Za-z0-9_]{5,32}$/.test(value.replace(/^@/, ''))
+}
+
+export function isTelegramWebhookSecret(value: string): boolean {
+  return /^[A-Za-z0-9_-]{1,256}$/.test(value)
+}
+
+export function assertTelegramLiveChatId(value: string, allowed: string): void {
+  if (!isTelegramChatId(value) || !isTelegramChatId(allowed) || value !== allowed) {
     throw new Error('refusing a destination that is not on the scenario allowlist')
   }
 }
@@ -306,6 +329,22 @@ export function invalidSecretReason(env: NodeJS.ProcessEnv, keys: readonly strin
   const vonageTo = envValue(env, 'NOTIVORA_PROVIDER_LIVE_VONAGE_TO')
   if (check('NOTIVORA_PROVIDER_LIVE_VONAGE_TO') && vonageTo && !isE164(vonageTo)) {
     return 'NOTIVORA_PROVIDER_LIVE_VONAGE_TO is present but invalid'
+  }
+  const telegramToken = envValue(env, 'NOTIVORA_TELEGRAM_BOT_TOKEN')
+  if (check('NOTIVORA_TELEGRAM_BOT_TOKEN') && telegramToken && !isTelegramBotToken(telegramToken)) {
+    return 'NOTIVORA_TELEGRAM_BOT_TOKEN is present but invalid'
+  }
+  const telegramUsername = envValue(env, 'NOTIVORA_TELEGRAM_BOT_USERNAME')
+  if (check('NOTIVORA_TELEGRAM_BOT_USERNAME') && telegramUsername && !isTelegramBotUsername(telegramUsername)) {
+    return 'NOTIVORA_TELEGRAM_BOT_USERNAME is present but invalid'
+  }
+  const telegramWebhook = envValue(env, 'NOTIVORA_TELEGRAM_WEBHOOK_SECRET')
+  if (check('NOTIVORA_TELEGRAM_WEBHOOK_SECRET') && telegramWebhook && !isTelegramWebhookSecret(telegramWebhook)) {
+    return 'NOTIVORA_TELEGRAM_WEBHOOK_SECRET is present but invalid'
+  }
+  const telegramChat = envValue(env, 'NOTIVORA_PROVIDER_LIVE_TELEGRAM_CHAT_ID')
+  if (check('NOTIVORA_PROVIDER_LIVE_TELEGRAM_CHAT_ID') && telegramChat && !isTelegramChatId(telegramChat)) {
+    return 'NOTIVORA_PROVIDER_LIVE_TELEGRAM_CHAT_ID is present but invalid'
   }
   const vapidSubject = envValue(env, 'NOTIVORA_VAPID_SUBJECT')
   if (check('NOTIVORA_VAPID_SUBJECT') && vapidSubject && !vapidSubject.startsWith('mailto:')) {

@@ -111,7 +111,7 @@
     "discord-webhook-send": "skipped: live run not recorded yet",
     "smtp-capture-send": "skipped: live run not recorded yet",
     "vonage-sms-verified-send": "skipped: live run not recorded yet",
-    "telegram-getme-and-send": "skipped: live scenario lands in a later step",
+    "telegram-getme-and-send": "skipped: live run not recorded yet",
     "web-push-stored-subscription": "skipped: live scenario lands in a later step",
     "resend-inbound-signed": "skipped: live scenario lands in a later step",
     "ses-sns-signed": "skipped: live scenario lands in a later step",

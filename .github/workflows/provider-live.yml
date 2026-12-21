@@ -279,3 +279,37 @@ jobs:
           else
             echo "skipped: no report was written" >> "$GITHUB_STEP_SUMMARY"
           fi
+
+  telegram:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: provider-live
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - name: Run Telegram live scenarios
+        run: pnpm run test:providers --provider telegram --scenario telegram-getme-and-send --report reports/telegram.json
+        env:
+          NOTIVORA_TELEGRAM_BOT_TOKEN: ${{ secrets.NOTIVORA_TELEGRAM_BOT_TOKEN }}
+          NOTIVORA_TELEGRAM_BOT_USERNAME: ${{ secrets.NOTIVORA_TELEGRAM_BOT_USERNAME }}
+          NOTIVORA_TELEGRAM_WEBHOOK_SECRET: ${{ secrets.NOTIVORA_TELEGRAM_WEBHOOK_SECRET }}
+          NOTIVORA_PROVIDER_LIVE_TELEGRAM_CHAT_ID: ${{ secrets.NOTIVORA_PROVIDER_LIVE_TELEGRAM_CHAT_ID }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: provider-live-telegram
+          path: |
+            reports/telegram.json
+            reports/telegram.md
+          if-no-files-found: ignore
+      - name: Publish the job summary
+        if: always()
+        run: |
+          report="reports/telegram.md"
+          if [ -f "$report" ] && ! grep -E -q 'api\.telegram\.org/bot|[0-9]{5,}:[A-Za-z0-9_-]{20,}|api_secret|re_|whsec_|hooks\.slack\.com|discord(app)?\.com/api/webhooks|smtps?://' "$report"; then
+            cat "$report" >> "$GITHUB_STEP_SUMMARY"
+          elif [ -f "$report" ]; then
+            echo "Job summary omitted because the report matched a secret shape." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "skipped: no report was written" >> "$GITHUB_STEP_SUMMARY"
+          fi

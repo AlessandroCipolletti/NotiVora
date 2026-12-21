@@ -11,7 +11,7 @@ import { FEATURE_IDS } from '../dist/features/ids.js'
 import { PHASE1_PATHS, REQUIRED_PATHS, providerLiveMap, scenarios } from '../test-providers-dist/catalog.js'
 import { writeReport } from '../test-providers-dist/report.js'
 import { parseFlags, runSuite } from '../test-providers-dist/run.js'
-import { assertAllowlistedDestination, assertBrevoLiveDestination, assertDiscordLiveWebhook, assertResendLiveDestination, assertSesLiveDestination, assertSlackLiveWebhook, assertSmtpCaptureHost, assertSmtpLiveDestination, assertSmtpLiveUrl, assertTwilioMagicDestination, assertTwilioMagicFrom, assertVonageLiveDestination, invalidSecretReason, redact } from '../test-providers-dist/safety.js'
+import { assertAllowlistedDestination, assertBrevoLiveDestination, assertDiscordLiveWebhook, assertResendLiveDestination, assertSesLiveDestination, assertSlackLiveWebhook, assertSmtpCaptureHost, assertSmtpLiveDestination, assertSmtpLiveUrl, assertTelegramLiveChatId, assertTwilioMagicDestination, assertTwilioMagicFrom, assertVonageLiveDestination, invalidSecretReason, redact } from '../test-providers-dist/safety.js'
 import {
   assertResendEmailPost,
   pollLastEvent,
@@ -61,6 +61,17 @@ import {
   vonageSmsAcceptedId,
   vonageSmsLiveBody,
 } from '../test-providers-dist/scenarios/vonage-sms.js'
+import {
+  FAKE_TELEGRAM_BOT_TOKEN,
+  FAKE_TELEGRAM_BOT_USERNAME,
+  FAKE_TELEGRAM_CHAT_ID,
+  assertTelegramSendPost,
+  proveTelegramGetMe,
+  runTelegramFakeSend,
+  telegramGetMeUrl,
+  telegramLiveText,
+  telegramSendAcceptedId,
+} from '../test-providers-dist/scenarios/telegram.js'
 
 const RESEND_OUTBOUND = new Set(['resend-send-delivered', 'resend-send-bounced', 'resend-send-complained'])
 const SES_SIMULATOR = new Set(['ses-simulator-success', 'ses-simulator-bounce'])
@@ -70,7 +81,8 @@ const SLACK_WEBHOOK = new Set(['slack-incoming-webhook-send'])
 const DISCORD_WEBHOOK = new Set(['discord-webhook-send'])
 const SMTP_CAPTURE = new Set(['smtp-capture-send'])
 const VONAGE_SMS = new Set(['vonage-sms-verified-send'])
-const LANDED = new Set([...RESEND_OUTBOUND, ...SES_SIMULATOR, ...TWILIO_SMS, ...BREVO_SANDBOX, ...SLACK_WEBHOOK, ...DISCORD_WEBHOOK, ...SMTP_CAPTURE, ...VONAGE_SMS])
+const TELEGRAM = new Set(['telegram-getme-and-send'])
+const LANDED = new Set([...RESEND_OUTBOUND, ...SES_SIMULATOR, ...TWILIO_SMS, ...BREVO_SANDBOX, ...SLACK_WEBHOOK, ...DISCORD_WEBHOOK, ...SMTP_CAPTURE, ...VONAGE_SMS, ...TELEGRAM])
 
 const FEATURES = new Set<string>(FEATURE_IDS)
 
@@ -116,6 +128,7 @@ test('providerLive map is generated from the catalog and stays skipped', () => {
   assert.equal(expected['discord-webhook-send'], 'skipped: live run not recorded yet')
   assert.equal(expected['smtp-capture-send'], 'skipped: live run not recorded yet')
   assert.equal(expected['vonage-sms-verified-send'], 'skipped: live run not recorded yet')
+  assert.equal(expected['telegram-getme-and-send'], 'skipped: live run not recorded yet')
   assert.equal(docs.features.resend?.tested, true)
   assert.equal(docs.features.ses?.tested, true)
   assert.equal(docs.features['twilio-sms']?.tested, true)
@@ -124,6 +137,7 @@ test('providerLive map is generated from the catalog and stays skipped', () => {
   assert.equal(docs.features.discord?.tested, true)
   assert.equal(docs.features.smtp?.tested, true)
   assert.equal(docs.features['vonage-sms']?.tested, true)
+  assert.equal(docs.features.telegram?.tested, true)
   for (const id of PHASE1_PATHS) {
     const row = scenarios.find((scenario) => scenario.id === id)
     assert.equal(row?.skipReason, undefined)
@@ -182,6 +196,12 @@ test('provider live catalog keeps unlanded paths skipped and does not call a pro
           assert.equal(scenario.requires.includes('NOTIVORA_VONAGE_API_SECRET'), true)
           assert.equal(scenario.requires.includes('NOTIVORA_VONAGE_SMS_FROM'), true)
           assert.equal(scenario.requires.includes('NOTIVORA_PROVIDER_LIVE_VONAGE_TO'), true)
+        }
+        if (TELEGRAM.has(scenario.id)) {
+          assert.equal(scenario.requires.includes('NOTIVORA_TELEGRAM_BOT_TOKEN'), true)
+          assert.equal(scenario.requires.includes('NOTIVORA_TELEGRAM_BOT_USERNAME'), true)
+          assert.equal(scenario.requires.includes('NOTIVORA_TELEGRAM_WEBHOOK_SECRET'), true)
+          assert.equal(scenario.requires.includes('NOTIVORA_PROVIDER_LIVE_TELEGRAM_CHAT_ID'), true)
         }
         continue
       }
@@ -531,6 +551,125 @@ test('provider live Brevo sandbox skips with no secrets and does not open a sock
     assert.equal(codeMissingTemplate, 0)
     assert.equal(missingTemplate[0]?.startsWith('skipped: brevo-sandbox-template-send'), true)
     assert.equal(missingTemplate.join('\n').includes('NOTIVORA_PROVIDER_LIVE_BREVO_TEMPLATE_ID'), true)
+  } finally {
+    console.log = originalLog
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('provider live Telegram fake send stays offline and stores a message id', async () => {
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = (async () => {
+    throw new Error('fake Telegram send must not open a network socket')
+  }) as typeof fetch
+  try {
+    const result = await runTelegramFakeSend('offlinetelegram')
+    assert.equal(result.providerMessageId, '42')
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('provider live Telegram skips with no secrets and does not open a socket', async () => {
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = (async () => {
+    throw new Error('missing Telegram secrets must not open a network socket')
+  }) as typeof fetch
+  const lines: string[] = []
+  const originalLog = console.log
+  console.log = (message?: unknown) => {
+    lines.push(String(message ?? ''))
+  }
+  try {
+    const code = await runSuite({ providers: ['telegram'], scenarios: [] }, {})
+    assert.equal(code, 0)
+    assert.deepEqual(
+      lines.map((line) => line.split(' — ')[0]),
+      ['skipped: telegram-getme-and-send'],
+    )
+    assert.equal(lines.join('\n').includes(FAKE_TELEGRAM_BOT_TOKEN), false)
+    const missingChat: string[] = []
+    console.log = (message?: unknown) => {
+      missingChat.push(String(message ?? ''))
+    }
+    const missingChatCode = await runSuite(
+      { providers: ['telegram'], scenarios: ['telegram-getme-and-send'] },
+      {
+        NOTIVORA_TELEGRAM_BOT_TOKEN: '123456789:AAFakeTelegramTokenValue',
+        NOTIVORA_TELEGRAM_BOT_USERNAME: 'notivora_live_bot',
+        NOTIVORA_TELEGRAM_WEBHOOK_SECRET: 'telegram_live_webhook',
+      },
+    )
+    assert.equal(missingChatCode, 0)
+    assert.equal(missingChat[0]?.includes('NOTIVORA_PROVIDER_LIVE_TELEGRAM_CHAT_ID'), true)
+    assert.equal(missingChat.join('\n').includes('AAFakeTelegramTokenValue'), false)
+    const missingUsername: string[] = []
+    console.log = (message?: unknown) => {
+      missingUsername.push(String(message ?? ''))
+    }
+    const missingUsernameCode = await runSuite(
+      { providers: ['telegram'], scenarios: ['telegram-getme-and-send'] },
+      {
+        NOTIVORA_TELEGRAM_BOT_TOKEN: '123456789:AAFakeTelegramTokenValue',
+        NOTIVORA_TELEGRAM_WEBHOOK_SECRET: 'telegram_live_webhook',
+        NOTIVORA_PROVIDER_LIVE_TELEGRAM_CHAT_ID: FAKE_TELEGRAM_CHAT_ID,
+      },
+    )
+    assert.equal(missingUsernameCode, 0)
+    assert.equal(missingUsername[0]?.includes('NOTIVORA_TELEGRAM_BOT_USERNAME'), true)
+    assert.equal(missingUsername.join('\n').includes('AAFakeTelegramTokenValue'), false)
+    await assert.rejects(
+      () =>
+        runSuite(
+          { providers: ['telegram'], scenarios: ['telegram-getme-and-send'] },
+          {
+            NOTIVORA_TELEGRAM_BOT_TOKEN: '123456789:AAFakeTelegramTokenValue',
+            NOTIVORA_TELEGRAM_BOT_USERNAME: 'notivora_live_bot',
+            NOTIVORA_TELEGRAM_WEBHOOK_SECRET: 'telegram_live_webhook',
+            NOTIVORA_PROVIDER_LIVE_TELEGRAM_CHAT_ID: 'chat-not-an-id',
+          },
+        ),
+      /NOTIVORA_PROVIDER_LIVE_TELEGRAM_CHAT_ID is present but invalid/,
+    )
+    await assert.rejects(
+      () =>
+        runSuite(
+          { providers: ['telegram'], scenarios: ['telegram-getme-and-send'] },
+          {
+            NOTIVORA_TELEGRAM_BOT_TOKEN: 'not-a-bot-token',
+            NOTIVORA_TELEGRAM_BOT_USERNAME: 'notivora_live_bot',
+            NOTIVORA_TELEGRAM_WEBHOOK_SECRET: 'telegram_live_webhook',
+            NOTIVORA_PROVIDER_LIVE_TELEGRAM_CHAT_ID: FAKE_TELEGRAM_CHAT_ID,
+          },
+        ),
+      /NOTIVORA_TELEGRAM_BOT_TOKEN is present but invalid/,
+    )
+    await assert.rejects(
+      () =>
+        runSuite(
+          { providers: ['telegram'], scenarios: ['telegram-getme-and-send'] },
+          {
+            NOTIVORA_TELEGRAM_BOT_TOKEN: '123456789:AAFakeTelegramTokenValue',
+            NOTIVORA_TELEGRAM_BOT_USERNAME: 'x',
+            NOTIVORA_TELEGRAM_WEBHOOK_SECRET: 'telegram_live_webhook',
+            NOTIVORA_PROVIDER_LIVE_TELEGRAM_CHAT_ID: FAKE_TELEGRAM_CHAT_ID,
+          },
+        ),
+      /NOTIVORA_TELEGRAM_BOT_USERNAME is present but invalid/,
+    )
+    await assert.rejects(
+      () =>
+        runSuite(
+          { providers: ['telegram'], scenarios: ['telegram-getme-and-send'] },
+          {
+            NOTIVORA_TELEGRAM_BOT_TOKEN: '123456789:AAFakeTelegramTokenValue',
+            NOTIVORA_TELEGRAM_BOT_USERNAME: 'notivora_live_bot',
+            NOTIVORA_TELEGRAM_WEBHOOK_SECRET: 'bad secret',
+            NOTIVORA_PROVIDER_LIVE_TELEGRAM_CHAT_ID: FAKE_TELEGRAM_CHAT_ID,
+          },
+        ),
+      /NOTIVORA_TELEGRAM_WEBHOOK_SECRET is present but invalid/,
+    )
   } finally {
     console.log = originalLog
     globalThis.fetch = originalFetch
@@ -1316,6 +1455,109 @@ test('provider live safety helpers refuse bad destinations and redact secrets', 
     ),
     '',
   )
+  const telegramPost = {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ chat_id: FAKE_TELEGRAM_CHAT_ID, text: telegramLiveText('abc123') }),
+  }
+  assert.throws(
+    () =>
+      assertTelegramSendPost(
+        `https://api.telegram.org/bot${FAKE_TELEGRAM_BOT_TOKEN}/sendMessage`,
+        { ...telegramPost, body: JSON.stringify({ chat_id: '1', text: telegramLiveText('abc123') }) },
+        FAKE_TELEGRAM_BOT_TOKEN,
+        FAKE_TELEGRAM_CHAT_ID,
+        telegramLiveText('abc123'),
+      ),
+    /allowlist/,
+  )
+  assert.throws(
+    () =>
+      assertTelegramSendPost(
+        'https://example.com/sendMessage',
+        telegramPost,
+        FAKE_TELEGRAM_BOT_TOKEN,
+        FAKE_TELEGRAM_CHAT_ID,
+        telegramLiveText('abc123'),
+      ),
+    /sendMessage/,
+  )
+  assert.throws(
+    () =>
+      assertTelegramSendPost(
+        `https://api.telegram.org/bot${FAKE_TELEGRAM_BOT_TOKEN}/sendMessage`,
+        { ...telegramPost, body: JSON.stringify({ chat_id: Number(FAKE_TELEGRAM_CHAT_ID), text: telegramLiveText('abc123') }) },
+        FAKE_TELEGRAM_BOT_TOKEN,
+        FAKE_TELEGRAM_CHAT_ID,
+        telegramLiveText('abc123'),
+      ),
+    /allowlist/,
+  )
+  assert.throws(
+    () =>
+      assertTelegramSendPost(
+        `https://api.telegram.org/bot${FAKE_TELEGRAM_BOT_TOKEN}/sendMessage`,
+        {
+          ...telegramPost,
+          body: JSON.stringify({ chat_id: FAKE_TELEGRAM_CHAT_ID, text: telegramLiveText('abc123'), parse_mode: 'HTML' }),
+        },
+        FAKE_TELEGRAM_BOT_TOKEN,
+        FAKE_TELEGRAM_CHAT_ID,
+        telegramLiveText('abc123'),
+      ),
+    /chat_id, text/,
+  )
+  assertTelegramSendPost(
+    `https://api.telegram.org/bot${FAKE_TELEGRAM_BOT_TOKEN}/sendMessage`,
+    telegramPost,
+    FAKE_TELEGRAM_BOT_TOKEN,
+    FAKE_TELEGRAM_CHAT_ID,
+    telegramLiveText('abc123'),
+  )
+  assert.throws(() => assertTelegramLiveChatId('1', FAKE_TELEGRAM_CHAT_ID), /allowlist/)
+  assertTelegramLiveChatId('-1001234567890', '-1001234567890')
+  assert.equal(
+    await telegramSendAcceptedId(
+      new Response(JSON.stringify({ ok: true, result: { message_id: 99 } }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      }),
+    ),
+    '99',
+  )
+  assert.equal(
+    await telegramSendAcceptedId(
+      new Response(JSON.stringify({ ok: false, description: 'Unauthorized' }), {
+        status: 401,
+        headers: { 'content-type': 'application/json' },
+      }),
+    ),
+    '',
+  )
+  await proveTelegramGetMe({
+    fetch: async (url) => {
+      assert.equal(url, telegramGetMeUrl(FAKE_TELEGRAM_BOT_TOKEN))
+      return new Response(JSON.stringify({ ok: true, result: { is_bot: true, username: FAKE_TELEGRAM_BOT_USERNAME } }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    },
+    botToken: FAKE_TELEGRAM_BOT_TOKEN,
+    botUsername: FAKE_TELEGRAM_BOT_USERNAME,
+  })
+  await assert.rejects(
+    () =>
+      proveTelegramGetMe({
+        fetch: async () =>
+          new Response(JSON.stringify({ ok: false, description: 'Unauthorized' }), {
+            status: 401,
+            headers: { 'content-type': 'application/json' },
+          }),
+        botToken: FAKE_TELEGRAM_BOT_TOKEN,
+        botUsername: FAKE_TELEGRAM_BOT_USERNAME,
+      }),
+    /getMe did not accept the bot token/,
+  )
   assert.equal(
     invalidSecretReason({ NOTIVORA_SES_ACCESS_KEY_ID: 'not-an-access-key' }, ['NOTIVORA_SES_ACCESS_KEY_ID']),
     'NOTIVORA_SES_ACCESS_KEY_ID is present but invalid',
@@ -1402,6 +1644,25 @@ test('provider live safety helpers refuse bad destinations and redact secrets', 
     const vonageMarkdown = readFileSync(join(dir, 'vonage.md'), 'utf8')
     assert.equal(vonageJson.includes('vonage_live_secret_do_not_leak'), false)
     assert.equal(vonageMarkdown.includes('vonage_live_secret_do_not_leak'), false)
+    writeReport(
+      join(dir, 'telegram.json'),
+      [{
+        id: 'telegram-getme-and-send',
+        provider: 'telegram',
+        status: 'failed',
+        reason: 'Telegram getMe did not accept the bot token (https://api.telegram.org/bot123456789:AALiveTelegramTokenDoNotLeak/getMe)',
+        durationMs: 1,
+        requestIds: ['https://api.telegram.org/bot123456789:AALiveTelegramTokenDoNotLeak/getMe'],
+      }],
+      ['123456789:AALiveTelegramTokenDoNotLeak'],
+    )
+    const telegramJson = readFileSync(join(dir, 'telegram.json'), 'utf8')
+    const telegramMarkdown = readFileSync(join(dir, 'telegram.md'), 'utf8')
+    assert.equal(telegramJson.includes('AALiveTelegramTokenDoNotLeak'), false)
+    assert.equal(telegramMarkdown.includes('AALiveTelegramTokenDoNotLeak'), false)
+    assert.equal(telegramJson.includes('api.telegram.org/bot123456789'), false)
+    assert.equal(telegramMarkdown.includes('api.telegram.org/bot123456789'), false)
+    assert.equal(redact('token 123456789:AALiveTelegramTokenDoNotLeakXX'), 'token [redacted]')
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

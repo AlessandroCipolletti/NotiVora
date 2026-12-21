@@ -5,6 +5,7 @@ import { runSesSimulator, sesSimulatorAllowlist } from './scenarios/ses.js'
 import { runSlackIncomingWebhook, slackLiveAllowlist } from './scenarios/slack.js'
 import { runSmtpCaptureSend } from './scenarios/smtp.js'
 import { runTwilioSmsTestCredentials, twilioSmsLiveAllowlist } from './scenarios/twilio-sms.js'
+import { runTelegramGetMeAndSend } from './scenarios/telegram.js'
 import { runVonageSmsVerifiedSend } from './scenarios/vonage-sms.js'
 
 export type ScenarioTier = 'api' | 'webhook'
@@ -126,6 +127,13 @@ const VONAGE_REQUIRES = [
   'NOTIVORA_PROVIDER_LIVE_VONAGE_TO',
 ]
 const VONAGE_CLAIM = 'live run not recorded yet'
+const TELEGRAM_REQUIRES = [
+  'NOTIVORA_TELEGRAM_BOT_TOKEN',
+  'NOTIVORA_TELEGRAM_BOT_USERNAME',
+  'NOTIVORA_TELEGRAM_WEBHOOK_SECRET',
+  'NOTIVORA_PROVIDER_LIVE_TELEGRAM_CHAT_ID',
+]
+const TELEGRAM_CLAIM = 'live run not recorded yet'
 
 export const scenarios: Scenario[] = [
   {
@@ -246,19 +254,15 @@ export const scenarios: Scenario[] = [
     claimSkipReason: VONAGE_CLAIM,
     run: (env) => runVonageSmsVerifiedSend(env),
   },
-  skipped({
+  {
     id: 'telegram-getme-and-send',
     provider: 'telegram',
     features: ['telegram'],
     tier: 'api',
-    requires: [
-      'NOTIVORA_TELEGRAM_BOT_TOKEN',
-      'NOTIVORA_TELEGRAM_BOT_USERNAME',
-      'NOTIVORA_TELEGRAM_WEBHOOK_SECRET',
-      'NOTIVORA_PROVIDER_LIVE_TELEGRAM_CHAT_ID',
-    ],
-    skipReason: LATER,
-  }),
+    requires: TELEGRAM_REQUIRES,
+    claimSkipReason: TELEGRAM_CLAIM,
+    run: (env) => runTelegramGetMeAndSend(env),
+  },
   skipped({
     id: 'web-push-stored-subscription',
     provider: 'web-push',

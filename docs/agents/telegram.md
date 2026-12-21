@@ -32,7 +32,7 @@ await notifications.send({
 })
 ```
 
-Tests pass a fake `fetch` to `createNotivora`. They never open a socket. The maintainer live suite is separate. `providerLive` is `skipped` until a known-chat run exists. Preset `inbox` does not mount the Telegram link or webhook routes.
+Tests pass a fake `fetch` to `createNotivora`. They never open a socket. The maintainer live suite is separate. It calls `getMe` to prove the dedicated test bot token, stores the known chat id on a subject endpoint the same way a successful `/start` would, sends through NotiVora `sendMessage`, and asserts delivery `sent`. The suite refuses any other chat id. List JSON omits the full chat id. Doctor JSON, reports, and logs omit the bot token. That live path covers outbound only. It does not prove inbound `/start` or replies, which need a public webhook or a one-time human message. `providerLive` stays `skipped` until a real run exists. Preset `inbox` does not mount the Telegram link or webhook routes.
 
 ## Configure
 

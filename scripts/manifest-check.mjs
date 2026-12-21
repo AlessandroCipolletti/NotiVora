@@ -1141,6 +1141,12 @@ if (!liveSuitePage.includes('must advertise STARTTLS')) {
 if (!liveSuitePage.includes('vonage-sms-verified-send') || !liveSuitePage.includes('rest.nexmo.com/sms/json')) {
   fail('the live-suite page must say the Vonage scenario posts to the SMS JSON API.')
 }
+if (!liveSuitePage.includes('telegram-getme-and-send') || !liveSuitePage.includes('getMe')) {
+  fail('the live-suite page must say the Telegram scenario calls getMe.')
+}
+if (!liveSuitePage.includes('Inbound `/start` and replies stay unclaimed')) {
+  fail('the live-suite page must leave Telegram inbound unclaimed.')
+}
 if (!liveSuitePage.includes('providerLiveSuite') || !liveSuitePage.includes('That suite claim is not a live call')) {
   fail('the live-suite page must say providerLiveSuite tested is not a live call.')
 }
@@ -1237,6 +1243,23 @@ for (const relativePath of providerPages) {
     if (capabilitiesPkg.providerLive['discord-webhook-send'] !== 'tested' && !page.includes('`skipped`')) {
       fail('discord page must say providerLive stays skipped until a real run exists.')
     }
+  } else if (relativePath === 'docs/agents/telegram.md') {
+    if (!page.includes('never open a socket')) fail('telegram page must keep the fake-suite socket sentence.')
+    if (!page.includes('getMe') || !page.includes('sendMessage') || !page.includes('known chat')) {
+      fail('telegram page must say what the live suite proves.')
+    }
+    if (!page.includes('omit the bot token') && !page.includes('omits the bot token')) {
+      fail('telegram page must say the bot token stays out of doctor JSON, reports, and logs.')
+    }
+    if (!page.includes('omits the full chat id') && !page.includes('omit the full chat id')) {
+      fail('telegram page must say list JSON omits the full chat id.')
+    }
+    if (!page.includes('inbound') || !page.includes('/start') || !page.includes('replies')) {
+      fail('telegram page must leave inbound /start and replies unclaimed.')
+    }
+    if (capabilitiesPkg.providerLive['telegram-getme-and-send'] !== 'tested' && !page.includes('`skipped`')) {
+      fail('telegram page must say providerLive stays skipped until a real run exists.')
+    }
   } else if (relativePath === 'docs/agents/vonage-sms.md') {
     if (!page.includes('never open a socket')) fail('vonage-sms page must keep the fake-suite socket sentence.')
     if (!page.includes('rest.nexmo.com/sms/json') || !page.includes('verified')) {
@@ -1303,6 +1326,7 @@ if (!workflow.includes('--provider slack')) fail('provider-live.yml must pass --
 if (!workflow.includes('--provider discord')) fail('provider-live.yml must pass --provider discord.')
 if (!workflow.includes('--provider smtp')) fail('provider-live.yml must pass --provider smtp.')
 if (!workflow.includes('--provider vonage-sms')) fail('provider-live.yml must pass --provider vonage-sms.')
+if (!workflow.includes('--provider telegram')) fail('provider-live.yml must pass --provider telegram.')
 if (!workflow.includes('@aws-sdk/client-sesv2')) fail('provider-live.yml must install the optional SES peer.')
 for (const phrase of [
   'resend-send-delivered',
@@ -1320,6 +1344,7 @@ for (const phrase of [
 }
 if (!workflow.includes('smtp-capture-send')) fail('provider-live.yml must pin smtp-capture-send.')
 if (!workflow.includes('vonage-sms-verified-send')) fail('provider-live.yml must pin vonage-sms-verified-send.')
-if (workflow.includes('resend-inbound-signed') || workflow.includes('ses-sns-signed') || workflow.includes('twilio-sms-live-delivery') || workflow.includes('telegram-getme-and-send')) {
+if (!workflow.includes('telegram-getme-and-send')) fail('provider-live.yml must pin telegram-getme-and-send.')
+if (workflow.includes('resend-inbound-signed') || workflow.includes('ses-sns-signed') || workflow.includes('twilio-sms-live-delivery') || workflow.includes('web-push-stored-subscription')) {
   fail('provider-live.yml must not run later phase 2 or never-claimed paths.')
 }
