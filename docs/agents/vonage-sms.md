@@ -24,7 +24,7 @@ await notifications.send({
 })
 ```
 
-Tests pass a fake `fetch` to `createNotivora`. They never open a socket. The maintainer live suite is separate. `providerLive` is `skipped` until a verified-number run exists. Preset `inbox` does not require Vonage env.
+Tests pass a fake `fetch` to `createNotivora`. They never open a socket. The maintainer live suite is separate. It posts to `https://rest.nexmo.com/sms/json` on the Vonage fake and on live Vonage to one verified E.164 number, and asserts delivery `sent` plus a stored provider message id. The suite refuses any other `To`. Doctor JSON, reports, and logs omit the API secret. That live path does not prove delivery receipts or inbound SMS. `providerLive` stays `skipped` until a real run exists. Preset `inbox` does not require Vonage env.
 
 ## Configure
 

@@ -5,6 +5,7 @@ import { runSesSimulator, sesSimulatorAllowlist } from './scenarios/ses.js'
 import { runSlackIncomingWebhook, slackLiveAllowlist } from './scenarios/slack.js'
 import { runSmtpCaptureSend } from './scenarios/smtp.js'
 import { runTwilioSmsTestCredentials, twilioSmsLiveAllowlist } from './scenarios/twilio-sms.js'
+import { runVonageSmsVerifiedSend } from './scenarios/vonage-sms.js'
 
 export type ScenarioTier = 'api' | 'webhook'
 
@@ -118,6 +119,13 @@ const DISCORD_REQUIRES = ['NOTIVORA_PROVIDER_LIVE_DISCORD_WEBHOOK_URL']
 const DISCORD_CLAIM = 'live run not recorded yet'
 const SMTP_REQUIRES = ['NOTIVORA_PROVIDER_LIVE_SMTP_URL', 'NOTIVORA_EMAIL_FROM', 'NOTIVORA_PROVIDER_LIVE_SMTP_TO']
 const SMTP_CLAIM = 'live run not recorded yet'
+const VONAGE_REQUIRES = [
+  'NOTIVORA_VONAGE_API_KEY',
+  'NOTIVORA_VONAGE_API_SECRET',
+  'NOTIVORA_VONAGE_SMS_FROM',
+  'NOTIVORA_PROVIDER_LIVE_VONAGE_TO',
+]
+const VONAGE_CLAIM = 'live run not recorded yet'
 
 export const scenarios: Scenario[] = [
   {
@@ -229,19 +237,15 @@ export const scenarios: Scenario[] = [
     claimSkipReason: SMTP_CLAIM,
     run: (env) => runSmtpCaptureSend(env),
   },
-  skipped({
+  {
     id: 'vonage-sms-verified-send',
     provider: 'vonage-sms',
     features: ['vonage-sms'],
     tier: 'api',
-    requires: [
-      'NOTIVORA_VONAGE_API_KEY',
-      'NOTIVORA_VONAGE_API_SECRET',
-      'NOTIVORA_VONAGE_SMS_FROM',
-      'NOTIVORA_PROVIDER_LIVE_VONAGE_TO',
-    ],
-    skipReason: LATER,
-  }),
+    requires: VONAGE_REQUIRES,
+    claimSkipReason: VONAGE_CLAIM,
+    run: (env) => runVonageSmsVerifiedSend(env),
+  },
   skipped({
     id: 'telegram-getme-and-send',
     provider: 'telegram',

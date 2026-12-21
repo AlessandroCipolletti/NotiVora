@@ -41,7 +41,7 @@ None yet. `providerLiveSuite` is `tested`. Every `providerLive` path is skipped.
 - `slack-incoming-webhook-send` until a real Slack test-channel run exists. Slack inbound stays unverified.
 - `discord-webhook-send` until a real Discord test-channel run exists. Discord inbound stays unverified.
 - `smtp-capture-send` until a real capture-inbox run exists. Capture accept may become verified after that run. SMTP inbound stays unverified because SMTP is send-only.
-- `vonage-sms-verified-send`
+- `vonage-sms-verified-send` until a real verified-number run exists. Verified-number send may become verified after that run. DLR and inbound stay unverified.
 - `telegram-getme-and-send`
 - `web-push-stored-subscription`
 - `resend-inbound-signed`

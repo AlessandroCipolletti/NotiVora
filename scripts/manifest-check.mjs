@@ -1138,6 +1138,9 @@ if (!liveSuitePage.includes('smtp-capture-send') || !liveSuitePage.includes('STA
 if (!liveSuitePage.includes('must advertise STARTTLS')) {
   fail('the live-suite page must say a capture server on smtp:// must advertise STARTTLS.')
 }
+if (!liveSuitePage.includes('vonage-sms-verified-send') || !liveSuitePage.includes('rest.nexmo.com/sms/json')) {
+  fail('the live-suite page must say the Vonage scenario posts to the SMS JSON API.')
+}
 if (!liveSuitePage.includes('providerLiveSuite') || !liveSuitePage.includes('That suite claim is not a live call')) {
   fail('the live-suite page must say providerLiveSuite tested is not a live call.')
 }
@@ -1234,6 +1237,20 @@ for (const relativePath of providerPages) {
     if (capabilitiesPkg.providerLive['discord-webhook-send'] !== 'tested' && !page.includes('`skipped`')) {
       fail('discord page must say providerLive stays skipped until a real run exists.')
     }
+  } else if (relativePath === 'docs/agents/vonage-sms.md') {
+    if (!page.includes('never open a socket')) fail('vonage-sms page must keep the fake-suite socket sentence.')
+    if (!page.includes('rest.nexmo.com/sms/json') || !page.includes('verified')) {
+      fail('vonage-sms page must say what the live suite proves.')
+    }
+    if (!page.includes('omit the API secret') && !page.includes('omits the API secret')) {
+      fail('vonage-sms page must say the API secret stays out of doctor JSON, reports, and logs.')
+    }
+    if (!page.includes('delivery receipts') || !page.includes('inbound')) {
+      fail('vonage-sms page must leave delivery receipts and inbound SMS unclaimed.')
+    }
+    if (capabilitiesPkg.providerLive['vonage-sms-verified-send'] !== 'tested' && !page.includes('`skipped`')) {
+      fail('vonage-sms page must say providerLive stays skipped until a real run exists.')
+    }
   } else if (relativePath === 'docs/agents/smtp.md') {
     if (!page.includes('They never connect to a real server.')) fail('smtp page must keep the fake-suite server sentence.')
     if (!page.includes('STARTTLS') || !page.includes('smtps') || !page.includes('AUTH')) {
@@ -1285,6 +1302,7 @@ if (!workflow.includes('--provider brevo')) fail('provider-live.yml must pass --
 if (!workflow.includes('--provider slack')) fail('provider-live.yml must pass --provider slack.')
 if (!workflow.includes('--provider discord')) fail('provider-live.yml must pass --provider discord.')
 if (!workflow.includes('--provider smtp')) fail('provider-live.yml must pass --provider smtp.')
+if (!workflow.includes('--provider vonage-sms')) fail('provider-live.yml must pass --provider vonage-sms.')
 if (!workflow.includes('@aws-sdk/client-sesv2')) fail('provider-live.yml must install the optional SES peer.')
 for (const phrase of [
   'resend-send-delivered',
@@ -1301,6 +1319,7 @@ for (const phrase of [
   if (!workflow.includes(phrase)) fail(`provider-live.yml must pin phase 1 scenario ${phrase}.`)
 }
 if (!workflow.includes('smtp-capture-send')) fail('provider-live.yml must pin smtp-capture-send.')
-if (workflow.includes('resend-inbound-signed') || workflow.includes('ses-sns-signed') || workflow.includes('twilio-sms-live-delivery') || workflow.includes('vonage-sms-verified-send')) {
+if (!workflow.includes('vonage-sms-verified-send')) fail('provider-live.yml must pin vonage-sms-verified-send.')
+if (workflow.includes('resend-inbound-signed') || workflow.includes('ses-sns-signed') || workflow.includes('twilio-sms-live-delivery') || workflow.includes('telegram-getme-and-send')) {
   fail('provider-live.yml must not run later phase 2 or never-claimed paths.')
 }

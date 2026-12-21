@@ -210,6 +210,16 @@ export function assertSmtpCaptureHost(
   }
 }
 
+export function isE164(value: string): boolean {
+  return /^\+[1-9]\d{7,14}$/.test(value)
+}
+
+export function assertVonageLiveDestination(value: string, expected: string): void {
+  if (!isE164(expected) || value !== expected) {
+    throw new Error('refusing a destination that is not on the scenario allowlist')
+  }
+}
+
 export function assertAllowlistedDestination(
   value: string,
   allowlist: readonly string[] | ((candidate: string) => boolean),
@@ -284,6 +294,18 @@ export function invalidSecretReason(env: NodeJS.ProcessEnv, keys: readonly strin
   const smtpTo = envValue(env, 'NOTIVORA_PROVIDER_LIVE_SMTP_TO')
   if (check('NOTIVORA_PROVIDER_LIVE_SMTP_TO') && smtpTo && !looksLikeEmail(smtpTo)) {
     return 'NOTIVORA_PROVIDER_LIVE_SMTP_TO is present but invalid'
+  }
+  const vonageKey = envValue(env, 'NOTIVORA_VONAGE_API_KEY')
+  if (check('NOTIVORA_VONAGE_API_KEY') && vonageKey && vonageKey.length < 4) {
+    return 'NOTIVORA_VONAGE_API_KEY is present but invalid'
+  }
+  const vonageSecret = envValue(env, 'NOTIVORA_VONAGE_API_SECRET')
+  if (check('NOTIVORA_VONAGE_API_SECRET') && vonageSecret && vonageSecret.length < 8) {
+    return 'NOTIVORA_VONAGE_API_SECRET is present but invalid'
+  }
+  const vonageTo = envValue(env, 'NOTIVORA_PROVIDER_LIVE_VONAGE_TO')
+  if (check('NOTIVORA_PROVIDER_LIVE_VONAGE_TO') && vonageTo && !isE164(vonageTo)) {
+    return 'NOTIVORA_PROVIDER_LIVE_VONAGE_TO is present but invalid'
   }
   const vapidSubject = envValue(env, 'NOTIVORA_VAPID_SUBJECT')
   if (check('NOTIVORA_VAPID_SUBJECT') && vapidSubject && !vapidSubject.startsWith('mailto:')) {

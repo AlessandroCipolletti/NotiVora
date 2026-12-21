@@ -245,3 +245,37 @@ jobs:
           else
             echo "skipped: no report was written" >> "$GITHUB_STEP_SUMMARY"
           fi
+
+  vonage-sms:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: provider-live
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - name: Run Vonage SMS live scenarios
+        run: pnpm run test:providers --provider vonage-sms --scenario vonage-sms-verified-send --report reports/vonage-sms.json
+        env:
+          NOTIVORA_VONAGE_API_KEY: ${{ secrets.NOTIVORA_VONAGE_API_KEY }}
+          NOTIVORA_VONAGE_API_SECRET: ${{ secrets.NOTIVORA_VONAGE_API_SECRET }}
+          NOTIVORA_VONAGE_SMS_FROM: ${{ secrets.NOTIVORA_VONAGE_SMS_FROM }}
+          NOTIVORA_PROVIDER_LIVE_VONAGE_TO: ${{ secrets.NOTIVORA_PROVIDER_LIVE_VONAGE_TO }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: provider-live-vonage-sms
+          path: |
+            reports/vonage-sms.json
+            reports/vonage-sms.md
+          if-no-files-found: ignore
+      - name: Publish the job summary
+        if: always()
+        run: |
+          report="reports/vonage-sms.md"
+          if [ -f "$report" ] && ! grep -E -q 'api_secret|re_|whsec_|hooks\.slack\.com|discord(app)?\.com/api/webhooks|smtps?://' "$report"; then
+            cat "$report" >> "$GITHUB_STEP_SUMMARY"
+          elif [ -f "$report" ]; then
+            echo "Job summary omitted because the report matched a secret shape." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "skipped: no report was written" >> "$GITHUB_STEP_SUMMARY"
+          fi

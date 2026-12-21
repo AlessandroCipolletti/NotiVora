@@ -11,7 +11,7 @@ import { FEATURE_IDS } from '../dist/features/ids.js'
 import { PHASE1_PATHS, REQUIRED_PATHS, providerLiveMap, scenarios } from '../test-providers-dist/catalog.js'
 import { writeReport } from '../test-providers-dist/report.js'
 import { parseFlags, runSuite } from '../test-providers-dist/run.js'
-import { assertAllowlistedDestination, assertBrevoLiveDestination, assertDiscordLiveWebhook, assertResendLiveDestination, assertSesLiveDestination, assertSlackLiveWebhook, assertSmtpCaptureHost, assertSmtpLiveDestination, assertSmtpLiveUrl, assertTwilioMagicDestination, assertTwilioMagicFrom, invalidSecretReason, redact } from '../test-providers-dist/safety.js'
+import { assertAllowlistedDestination, assertBrevoLiveDestination, assertDiscordLiveWebhook, assertResendLiveDestination, assertSesLiveDestination, assertSlackLiveWebhook, assertSmtpCaptureHost, assertSmtpLiveDestination, assertSmtpLiveUrl, assertTwilioMagicDestination, assertTwilioMagicFrom, assertVonageLiveDestination, invalidSecretReason, redact } from '../test-providers-dist/safety.js'
 import {
   assertResendEmailPost,
   pollLastEvent,
@@ -53,6 +53,14 @@ import {
   observeSmtpCaptureSocket,
   runSmtpFakeSend,
 } from '../test-providers-dist/scenarios/smtp.js'
+import {
+  FAKE_VONAGE_TO,
+  assertVonageSmsPost,
+  isVonageLiveMessageId,
+  runVonageSmsFakeSend,
+  vonageSmsAcceptedId,
+  vonageSmsLiveBody,
+} from '../test-providers-dist/scenarios/vonage-sms.js'
 
 const RESEND_OUTBOUND = new Set(['resend-send-delivered', 'resend-send-bounced', 'resend-send-complained'])
 const SES_SIMULATOR = new Set(['ses-simulator-success', 'ses-simulator-bounce'])
@@ -61,7 +69,8 @@ const BREVO_SANDBOX = new Set(['brevo-sandbox-template-send'])
 const SLACK_WEBHOOK = new Set(['slack-incoming-webhook-send'])
 const DISCORD_WEBHOOK = new Set(['discord-webhook-send'])
 const SMTP_CAPTURE = new Set(['smtp-capture-send'])
-const LANDED = new Set([...RESEND_OUTBOUND, ...SES_SIMULATOR, ...TWILIO_SMS, ...BREVO_SANDBOX, ...SLACK_WEBHOOK, ...DISCORD_WEBHOOK, ...SMTP_CAPTURE])
+const VONAGE_SMS = new Set(['vonage-sms-verified-send'])
+const LANDED = new Set([...RESEND_OUTBOUND, ...SES_SIMULATOR, ...TWILIO_SMS, ...BREVO_SANDBOX, ...SLACK_WEBHOOK, ...DISCORD_WEBHOOK, ...SMTP_CAPTURE, ...VONAGE_SMS])
 
 const FEATURES = new Set<string>(FEATURE_IDS)
 
@@ -106,6 +115,7 @@ test('providerLive map is generated from the catalog and stays skipped', () => {
   assert.equal(expected['slack-incoming-webhook-send'], 'skipped: live run not recorded yet')
   assert.equal(expected['discord-webhook-send'], 'skipped: live run not recorded yet')
   assert.equal(expected['smtp-capture-send'], 'skipped: live run not recorded yet')
+  assert.equal(expected['vonage-sms-verified-send'], 'skipped: live run not recorded yet')
   assert.equal(docs.features.resend?.tested, true)
   assert.equal(docs.features.ses?.tested, true)
   assert.equal(docs.features['twilio-sms']?.tested, true)
@@ -113,6 +123,7 @@ test('providerLive map is generated from the catalog and stays skipped', () => {
   assert.equal(docs.features.slack?.tested, true)
   assert.equal(docs.features.discord?.tested, true)
   assert.equal(docs.features.smtp?.tested, true)
+  assert.equal(docs.features['vonage-sms']?.tested, true)
   for (const id of PHASE1_PATHS) {
     const row = scenarios.find((scenario) => scenario.id === id)
     assert.equal(row?.skipReason, undefined)
@@ -165,6 +176,12 @@ test('provider live catalog keeps unlanded paths skipped and does not call a pro
           assert.equal(scenario.requires.includes('NOTIVORA_PROVIDER_LIVE_SMTP_URL'), true)
           assert.equal(scenario.requires.includes('NOTIVORA_EMAIL_FROM'), true)
           assert.equal(scenario.requires.includes('NOTIVORA_PROVIDER_LIVE_SMTP_TO'), true)
+        }
+        if (VONAGE_SMS.has(scenario.id)) {
+          assert.equal(scenario.requires.includes('NOTIVORA_VONAGE_API_KEY'), true)
+          assert.equal(scenario.requires.includes('NOTIVORA_VONAGE_API_SECRET'), true)
+          assert.equal(scenario.requires.includes('NOTIVORA_VONAGE_SMS_FROM'), true)
+          assert.equal(scenario.requires.includes('NOTIVORA_PROVIDER_LIVE_VONAGE_TO'), true)
         }
         continue
       }
@@ -514,6 +531,84 @@ test('provider live Brevo sandbox skips with no secrets and does not open a sock
     assert.equal(codeMissingTemplate, 0)
     assert.equal(missingTemplate[0]?.startsWith('skipped: brevo-sandbox-template-send'), true)
     assert.equal(missingTemplate.join('\n').includes('NOTIVORA_PROVIDER_LIVE_BREVO_TEMPLATE_ID'), true)
+  } finally {
+    console.log = originalLog
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('provider live Vonage SMS fake send stays offline and stores a message id', async () => {
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = (async () => {
+    throw new Error('fake Vonage send must not open a network socket')
+  }) as typeof fetch
+  try {
+    const result = await runVonageSmsFakeSend('offlinevonage')
+    assert.equal(result.providerMessageId, 'vonage_1')
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('provider live Vonage SMS skips with no secrets and does not open a socket', async () => {
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = (async () => {
+    throw new Error('missing Vonage secrets must not open a network socket')
+  }) as typeof fetch
+  const lines: string[] = []
+  const originalLog = console.log
+  console.log = (message?: unknown) => {
+    lines.push(String(message ?? ''))
+  }
+  try {
+    const code = await runSuite({ providers: ['vonage-sms'], scenarios: [] }, {})
+    assert.equal(code, 0)
+    assert.deepEqual(
+      lines.map((line) => line.split(' — ')[0]),
+      ['skipped: vonage-sms-verified-send'],
+    )
+    assert.equal(lines.join('\n').includes('vonage_test_helper_secret'), false)
+    const missingTo: string[] = []
+    console.log = (message?: unknown) => {
+      missingTo.push(String(message ?? ''))
+    }
+    const missingToCode = await runSuite(
+      { providers: ['vonage-sms'], scenarios: ['vonage-sms-verified-send'] },
+      {
+        NOTIVORA_VONAGE_API_KEY: 'vonagekey',
+        NOTIVORA_VONAGE_API_SECRET: 'vonage_test_secret',
+        NOTIVORA_VONAGE_SMS_FROM: 'NotiVora',
+      },
+    )
+    assert.equal(missingToCode, 0)
+    assert.equal(missingTo[0]?.includes('NOTIVORA_PROVIDER_LIVE_VONAGE_TO'), true)
+    assert.equal(missingTo.join('\n').includes('vonage_test_secret'), false)
+    await assert.rejects(
+      () =>
+        runSuite(
+          { providers: ['vonage-sms'], scenarios: ['vonage-sms-verified-send'] },
+          {
+            NOTIVORA_VONAGE_API_KEY: 'vonagekey',
+            NOTIVORA_VONAGE_API_SECRET: 'vonage_test_secret',
+            NOTIVORA_VONAGE_SMS_FROM: 'NotiVora',
+            NOTIVORA_PROVIDER_LIVE_VONAGE_TO: '15555550199',
+          },
+        ),
+      /NOTIVORA_PROVIDER_LIVE_VONAGE_TO is present but invalid/,
+    )
+    await assert.rejects(
+      () =>
+        runSuite(
+          { providers: ['vonage-sms'], scenarios: ['vonage-sms-verified-send'] },
+          {
+            NOTIVORA_VONAGE_API_KEY: 'vonagekey',
+            NOTIVORA_VONAGE_API_SECRET: 'short',
+            NOTIVORA_VONAGE_SMS_FROM: 'NotiVora',
+            NOTIVORA_PROVIDER_LIVE_VONAGE_TO: FAKE_VONAGE_TO,
+          },
+        ),
+      /NOTIVORA_VONAGE_API_SECRET is present but invalid/,
+    )
   } finally {
     console.log = originalLog
     globalThis.fetch = originalFetch
@@ -1170,6 +1265,58 @@ test('provider live safety helpers refuse bad destinations and redact secrets', 
     { host: 'sandbox.smtp.mailtrap.io', port: 2525, secure: false },
   )
   assert.equal(
+    invalidSecretReason({ NOTIVORA_PROVIDER_LIVE_VONAGE_TO: '15555550199' }, ['NOTIVORA_PROVIDER_LIVE_VONAGE_TO']),
+    'NOTIVORA_PROVIDER_LIVE_VONAGE_TO is present but invalid',
+  )
+  assert.throws(() => assertVonageLiveDestination('+15555550100', FAKE_VONAGE_TO), /allowlist/)
+  assertVonageLiveDestination(FAKE_VONAGE_TO, FAKE_VONAGE_TO)
+  const vonagePost = {
+    method: 'POST',
+    headers: {
+      authorization: 'Basic dGVzdA==',
+      'content-type': 'application/x-www-form-urlencoded',
+    },
+    body: new URLSearchParams({ from: 'NotiVora', to: '15555550199', text: vonageSmsLiveBody('abc123') }).toString(),
+  }
+  assert.throws(
+    () =>
+      assertVonageSmsPost(
+        'https://rest.nexmo.com/sms/json',
+        { ...vonagePost, body: new URLSearchParams({ from: 'NotiVora', to: '15555550100', text: vonageSmsLiveBody('abc123') }).toString() },
+        FAKE_VONAGE_TO,
+        vonageSmsLiveBody('abc123'),
+      ),
+    /allowlist/,
+  )
+  assert.throws(
+    () => assertVonageSmsPost('https://example.com/sms/json', vonagePost, FAKE_VONAGE_TO, vonageSmsLiveBody('abc123')),
+    /SMS JSON API/,
+  )
+  assertVonageSmsPost('https://rest.nexmo.com/sms/json', vonagePost, FAKE_VONAGE_TO, vonageSmsLiveBody('abc123'))
+  assert.equal(isVonageLiveMessageId('34000000077DC588'), true)
+  assert.equal(isVonageLiveMessageId('aaaaaaaa-bbbb-cccc-dddd-0123456789ab'), true)
+  assert.equal(isVonageLiveMessageId('vonage_1'), false)
+  assert.equal(
+    await vonageSmsAcceptedId(
+      new Response(
+        JSON.stringify({
+          messages: [{ status: '0', 'message-id': 'aaaaaaaa-bbbb-cccc-dddd-0123456789ab' }],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      ),
+    ),
+    'aaaaaaaa-bbbb-cccc-dddd-0123456789ab',
+  )
+  assert.equal(
+    await vonageSmsAcceptedId(
+      new Response(JSON.stringify({ messages: [{ status: '9', 'message-id': 'aaaaaaaa-bbbb-cccc-dddd-0123456789ab' }] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      }),
+    ),
+    '',
+  )
+  assert.equal(
     invalidSecretReason({ NOTIVORA_SES_ACCESS_KEY_ID: 'not-an-access-key' }, ['NOTIVORA_SES_ACCESS_KEY_ID']),
     'NOTIVORA_SES_ACCESS_KEY_ID is present but invalid',
   )
@@ -1239,6 +1386,22 @@ test('provider live safety helpers refuse bad destinations and redact secrets', 
     assert.equal(smtpMarkdown.includes('secret-smtp-do-not-leak'), false)
     assert.equal(smtpJson.includes('smtp://user:'), false)
     assert.equal(smtpMarkdown.includes('smtp://user:'), false)
+    writeReport(
+      join(dir, 'vonage.json'),
+      [{
+        id: 'vonage-sms-verified-send',
+        provider: 'vonage-sms',
+        status: 'failed',
+        reason: 'Vonage did not accept the send (vonage_live_secret_do_not_leak)',
+        durationMs: 1,
+        requestIds: ['vonage_live_secret_do_not_leak'],
+      }],
+      ['vonage_live_secret_do_not_leak'],
+    )
+    const vonageJson = readFileSync(join(dir, 'vonage.json'), 'utf8')
+    const vonageMarkdown = readFileSync(join(dir, 'vonage.md'), 'utf8')
+    assert.equal(vonageJson.includes('vonage_live_secret_do_not_leak'), false)
+    assert.equal(vonageMarkdown.includes('vonage_live_secret_do_not_leak'), false)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
