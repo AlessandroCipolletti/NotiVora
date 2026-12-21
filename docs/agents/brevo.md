@@ -35,7 +35,7 @@ await notifications.send({
 })
 ```
 
-Tests pass a fake `fetch` to `createNotivora`. They never open a socket. The inbox preset does not require `NOTIVORA_BREVO_API_KEY`.
+Tests pass a fake `fetch` to `createNotivora`. They never open a socket. The maintainer live suite is separate. `providerLive` is the real API claim, and it stays `skipped` until a later run exists. The inbox preset does not require `NOTIVORA_BREVO_API_KEY`.
 
 ## Configure
 

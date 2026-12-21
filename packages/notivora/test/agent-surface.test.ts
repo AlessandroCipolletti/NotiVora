@@ -121,6 +121,7 @@ test('mcp tools are diagnostic and omit a planted secret', async () => {
     },
   )
   const manifest = await callMcpTool('manifest_lookup', {}, { env })
+  assert.equal(JSON.stringify(manifest).includes('providerLive'), true)
   const features = await callMcpTool('feature_lookup', { featureId: 'resend' }, { env })
   for (const result of [doctor, manifest, features]) {
     const serialized = JSON.stringify(result)

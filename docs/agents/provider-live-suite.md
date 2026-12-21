@@ -1,0 +1,93 @@
+# Provider live suite
+
+This suite calls real provider APIs. It is not part of `pnpm test`, `pnpm run ci`, or `pnpm run verify`. Host tests keep using `createNotivoraForTests`. The agent does not create the provider accounts or store the keys.
+
+`tested` in `capabilities.json` is the fake suite. `providerLive` is the real API path. Read both. A skipped live path is not a fake-suite failure. A skipped GitHub job is not a passed live call. Do not say every provider was live-tested.
+
+## Run
+
+Put the provider secrets in the environment, or in a gitignored `.env` at the repository root. The command does not print a key, webhook URL, SMTP URL, bot token, or VAPID private key. It does not read `.env.release.local`.
+
+```bash
+pnpm run test:providers
+```
+
+Filters:
+
+- `--provider <id>` and `--scenario <id>` can be repeated
+- `--report <path>` writes a JSON report and a Markdown summary beside it
+
+Missing secrets skip that scenario and exit 0 when every selected scenario skipped. A present but invalid secret fails. The workflow in `.github/workflows/provider-live.yml` runs on a push to `main` or `master`, once a month, and on manual dispatch. It does not run on pull requests. Secrets live in the GitHub Environment `provider-live`. Each phase 1 job runs only that provider's phase 1 scenarios and writes a report. A missing secret skips those scenarios. A skipped job is not a passed live call.
+
+## Report
+
+Each entry is one scenario: `passed`, `failed`, or `skipped`, plus the reason, duration, and provider request ids. The report has no request bodies and no secrets.
+
+## Catalog
+
+`providerLive` is generated from `packages/notivora/test-providers/catalog.ts`. A scenario with a skip reason does not count as live coverage.
+
+Phase 1 paths, all skipped until a later step lands the scenario and a real run exists:
+
+- `resend-send-delivered`, `resend-send-bounced`, `resend-send-complained`
+- `ses-simulator-success`, `ses-simulator-bounce`
+- `twilio-sms-test-credentials-success`, `twilio-sms-test-credentials-invalid-to`
+- `brevo-sandbox-template-send`
+- `slack-incoming-webhook-send`
+- `discord-webhook-send`
+
+Phase 2 paths, skipped until those steps:
+
+- `smtp-capture-send`
+- `vonage-sms-verified-send`
+- `telegram-getme-and-send`
+- `web-push-stored-subscription`
+- `resend-inbound-signed`
+- `ses-sns-signed`
+
+Never claimed:
+
+- `twilio-whatsapp` — sandbox needs a phone join, a 3-day session, and approved templates
+- `twilio-sms-live-delivery` — needs a real handset and a public webhook
+- `production-inbox-or-phone` — never claimed
+
+## Env keys
+
+Phase 1:
+
+- Resend: `NOTIVORA_RESEND_API_KEY`, `NOTIVORA_EMAIL_FROM`
+- SES: `NOTIVORA_SES_REGION`, `NOTIVORA_SES_ACCESS_KEY_ID`, `NOTIVORA_SES_SECRET_ACCESS_KEY`, `NOTIVORA_EMAIL_FROM`
+- Twilio SMS test credentials: `NOTIVORA_TWILIO_ACCOUNT_SID`, `NOTIVORA_TWILIO_AUTH_TOKEN`, `NOTIVORA_TWILIO_SMS_FROM`, `NOTIVORA_PROVIDER_LIVE_TWILIO_TEST=1`
+- Brevo: `NOTIVORA_BREVO_API_KEY`, `NOTIVORA_EMAIL_FROM`, `NOTIVORA_PROVIDER_LIVE_BREVO_TEMPLATE_ID`
+- Slack: `NOTIVORA_PROVIDER_LIVE_SLACK_WEBHOOK_URL`
+- Discord: `NOTIVORA_PROVIDER_LIVE_DISCORD_WEBHOOK_URL`
+
+Phase 2:
+
+- SMTP: `NOTIVORA_PROVIDER_LIVE_SMTP_URL`, `NOTIVORA_EMAIL_FROM`, `NOTIVORA_PROVIDER_LIVE_SMTP_TO`
+- Vonage: `NOTIVORA_VONAGE_API_KEY`, `NOTIVORA_VONAGE_API_SECRET`, `NOTIVORA_VONAGE_SMS_FROM`, `NOTIVORA_PROVIDER_LIVE_VONAGE_TO`
+- Telegram: `NOTIVORA_TELEGRAM_BOT_TOKEN`, `NOTIVORA_TELEGRAM_BOT_USERNAME`, `NOTIVORA_TELEGRAM_WEBHOOK_SECRET`, `NOTIVORA_PROVIDER_LIVE_TELEGRAM_CHAT_ID`
+- Web Push: `NOTIVORA_VAPID_PUBLIC_KEY`, `NOTIVORA_VAPID_PRIVATE_KEY`, `NOTIVORA_VAPID_SUBJECT`, `NOTIVORA_PROVIDER_LIVE_WEB_PUSH_SUBSCRIPTION`
+- Resend inbound and SES SNS: the send secrets plus `NOTIVORA_PROVIDER_LIVE_PUBLIC_BASE_URL`
+
+## Destination allowlists
+
+- Resend: `delivered+<run>@resend.dev`, `bounced+<run>@resend.dev`, `complained+<run>@resend.dev`
+- SES: `success@simulator.amazonses.com`, `bounce@simulator.amazonses.com`
+- Twilio SMS test credentials: magic numbers such as `+15005550006` and `+15005550001`
+- Brevo sandbox: a dedicated test recipient; the suite fetch wrapper adds `X-Sib-Sandbox: drop`
+- Slack: `https://hooks.slack.com/`
+- Discord: an `https` Discord webhook host
+
+The suite refuses a destination that is not on that scenario's allowlist.
+
+## Fake and live parity
+
+When a later step lands a scenario, the same public `send` path runs on the existing fake and on the live provider. Fake success plus live failure is a product or fake bug.
+
+## What is never claimed
+
+- Production delivery to an arbitrary inbox or phone
+- WhatsApp live send
+- Twilio live SMS delivery or inbound
+- A skipped path as if it had been live-tested

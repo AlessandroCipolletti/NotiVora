@@ -24,7 +24,7 @@ await notifications.send({
 })
 ```
 
-Tests pass a fake `fetch` to `createNotivora`. They never open a socket. Preset `inbox` does not require Vonage env.
+Tests pass a fake `fetch` to `createNotivora`. They never open a socket. The maintainer live suite is separate. `providerLive` is `skipped` until a verified-number run exists. Preset `inbox` does not require Vonage env.
 
 ## Configure
 

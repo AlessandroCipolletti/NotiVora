@@ -20,6 +20,7 @@ const REQUIRED_LLMS_LINKS = [
   'docs/agents/coexistence-payvora.md',
   'docs/agents/coexistence-filevora.md',
   'docs/agents/coexistence-genvora.md',
+  'docs/agents/provider-live-suite.md',
 ]
 
 const REQUIRED_ADRS = [
@@ -38,6 +39,7 @@ const REQUIRED_ADRS = [
   'adr/0012-runtime-config.md',
   'adr/0013-deployment-modes.md',
   'adr/0014-install-env-keys.md',
+  'adr/0015-provider-live-suite.md',
 ]
 
 const REQUIRED_LLMS_PHRASES = [
@@ -67,6 +69,8 @@ const REQUIRED_LLMS_PHRASES = [
   'Do not call a provider from the host.',
   'Do not loop `send` for members.',
   'Do not mark a feature tested in the host app.',
+  '`tested` is the fake suite. `providerLive` is the real API path.',
+  'A skipped live path is not a fake-suite failure.',
 ]
 
 const TESTED_ALLOWLIST = {
@@ -809,6 +813,15 @@ if (!skill.includes('`product`') || !skill.includes('`workspace`') || !skill.inc
 if (!skill.includes('Features marked tested in capabilities.json are tested')) {
   fail('the skill must say that features marked tested in capabilities.json are tested.')
 }
+if (!skill.includes('providerLive') || !skill.includes('createNotivoraForTests')) {
+  fail('the skill must tell an agent to read providerLive and to keep host tests on createNotivoraForTests.')
+}
+if (!skill.includes('Do not claim production delivery, WhatsApp live send, or a skipped provider path')) {
+  fail('the skill must not claim production delivery, WhatsApp live send, or a skipped provider path.')
+}
+if (!skill.includes('A `providerLive` value that starts with `skipped` is not live coverage')) {
+  fail('the skill must say that a skipped providerLive value is not live coverage.')
+}
 if (!skill.includes('## Present and not tested')) {
   fail('the skill must keep untested combinations under Present and not tested.')
 }
@@ -976,6 +989,8 @@ for (const phrase of [
   'Per-user Slack OAuth',
   'Live progress streams',
   'Classic inbox is in scope and is the `inbox` preset.',
+  'Verified with a live provider API',
+  'Still unverified',
 ]) {
   if (!limitations.includes(phrase)) fail(`limitations.md must contain: ${phrase}`)
 }
@@ -1036,4 +1051,97 @@ for (const preset of TESTED_PRESETS) {
 }
 if (!Array.isArray(pkgJson.files) || !pkgJson.files.includes('llms.txt')) {
   fail('the npm package must ship llms.txt.')
+}
+
+if (!existsSync(path.join(root, 'docs/agents/provider-live-suite.md'))) {
+  fail('docs/agents/provider-live-suite.md is missing.')
+}
+if (capabilitiesPkg.providerLiveSuite !== 'present' && capabilitiesPkg.providerLiveSuite !== 'tested') {
+  fail('providerLiveSuite must be present or tested.')
+}
+if (capabilitiesPkg.providerLiveSuite === 'tested') {
+  fail('providerLiveSuite stays present until the phase 1 catalog test passes.')
+}
+const catalogText = readFileSync(path.join(root, 'packages/notivora/test-providers/catalog.ts'), 'utf8')
+const laterMatch = catalogText.match(/const LATER = '([^']+)'/)
+if (!laterMatch) fail('catalog.ts must keep the later-step skip reason.')
+const catalogIds = [...catalogText.matchAll(/id: '([^']+)'/g)].map((match) => match[1])
+if (!capabilitiesPkg.providerLive || typeof capabilitiesPkg.providerLive !== 'object') {
+  fail('capabilities.json must contain providerLive.')
+}
+for (const id of catalogIds) {
+  const claim = capabilitiesPkg.providerLive[id]
+  if (typeof claim !== 'string' || claim.trim() === '') {
+    fail(`providerLive is missing ${id}.`)
+  }
+  if (claim === 'tested') {
+    fail(`providerLive.${id} must stay skipped until a later step records a real run.`)
+  }
+  if (!claim.startsWith('skipped: ')) {
+    fail(`providerLive.${id} must be skipped: <reason>.`)
+  }
+  const block = catalogText.split(`id: '${id}'`)[1] ?? ''
+  const reasonMatch = block.match(/skipReason: (?:LATER|'([^']+)')/)
+  const reason = reasonMatch?.[1] ?? laterMatch[1]
+  if (claim !== `skipped: ${reason}`) {
+    fail(`providerLive.${id} must match the catalog skip reason.`)
+  }
+  if (!limitations.includes(id) && !limitations.includes(`\`${id}\``)) {
+    fail(`limitations.md must list unverified path ${id}.`)
+  }
+}
+const liveSuitePage = readFileSync(path.join(root, 'docs/agents/provider-live-suite.md'), 'utf8')
+if (!liveSuitePage.includes('providerLive') || !liveSuitePage.includes('tested')) {
+  fail('the live-suite page must distinguish tested from providerLive.')
+}
+if (!llmsFull.includes('docs/agents/provider-live-suite.md')) {
+  fail('llms-full.txt must link docs/agents/provider-live-suite.md.')
+}
+if (!llmsFull.includes('`tested` is the fake suite')) {
+  fail('llms-full.txt must say that tested is the fake suite.')
+}
+const providerPages = [
+  'docs/agents/resend.md',
+  'docs/agents/ses.md',
+  'docs/agents/brevo.md',
+  'docs/agents/twilio-sms.md',
+  'docs/agents/slack.md',
+  'docs/agents/discord.md',
+  'docs/agents/smtp.md',
+  'docs/agents/vonage-sms.md',
+  'docs/agents/telegram.md',
+  'docs/agents/whatsapp.md',
+  'docs/agents/web-push.md',
+]
+for (const relativePath of providerPages) {
+  const page = readFileSync(path.join(root, relativePath), 'utf8')
+  if (!page.includes('providerLive')) fail(`${relativePath} must mention providerLive.`)
+  if (!page.includes('`skipped`')) fail(`${relativePath} must say providerLive stays skipped until a later run exists.`)
+  if (/providerLive[^\n]*\btested\b/i.test(page) || /live-tested/i.test(page)) {
+    fail(`${relativePath} must not claim a live path that the catalog marks skipped.`)
+  }
+}
+if (!capabilitiesPkg.notes?.some((note) => note.includes('A skipped GitHub job is not a passed live call'))) {
+  fail('capabilities notes must say that a skipped GitHub job is not a passed live call.')
+}
+const cliPage = readFileSync(path.join(root, 'docs/reference/cli.md'), 'utf8')
+if (!cliPage.includes('providerLive')) fail('docs/reference/cli.md must mention providerLive.')
+const workflowPath = path.join(root, '.github/workflows/provider-live.yml')
+if (!existsSync(workflowPath)) fail('.github/workflows/provider-live.yml is missing.')
+const workflow = readFileSync(workflowPath, 'utf8')
+if (workflow.includes('pull_request')) fail('provider-live.yml must not run on pull requests.')
+if (!workflow.includes('environment: provider-live')) fail('provider-live.yml must use the provider-live environment.')
+if (workflow.includes('pnpm add')) fail('provider-live.yml must not mutate the lockfile with pnpm add.')
+for (const phrase of [
+  'resend-send-delivered',
+  'ses-simulator-success',
+  'twilio-sms-test-credentials-success',
+  'brevo-sandbox-template-send',
+  'slack-incoming-webhook-send',
+  'discord-webhook-send',
+]) {
+  if (!workflow.includes(phrase)) fail(`provider-live.yml must pin phase 1 scenario ${phrase}.`)
+}
+if (workflow.includes('resend-inbound-signed') || workflow.includes('ses-sns-signed') || workflow.includes('twilio-sms-live-delivery')) {
+  fail('provider-live.yml must not run phase 2 or never-claimed paths in the phase 1 jobs.')
 }

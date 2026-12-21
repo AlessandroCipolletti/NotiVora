@@ -33,6 +33,8 @@ A signed inbound sets `session_expires_at` to now plus 24 hours on that subject'
 
 `notifications.media.fetch(inboundId)` loads the pointer, requests the bytes from Twilio with the workspace auth token when the notification has a tenant, and returns them to the host. The media URL must be an `https` Twilio host. The database, logs, doctor JSON, and MCP output must not contain those bytes.
 
+Tests pass a fake `fetch` to `createNotivora`. They never open a socket. The maintainer live suite is separate. `providerLive` is `skipped` because the WhatsApp sandbox needs a phone join, a 3-day session, and approved templates.
+
 ## Configure
 
 - Feature id: `twilio-whatsapp`

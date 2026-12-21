@@ -27,3 +27,26 @@ NotiVora is a library inside the host application. These are non-goals:
 - Slack thread correlation. Incoming webhooks do not return a message timestamp, so Slack replies use the single open window.
 
 Classic inbox is in scope and is the `inbox` preset.
+
+## Verified with a live provider API
+
+None yet. `providerLiveSuite` is `present`. Every `providerLive` path is skipped.
+
+## Still unverified
+
+- `resend-send-delivered`, `resend-send-bounced`, `resend-send-complained`
+- `ses-simulator-success`, `ses-simulator-bounce`
+- `twilio-sms-test-credentials-success`, `twilio-sms-test-credentials-invalid-to`
+- `brevo-sandbox-template-send`
+- `slack-incoming-webhook-send`
+- `discord-webhook-send`
+- `smtp-capture-send`
+- `vonage-sms-verified-send`
+- `telegram-getme-and-send`
+- `web-push-stored-subscription`
+- `resend-inbound-signed`
+- `ses-sns-signed`
+- `twilio-whatsapp`
+- `twilio-sms-live-delivery`
+- `production-inbox-or-phone`
+

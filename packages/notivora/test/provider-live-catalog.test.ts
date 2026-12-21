@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { FEATURE_IDS } from '../dist/features/ids.js'
-import { REQUIRED_PATHS, scenarios } from '../test-providers-dist/catalog.js'
+import { REQUIRED_PATHS, providerLiveMap, scenarios } from '../test-providers-dist/catalog.js'
 import { writeReport } from '../test-providers-dist/report.js'
 import { parseFlags, runSuite } from '../test-providers-dist/run.js'
 import { assertAllowlistedDestination, invalidSecretReason, redact } from '../test-providers-dist/safety.js'
@@ -27,6 +27,25 @@ test('provider live catalog lists every required path once', () => {
       assert.equal(FEATURES.has(feature), true, `${scenario.id} names unknown feature ${feature}`)
     }
   }
+})
+
+test('providerLive map is generated from the catalog and stays skipped', () => {
+  const expected = providerLiveMap()
+  const docs = JSON.parse(readFileSync(new URL('../../../docs/agents/capabilities.json', import.meta.url), 'utf8')) as {
+    providerLiveSuite: string
+    providerLive: Record<string, string>
+    features: Record<string, { tested: boolean }>
+  }
+  const pkg = JSON.parse(readFileSync(new URL('../capabilities.json', import.meta.url), 'utf8')) as {
+    providerLiveSuite: string
+    providerLive: Record<string, string>
+  }
+  assert.equal(docs.providerLiveSuite, 'present')
+  assert.equal(pkg.providerLiveSuite, 'present')
+  assert.deepEqual(docs.providerLive, expected)
+  assert.deepEqual(pkg.providerLive, expected)
+  assert.equal(Object.values(expected).every((value) => value.startsWith('skipped: ')), true)
+  assert.equal(docs.features.resend?.tested, true)
 })
 
 test('provider live catalog stays skipped and does not call a provider', async () => {

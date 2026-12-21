@@ -29,7 +29,7 @@ await notifications.send({
 })
 ```
 
-Tests pass a fake `fetch` to `createNotivora`. They never open a socket. Preset `inbox` does not mount the connection routes.
+Tests pass a fake `fetch` to `createNotivora`. They never open a socket. The maintainer live suite is separate. `providerLive` is the real API claim, and it stays `skipped` until a later run exists. Preset `inbox` does not mount the connection routes.
 
 ## Configure
 

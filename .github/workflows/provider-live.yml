@@ -1,0 +1,211 @@
+name: provider-live
+
+on:
+  push:
+    branches: [main, master]
+  schedule:
+    - cron: "0 9 1 * *"
+  workflow_dispatch:
+
+concurrency:
+  group: provider-live
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  resend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: provider-live
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - name: Run Resend live scenarios
+        run: pnpm run test:providers --scenario resend-send-delivered --scenario resend-send-bounced --scenario resend-send-complained --report reports/resend.json
+        env:
+          NOTIVORA_RESEND_API_KEY: ${{ secrets.NOTIVORA_RESEND_API_KEY }}
+          NOTIVORA_EMAIL_FROM: ${{ secrets.NOTIVORA_EMAIL_FROM }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: provider-live-resend
+          path: |
+            reports/resend.json
+            reports/resend.md
+          if-no-files-found: ignore
+      - name: Publish the job summary
+        if: always()
+        run: |
+          report="reports/resend.md"
+          if [ -f "$report" ] && ! grep -E -q 're_|whsec_|hooks\.slack\.com|discord(app)?\.com/api/webhooks|smtps?://' "$report"; then
+            cat "$report" >> "$GITHUB_STEP_SUMMARY"
+          elif [ -f "$report" ]; then
+            echo "Job summary omitted because the report matched a secret shape." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "skipped: no report was written" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  ses:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: provider-live
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - name: Run SES live scenarios
+        run: pnpm run test:providers --scenario ses-simulator-success --scenario ses-simulator-bounce --report reports/ses.json
+        env:
+          NOTIVORA_SES_REGION: ${{ secrets.NOTIVORA_SES_REGION }}
+          NOTIVORA_SES_ACCESS_KEY_ID: ${{ secrets.NOTIVORA_SES_ACCESS_KEY_ID }}
+          NOTIVORA_SES_SECRET_ACCESS_KEY: ${{ secrets.NOTIVORA_SES_SECRET_ACCESS_KEY }}
+          NOTIVORA_EMAIL_FROM: ${{ secrets.NOTIVORA_EMAIL_FROM }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: provider-live-ses
+          path: |
+            reports/ses.json
+            reports/ses.md
+          if-no-files-found: ignore
+      - name: Publish the job summary
+        if: always()
+        run: |
+          report="reports/ses.md"
+          if [ -f "$report" ] && ! grep -E -q 'AKIA|ASIA|re_|whsec_|hooks\.slack\.com|discord(app)?\.com/api/webhooks|smtps?://' "$report"; then
+            cat "$report" >> "$GITHUB_STEP_SUMMARY"
+          elif [ -f "$report" ]; then
+            echo "Job summary omitted because the report matched a secret shape." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "skipped: no report was written" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  twilio-sms:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: provider-live
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - name: Run Twilio SMS test-credential scenarios
+        run: pnpm run test:providers --scenario twilio-sms-test-credentials-success --scenario twilio-sms-test-credentials-invalid-to --report reports/twilio-sms.json
+        env:
+          NOTIVORA_TWILIO_ACCOUNT_SID: ${{ secrets.NOTIVORA_TWILIO_ACCOUNT_SID }}
+          NOTIVORA_TWILIO_AUTH_TOKEN: ${{ secrets.NOTIVORA_TWILIO_AUTH_TOKEN }}
+          NOTIVORA_TWILIO_SMS_FROM: ${{ secrets.NOTIVORA_TWILIO_SMS_FROM }}
+          NOTIVORA_PROVIDER_LIVE_TWILIO_TEST: ${{ secrets.NOTIVORA_PROVIDER_LIVE_TWILIO_TEST }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: provider-live-twilio-sms
+          path: |
+            reports/twilio-sms.json
+            reports/twilio-sms.md
+          if-no-files-found: ignore
+      - name: Publish the job summary
+        if: always()
+        run: |
+          report="reports/twilio-sms.md"
+          if [ -f "$report" ] && ! grep -E -q 'AC[a-zA-Z0-9]{32}|re_|whsec_|hooks\.slack\.com|discord(app)?\.com/api/webhooks|smtps?://' "$report"; then
+            cat "$report" >> "$GITHUB_STEP_SUMMARY"
+          elif [ -f "$report" ]; then
+            echo "Job summary omitted because the report matched a secret shape." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "skipped: no report was written" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  brevo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: provider-live
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - name: Run Brevo live scenarios
+        run: pnpm run test:providers --scenario brevo-sandbox-template-send --report reports/brevo.json
+        env:
+          NOTIVORA_BREVO_API_KEY: ${{ secrets.NOTIVORA_BREVO_API_KEY }}
+          NOTIVORA_EMAIL_FROM: ${{ secrets.NOTIVORA_EMAIL_FROM }}
+          NOTIVORA_PROVIDER_LIVE_BREVO_TEMPLATE_ID: ${{ secrets.NOTIVORA_PROVIDER_LIVE_BREVO_TEMPLATE_ID }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: provider-live-brevo
+          path: |
+            reports/brevo.json
+            reports/brevo.md
+          if-no-files-found: ignore
+      - name: Publish the job summary
+        if: always()
+        run: |
+          report="reports/brevo.md"
+          if [ -f "$report" ] && ! grep -E -q 'xkeysib-|re_|whsec_|hooks\.slack\.com|discord(app)?\.com/api/webhooks|smtps?://' "$report"; then
+            cat "$report" >> "$GITHUB_STEP_SUMMARY"
+          elif [ -f "$report" ]; then
+            echo "Job summary omitted because the report matched a secret shape." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "skipped: no report was written" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  slack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: provider-live
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - name: Run Slack live scenarios
+        run: pnpm run test:providers --scenario slack-incoming-webhook-send --report reports/slack.json
+        env:
+          NOTIVORA_PROVIDER_LIVE_SLACK_WEBHOOK_URL: ${{ secrets.NOTIVORA_PROVIDER_LIVE_SLACK_WEBHOOK_URL }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: provider-live-slack
+          path: |
+            reports/slack.json
+            reports/slack.md
+          if-no-files-found: ignore
+      - name: Publish the job summary
+        if: always()
+        run: |
+          report="reports/slack.md"
+          if [ -f "$report" ] && ! grep -E -q 'hooks\.slack\.com|re_|whsec_|discord(app)?\.com/api/webhooks|smtps?://' "$report"; then
+            cat "$report" >> "$GITHUB_STEP_SUMMARY"
+          elif [ -f "$report" ]; then
+            echo "Job summary omitted because the report matched a secret shape." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "skipped: no report was written" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  discord:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: provider-live
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - name: Run Discord live scenarios
+        run: pnpm run test:providers --scenario discord-webhook-send --report reports/discord.json
+        env:
+          NOTIVORA_PROVIDER_LIVE_DISCORD_WEBHOOK_URL: ${{ secrets.NOTIVORA_PROVIDER_LIVE_DISCORD_WEBHOOK_URL }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: provider-live-discord
+          path: |
+            reports/discord.json
+            reports/discord.md
+          if-no-files-found: ignore
+      - name: Publish the job summary
+        if: always()
+        run: |
+          report="reports/discord.md"
+          if [ -f "$report" ] && ! grep -E -q 'discord(app)?\.com/api/webhooks|re_|whsec_|hooks\.slack\.com|smtps?://' "$report"; then
+            cat "$report" >> "$GITHUB_STEP_SUMMARY"
+          elif [ -f "$report" ]; then
+            echo "Job summary omitted because the report matched a secret shape." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "skipped: no report was written" >> "$GITHUB_STEP_SUMMARY"
+          fi

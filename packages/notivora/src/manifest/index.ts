@@ -10,8 +10,10 @@ export type CapabilityManifest = {
   version: string
   sdkType: string
   hostedControlPlane: string
+  providerLiveSuite?: string
   features: Record<string, { status: string; tested: boolean }>
   presets?: Record<string, { tested: boolean }>
+  providerLive?: Record<string, string>
   notes?: string[]
 }
 

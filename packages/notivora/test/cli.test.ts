@@ -302,9 +302,16 @@ test('init --features dry-run prints the selected env keys', () => {
 test('manifest --json prints capabilities.json', () => {
   const result = run(['manifest', '--json'])
   assert.equal(result.status, 0)
-  const manifest = JSON.parse(result.stdout) as { name: string; hostedControlPlane: string }
+  const manifest = JSON.parse(result.stdout) as {
+    name: string
+    hostedControlPlane: string
+    providerLiveSuite: string
+    providerLive: Record<string, string>
+  }
   assert.equal(manifest.name, 'notivora')
   assert.equal(manifest.hostedControlPlane, 'unsupported')
+  assert.equal(manifest.providerLiveSuite, 'present')
+  assert.equal(Object.values(manifest.providerLive).every((value) => value.startsWith('skipped: ')), true)
 })
 
 test('features enable resend --apply migrates new tables and prints the env line', () => {

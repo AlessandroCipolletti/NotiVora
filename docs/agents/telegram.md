@@ -32,7 +32,7 @@ await notifications.send({
 })
 ```
 
-Tests pass a fake `fetch` to `createNotivora`. They never open a socket. Preset `inbox` does not mount the Telegram link or webhook routes.
+Tests pass a fake `fetch` to `createNotivora`. They never open a socket. The maintainer live suite is separate. `providerLive` is `skipped` until a known-chat run exists. Preset `inbox` does not mount the Telegram link or webhook routes.
 
 ## Configure
 

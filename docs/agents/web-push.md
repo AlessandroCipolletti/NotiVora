@@ -10,7 +10,7 @@ The host page calls `Notification.requestPermission`, then `registration.pushMan
 
 `GET /notivora/endpoints` omits the endpoint URL and the keys. See [connections](connections.md).
 
-Channel `web_push` uses the unrevoked subscription. No row skips that channel with `ADDRESS_MISSING` and continues other channels. The push payload is `{ title, body }`. HTTP 2xx marks the delivery `sent`. HTTP 4xx marks `failed`. HTTP 5xx or a thrown fetch retries with the dispatch backoff. HTTP 404 or 410 revokes that subscription, and a later send skips with `ADDRESS_MISSING`. Tests replace the HTTP send with a fake that records the endpoint host only. They never open a socket to a push service.
+Channel `web_push` uses the unrevoked subscription. No row skips that channel with `ADDRESS_MISSING` and continues other channels. The push payload is `{ title, body }`. HTTP 2xx marks the delivery `sent`. HTTP 4xx marks `failed`. HTTP 5xx or a thrown fetch retries with the dispatch backoff. HTTP 404 or 410 revokes that subscription, and a later send skips with `ADDRESS_MISSING`. Tests replace the HTTP send with a fake that records the endpoint host only. They never open a socket to a push service. The maintainer live suite is separate. `providerLive` is `skipped` until a stored-subscription run exists.
 
 Read `NOTIVORA_VAPID_PUBLIC_KEY`, `NOTIVORA_VAPID_PRIVATE_KEY`, and `NOTIVORA_VAPID_SUBJECT` from the install secret, then the environment. `NOTIVORA_VAPID_SUBJECT` is a `mailto:`. Doctor `vapidConfigured` is true when all three are set. Never print the private key. Never return a VAPID value from config or doctor. A missing credential fails with `PROVIDER_NOT_CONFIGURED`.
 

@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "sdkType": "notivora",
   "hostedControlPlane": "unsupported",
+  "providerLiveSuite": "present",
   "features": {
     "in-app": {
       "status": "present",
@@ -97,8 +98,30 @@
       "tested": false
     }
   },
+  "providerLive": {
+    "resend-send-delivered": "skipped: live scenario lands in a later step",
+    "resend-send-bounced": "skipped: live scenario lands in a later step",
+    "resend-send-complained": "skipped: live scenario lands in a later step",
+    "ses-simulator-success": "skipped: live scenario lands in a later step",
+    "ses-simulator-bounce": "skipped: live scenario lands in a later step",
+    "twilio-sms-test-credentials-success": "skipped: live scenario lands in a later step",
+    "twilio-sms-test-credentials-invalid-to": "skipped: live scenario lands in a later step",
+    "brevo-sandbox-template-send": "skipped: live scenario lands in a later step",
+    "slack-incoming-webhook-send": "skipped: live scenario lands in a later step",
+    "discord-webhook-send": "skipped: live scenario lands in a later step",
+    "smtp-capture-send": "skipped: live scenario lands in a later step",
+    "vonage-sms-verified-send": "skipped: live scenario lands in a later step",
+    "telegram-getme-and-send": "skipped: live scenario lands in a later step",
+    "web-push-stored-subscription": "skipped: live scenario lands in a later step",
+    "resend-inbound-signed": "skipped: live scenario lands in a later step",
+    "ses-sns-signed": "skipped: live scenario lands in a later step",
+    "twilio-whatsapp": "skipped: sandbox needs a phone join, a 3-day session, and approved templates",
+    "twilio-sms-live-delivery": "skipped: needs a real handset and a public webhook",
+    "production-inbox-or-phone": "skipped: never claimed"
+  },
   "notes": [
     "Presets inbox, transactional-email, product, workspace, and interactive are tested. Features marked tested in capabilities.json are tested. Preset all is present and not tested.",
-    "GitHub Actions workflow ci.yml runs pnpm run ci on every push and pull request to main or master; it does not run tests. Husky pre-commit runs the same pnpm run ci locally. Use pnpm run verify before opening a pull request. monthly.yml runs pnpm run verify on a schedule."
+    "GitHub Actions workflow ci.yml runs pnpm run ci on every push and pull request to main or master; it does not run tests. Husky pre-commit runs the same pnpm run ci locally. Use pnpm run verify before opening a pull request. monthly.yml runs pnpm run verify on a schedule.",
+    "Read tested with providerLive. tested is the fake suite. providerLive is the real API path. A skipped live path is not a fake-suite failure. A skipped GitHub job is not a passed live call."
   ]
 }

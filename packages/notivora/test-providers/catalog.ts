@@ -15,6 +15,15 @@ export interface Scenario {
   run: () => Promise<ScenarioRunResult>
 }
 
+export function providerLiveMap(rows: readonly Scenario[] = scenarios): Record<string, string> {
+  const map: Record<string, string> = {}
+  for (const row of rows) {
+    const reason = row.skipReason?.trim() ?? ''
+    map[row.id] = reason ? `skipped: ${reason}` : 'tested'
+  }
+  return map
+}
+
 export const REQUIRED_PATHS = [
   'resend-send-delivered',
   'resend-send-bounced',

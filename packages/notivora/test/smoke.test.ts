@@ -24,6 +24,8 @@ test('readManifest returns the notivora capability file', () => {
   const manifest = readManifest()
   assert.equal(manifest.name, 'notivora')
   assert.equal(manifest.hostedControlPlane, 'unsupported')
+  assert.equal(manifest.providerLiveSuite, 'present')
+  assert.equal(typeof manifest.providerLive?.['resend-send-delivered'], 'string')
 })
 
 const cli = path.join(path.dirname(fileURLToPath(import.meta.url)), '../bin/notivora.js')

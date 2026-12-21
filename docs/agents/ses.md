@@ -32,7 +32,7 @@ await notifications.send({
 })
 ```
 
-Tests inject a fake client. They never call AWS.
+Tests inject a fake client. They never call AWS. The maintainer live suite is separate. `providerLive` is the real API claim, and it stays `skipped` until a later run exists.
 
 ## Configure
 
