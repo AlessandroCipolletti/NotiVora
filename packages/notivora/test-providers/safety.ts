@@ -63,6 +63,7 @@ export function redact(text: string, secrets: readonly string[] = []): string {
   }
   return next
     .replace(/\bre_[A-Za-z0-9_]+/g, '[redacted]')
+    .replace(/\bxkeysib-[A-Za-z0-9_-]+/g, '[redacted]')
     .replace(/\bAC[a-zA-Z0-9]{32}\b/g, '[redacted]')
     .replace(/https:\/\/hooks\.slack\.com\/[^\s"'\\]+/gi, 'https://hooks.slack.com/[redacted]')
     .replace(/https?:\/\/(?:(?:canary|ptb)\.)?discord(?:app)?\.com\/api\/webhooks\/[^\s"'\\]+/gi, 'https://discord.com/api/webhooks/[redacted]')
@@ -93,6 +94,12 @@ export function assertTwilioMagicDestination(value: string, kind: 'success' | 'i
 export function assertTwilioMagicFrom(value: string): void {
   if (value !== '+15005550006') {
     throw new Error('refusing a Twilio From number that is not the test magic number')
+  }
+}
+
+export function assertBrevoLiveDestination(value: string): void {
+  if (!/^notivora-live\+[A-Za-z0-9]+@example\.com$/.test(value)) {
+    throw new Error('refusing a destination that is not on the scenario allowlist')
   }
 }
 
@@ -178,6 +185,10 @@ export function invalidSecretReason(env: NodeJS.ProcessEnv, keys: readonly strin
   const publicBase = envValue(env, 'NOTIVORA_PROVIDER_LIVE_PUBLIC_BASE_URL')
   if (check('NOTIVORA_PROVIDER_LIVE_PUBLIC_BASE_URL') && publicBase && !publicBase.startsWith('https://')) {
     return 'NOTIVORA_PROVIDER_LIVE_PUBLIC_BASE_URL is present but invalid'
+  }
+  const brevoKey = envValue(env, 'NOTIVORA_BREVO_API_KEY')
+  if (check('NOTIVORA_BREVO_API_KEY') && brevoKey && !brevoKey.startsWith('xkeysib-')) {
+    return 'NOTIVORA_BREVO_API_KEY is present but invalid'
   }
   const brevoTemplate = envValue(env, 'NOTIVORA_PROVIDER_LIVE_BREVO_TEMPLATE_ID')
   if (check('NOTIVORA_PROVIDER_LIVE_BREVO_TEMPLATE_ID') && brevoTemplate && !/^[1-9][0-9]*$/.test(brevoTemplate)) {

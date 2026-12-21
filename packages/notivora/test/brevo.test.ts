@@ -82,6 +82,8 @@ test('a provider template posts templateId and params and does not post htmlCont
   assert.equal(brevo.requests.length, 1)
   assert.equal(brevo.requests[0]?.url, 'https://api.brevo.com/v3/smtp/email')
   assert.equal(brevo.requests[0]?.apiKey, 'brevo_test_helper')
+  assert.equal(brevo.requests[0]?.sandbox, null)
+  assert.equal('headers' in (brevo.requests[0]?.body ?? {}), false)
   assert.equal(brevo.requests[0]?.body.templateId, 12)
   assert.deepEqual(brevo.requests[0]?.body.params, { invoiceId: 'inv_1' })
   assert.equal('htmlContent' in (brevo.requests[0]?.body ?? {}), false)

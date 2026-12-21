@@ -125,10 +125,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
       - name: Run Brevo live scenarios
-        run: pnpm run test:providers --scenario brevo-sandbox-template-send --report reports/brevo.json
+        run: pnpm run test:providers --provider brevo --scenario brevo-sandbox-template-send --report reports/brevo.json
         env:
           NOTIVORA_BREVO_API_KEY: ${{ secrets.NOTIVORA_BREVO_API_KEY }}
           NOTIVORA_EMAIL_FROM: ${{ secrets.NOTIVORA_EMAIL_FROM }}
+          NOTIVORA_EMAIL_FROM_NAME: ${{ secrets.NOTIVORA_EMAIL_FROM_NAME }}
           NOTIVORA_PROVIDER_LIVE_BREVO_TEMPLATE_ID: ${{ secrets.NOTIVORA_PROVIDER_LIVE_BREVO_TEMPLATE_ID }}
       - uses: actions/upload-artifact@v4
         if: always()

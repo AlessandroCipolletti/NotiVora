@@ -119,6 +119,7 @@ export interface BrevoCapture {
   requests: Array<{
     url: string
     apiKey: string | null
+    sandbox: string | null
     body: Record<string, unknown>
   }>
 }
@@ -391,6 +392,7 @@ export function createBrevoFakeFetch(options?: {
       requests.push({
         url,
         apiKey: headers.get('api-key'),
+        sandbox: headers.get('x-sib-sandbox'),
         body: parsed,
       })
       const status = options?.status ?? 200

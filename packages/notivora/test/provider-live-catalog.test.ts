@@ -8,7 +8,7 @@ import { FEATURE_IDS } from '../dist/features/ids.js'
 import { REQUIRED_PATHS, providerLiveMap, scenarios } from '../test-providers-dist/catalog.js'
 import { writeReport } from '../test-providers-dist/report.js'
 import { parseFlags, runSuite } from '../test-providers-dist/run.js'
-import { assertAllowlistedDestination, assertResendLiveDestination, assertSesLiveDestination, assertTwilioMagicDestination, assertTwilioMagicFrom, invalidSecretReason, redact } from '../test-providers-dist/safety.js'
+import { assertAllowlistedDestination, assertBrevoLiveDestination, assertResendLiveDestination, assertSesLiveDestination, assertTwilioMagicDestination, assertTwilioMagicFrom, invalidSecretReason, redact } from '../test-providers-dist/safety.js'
 import {
   pollLastEvent,
   resendLastEventMatches,
@@ -18,11 +18,20 @@ import {
 } from '../test-providers-dist/scenarios/resend.js'
 import { assertSesSendDestination, runSesFakeSend, sesSimulatorRecipient } from '../test-providers-dist/scenarios/ses.js'
 import { assertTwilioSmsPost, runTwilioSmsFakeSend, twilioSmsLiveAllowlist, twilioSmsLiveRecipient } from '../test-providers-dist/scenarios/twilio-sms.js'
+import {
+  FAKE_MESSAGE_ID,
+  applyBrevoSandboxHeader,
+  assertBrevoSandboxPost,
+  brevoLiveAllowlist,
+  brevoLiveRecipient,
+  runBrevoFakeSend,
+} from '../test-providers-dist/scenarios/brevo.js'
 
 const RESEND_OUTBOUND = new Set(['resend-send-delivered', 'resend-send-bounced', 'resend-send-complained'])
 const SES_SIMULATOR = new Set(['ses-simulator-success', 'ses-simulator-bounce'])
 const TWILIO_SMS = new Set(['twilio-sms-test-credentials-success', 'twilio-sms-test-credentials-invalid-to'])
-const LANDED = new Set([...RESEND_OUTBOUND, ...SES_SIMULATOR, ...TWILIO_SMS])
+const BREVO_SANDBOX = new Set(['brevo-sandbox-template-send'])
+const LANDED = new Set([...RESEND_OUTBOUND, ...SES_SIMULATOR, ...TWILIO_SMS, ...BREVO_SANDBOX])
 
 const FEATURES = new Set<string>(FEATURE_IDS)
 
@@ -63,9 +72,11 @@ test('providerLive map is generated from the catalog and stays skipped', () => {
   assert.equal(expected['resend-send-delivered'], 'skipped: live run not recorded yet')
   assert.equal(expected['ses-simulator-success'], 'skipped: live run not recorded yet')
   assert.equal(expected['twilio-sms-test-credentials-success'], 'skipped: live run not recorded yet')
+  assert.equal(expected['brevo-sandbox-template-send'], 'skipped: live run not recorded yet')
   assert.equal(docs.features.resend?.tested, true)
   assert.equal(docs.features.ses?.tested, true)
   assert.equal(docs.features['twilio-sms']?.tested, true)
+  assert.equal(docs.features.brevo?.tested, true)
 })
 
 test('provider live catalog keeps unlanded paths skipped and does not call a provider', async () => {
@@ -84,6 +95,10 @@ test('provider live catalog keeps unlanded paths skipped and does not call a pro
           const kind = scenario.id.endsWith('invalid-to') ? 'invalid-to' : 'success'
           assert.deepEqual(scenario.allowlist, twilioSmsLiveAllowlist(kind))
           assert.equal(scenario.requires.includes('NOTIVORA_PROVIDER_LIVE_TWILIO_TEST'), true)
+        }
+        if (BREVO_SANDBOX.has(scenario.id)) {
+          assert.deepEqual(scenario.allowlist, brevoLiveAllowlist())
+          assert.equal(scenario.requires.includes('NOTIVORA_PROVIDER_LIVE_BREVO_TEMPLATE_ID'), true)
         }
         continue
       }
@@ -362,6 +377,83 @@ test('provider live Twilio SMS skips with no secrets or a missing test flag', as
   )
 })
 
+test('provider live Brevo fake send stays offline and stores a messageId', async () => {
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = (async () => {
+    throw new Error('fake Brevo send must not open a network socket')
+  }) as typeof fetch
+  try {
+    const result = await runBrevoFakeSend('offlinebrevo')
+    assert.equal(result.providerMessageId, FAKE_MESSAGE_ID)
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('provider live Brevo sandbox skips with no secrets and does not open a socket', async () => {
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = (async () => {
+    throw new Error('missing Brevo secrets must not open a network socket')
+  }) as typeof fetch
+  const lines: string[] = []
+  const originalLog = console.log
+  console.log = (message?: unknown) => {
+    lines.push(String(message ?? ''))
+  }
+  try {
+    const code = await runSuite({ providers: ['brevo'], scenarios: [] }, {})
+    assert.equal(code, 0)
+    assert.deepEqual(
+      lines.map((line) => line.split(' — ')[0]),
+      ['skipped: brevo-sandbox-template-send'],
+    )
+    assert.equal(lines.join('\n').includes('xkeysib-'), false)
+    await assert.rejects(
+      () =>
+        runSuite(
+          { providers: ['brevo'], scenarios: ['brevo-sandbox-template-send'] },
+          {
+            NOTIVORA_BREVO_API_KEY: 'not-a-brevo-key',
+            NOTIVORA_EMAIL_FROM: 'suite@example.com',
+            NOTIVORA_PROVIDER_LIVE_BREVO_TEMPLATE_ID: '12',
+          },
+        ),
+      /NOTIVORA_BREVO_API_KEY is present but invalid/,
+    )
+
+    await assert.rejects(
+      () =>
+        runSuite(
+          { providers: ['brevo'], scenarios: ['brevo-sandbox-template-send'] },
+          {
+            NOTIVORA_BREVO_API_KEY: 'xkeysib-test-key',
+            NOTIVORA_EMAIL_FROM: 'suite@example.com',
+            NOTIVORA_PROVIDER_LIVE_BREVO_TEMPLATE_ID: '0',
+          },
+        ),
+      /NOTIVORA_PROVIDER_LIVE_BREVO_TEMPLATE_ID is present but invalid/,
+    )
+
+    const missingTemplate: string[] = []
+    console.log = (message?: unknown) => {
+      missingTemplate.push(String(message ?? ''))
+    }
+    const codeMissingTemplate = await runSuite(
+      { providers: ['brevo'], scenarios: ['brevo-sandbox-template-send'] },
+      {
+        NOTIVORA_BREVO_API_KEY: 'xkeysib-test-key',
+        NOTIVORA_EMAIL_FROM: 'suite@example.com',
+      },
+    )
+    assert.equal(codeMissingTemplate, 0)
+    assert.equal(missingTemplate[0]?.startsWith('skipped: brevo-sandbox-template-send'), true)
+    assert.equal(missingTemplate.join('\n').includes('NOTIVORA_PROVIDER_LIVE_BREVO_TEMPLATE_ID'), true)
+  } finally {
+    console.log = originalLog
+    globalThis.fetch = originalFetch
+  }
+})
+
 test('provider live Resend outbound skips with no secrets and does not open a socket', async () => {
   const originalFetch = globalThis.fetch
   globalThis.fetch = (async () => {
@@ -489,6 +581,80 @@ test('provider live safety helpers refuse bad destinations and redact secrets', 
     'NOTIVORA_TWILIO_ACCOUNT_SID is present but invalid',
   )
   assert.equal(redact('token twilio_test_token_value', ['twilio_test_token_value']), 'token [redacted]')
+  assert.throws(() => assertBrevoLiveDestination('user@example.com'))
+  assert.throws(() => assertBrevoLiveDestination('notivora-live+abc@customer.example'))
+  assertBrevoLiveDestination(brevoLiveRecipient('abc123'))
+  const sandboxInit = applyBrevoSandboxHeader('https://api.brevo.com/v3/smtp/email', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      to: [{ email: brevoLiveRecipient('abc123') }],
+      templateId: 12,
+      params: { run: 'abc123' },
+      headers: { 'List-Unsubscribe': '<mailto:unsubscribe@example.com>' },
+    }),
+  })
+  assert.equal(new Headers(sandboxInit.headers).get('X-Sib-Sandbox'), 'drop')
+  const sandboxBody = JSON.parse(String(sandboxInit.body)) as {
+    headers?: { 'X-Sib-Sandbox'?: string; 'List-Unsubscribe'?: string }
+  }
+  assert.equal(sandboxBody.headers?.['X-Sib-Sandbox'], 'drop')
+  assert.equal(sandboxBody.headers?.['List-Unsubscribe'], '<mailto:unsubscribe@example.com>')
+  const otherHost = applyBrevoSandboxHeader('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: { 'X-Sib-Sandbox': 'drop' },
+  })
+  assert.equal(new Headers(otherHost.headers).get('X-Sib-Sandbox'), null)
+  assert.throws(() =>
+    assertBrevoSandboxPost(
+      'https://api.brevo.com/v3/smtp/email',
+      {
+        method: 'POST',
+        headers: { 'X-Sib-Sandbox': 'drop' },
+        body: JSON.stringify({ to: [{ email: 'user@example.com' }], templateId: 12, params: { run: 'abc123' } }),
+      },
+      brevoLiveRecipient('abc123'),
+      '12',
+    ),
+  )
+  assert.throws(() =>
+    assertBrevoSandboxPost(
+      'https://api.brevo.com/v3/smtp/email',
+      {
+        method: 'POST',
+        headers: { 'X-Sib-Sandbox': 'drop' },
+        body: JSON.stringify({
+          to: [{ email: brevoLiveRecipient('abc123') }],
+          templateId: 12,
+          params: { run: 'abc123' },
+        }),
+      },
+      brevoLiveRecipient('abc123'),
+      '12',
+    ),
+  )
+  assert.throws(() =>
+    applyBrevoSandboxHeader('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      body: 'not-json',
+    }),
+  )
+  assertBrevoSandboxPost(
+    'https://api.brevo.com/v3/smtp/email',
+    sandboxInit,
+    brevoLiveRecipient('abc123'),
+    '12',
+  )
+  assert.equal(
+    readFileSync(new URL('../src/channels/brevo.ts', import.meta.url), 'utf8').includes('X-Sib-Sandbox'),
+    false,
+  )
+  assert.equal(
+    invalidSecretReason({ NOTIVORA_BREVO_API_KEY: 'not-a-brevo-key' }, ['NOTIVORA_BREVO_API_KEY']),
+    'NOTIVORA_BREVO_API_KEY is present but invalid',
+  )
+  assert.equal(redact('key xkeysib-secret-value', ['xkeysib-secret-value']), 'key [redacted]')
+  assert.equal(redact('key xkeysib-secret-value'), 'key [redacted]')
   assert.equal(
     invalidSecretReason({ NOTIVORA_SES_ACCESS_KEY_ID: 'not-an-access-key' }, ['NOTIVORA_SES_ACCESS_KEY_ID']),
     'NOTIVORA_SES_ACCESS_KEY_ID is present but invalid',

@@ -1111,6 +1111,9 @@ const liveSuitePage = readFileSync(path.join(root, 'docs/agents/provider-live-su
 if (!liveSuitePage.includes('providerLive') || !liveSuitePage.includes('tested')) {
   fail('the live-suite page must distinguish tested from providerLive.')
 }
+if (!liveSuitePage.includes('brevo-sandbox-template-send') || !liveSuitePage.includes('JSON `headers`')) {
+  fail('the live-suite page must say the Brevo sandbox drop is posted in the JSON headers object.')
+}
 if (!llmsFull.includes('docs/agents/provider-live-suite.md')) {
   fail('llms-full.txt must link docs/agents/provider-live-suite.md.')
 }
@@ -1159,6 +1162,20 @@ for (const relativePath of providerPages) {
     if (capabilitiesPkg.providerLive['twilio-sms-test-credentials-success'] !== 'tested' && !page.includes('`skipped`')) {
       fail('twilio-sms page must say providerLive stays skipped until a real run exists.')
     }
+  } else if (relativePath === 'docs/agents/brevo.md') {
+    if (!page.includes('never open a socket')) fail('brevo page must keep the fake-suite socket sentence.')
+    if (!page.includes('X-Sib-Sandbox') || !page.includes('notivora-live+<run>@example.com')) {
+      fail('brevo page must say what the live suite proves.')
+    }
+    if (!page.includes('JSON `headers`')) {
+      fail('brevo page must say the sandbox drop is also posted in the JSON headers object.')
+    }
+    if (!page.includes('does not deliver') || !page.includes('inbound')) {
+      fail('brevo page must leave delivery and inbound unclaimed.')
+    }
+    if (capabilitiesPkg.providerLive['brevo-sandbox-template-send'] !== 'tested' && !page.includes('`skipped`')) {
+      fail('brevo page must say providerLive stays skipped until a real run exists.')
+    }
   } else if (relativePath === 'docs/agents/ses.md') {
     if (!page.includes('never call AWS')) fail('ses page must keep the fake-suite AWS sentence.')
     if (!page.includes('success@simulator.amazonses.com') || !page.includes('bounce@simulator.amazonses.com')) {
@@ -1189,6 +1206,7 @@ if (workflow.includes('pnpm add')) fail('provider-live.yml must not mutate the l
 if (!workflow.includes('--provider resend')) fail('provider-live.yml must pass --provider resend.')
 if (!workflow.includes('--provider ses')) fail('provider-live.yml must pass --provider ses.')
 if (!workflow.includes('--provider twilio-sms')) fail('provider-live.yml must pass --provider twilio-sms.')
+if (!workflow.includes('--provider brevo')) fail('provider-live.yml must pass --provider brevo.')
 if (!workflow.includes('@aws-sdk/client-sesv2')) fail('provider-live.yml must install the optional SES peer.')
 for (const phrase of [
   'resend-send-delivered',

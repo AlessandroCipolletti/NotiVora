@@ -1,3 +1,4 @@
+import { brevoLiveAllowlist, runBrevoSandbox } from './scenarios/brevo.js'
 import { resendLiveAllowlist, runResendOutbound } from './scenarios/resend.js'
 import { runSesSimulator, sesSimulatorAllowlist } from './scenarios/ses.js'
 import { runTwilioSmsTestCredentials, twilioSmsLiveAllowlist } from './scenarios/twilio-sms.js'
@@ -93,6 +94,8 @@ const TWILIO_REQUIRES = [
   'NOTIVORA_PROVIDER_LIVE_TWILIO_TEST',
 ]
 const TWILIO_CLAIM = 'live run not recorded yet'
+const BREVO_REQUIRES = ['NOTIVORA_BREVO_API_KEY', 'NOTIVORA_EMAIL_FROM', 'NOTIVORA_PROVIDER_LIVE_BREVO_TEMPLATE_ID']
+const BREVO_CLAIM = 'live run not recorded yet'
 
 export const scenarios: Scenario[] = [
   {
@@ -165,15 +168,16 @@ export const scenarios: Scenario[] = [
     allowlist: twilioSmsLiveAllowlist('invalid-to'),
     run: (env) => runTwilioSmsTestCredentials('invalid-to', env),
   },
-  skipped({
+  {
     id: 'brevo-sandbox-template-send',
     provider: 'brevo',
-    features: ['brevo'],
+    features: ['brevo', 'templates'],
     tier: 'api',
-    requires: ['NOTIVORA_BREVO_API_KEY', 'NOTIVORA_EMAIL_FROM', 'NOTIVORA_PROVIDER_LIVE_BREVO_TEMPLATE_ID'],
-    skipReason: LATER,
-    allowlist: ['notivora-live+*@example.com'],
-  }),
+    requires: BREVO_REQUIRES,
+    claimSkipReason: BREVO_CLAIM,
+    allowlist: brevoLiveAllowlist(),
+    run: (env) => runBrevoSandbox(env),
+  },
   skipped({
     id: 'slack-incoming-webhook-send',
     provider: 'slack',
