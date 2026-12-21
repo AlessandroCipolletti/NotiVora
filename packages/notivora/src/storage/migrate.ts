@@ -88,13 +88,22 @@ async function recordFeature(driver: SqlDriver, featureId: string): Promise<void
   ])
 }
 
-export async function migrate(options: MigrateOptions): Promise<MigrateStatus> {
-  const selected = resolveFeatureSelection(options.features)
-  const driver = await openDriver(options.databaseUrl)
+export async function migrateResolved(databaseUrl: string, selected: readonly FeatureId[]): Promise<void> {
+  const driver = await openDriver(databaseUrl)
   try {
     await applyTables(driver, tablesFor(selected))
     await recordFeature(driver, 'core')
     for (const id of selected) await recordFeature(driver, id)
+  } finally {
+    await driver.close()
+  }
+}
+
+export async function migrate(options: MigrateOptions): Promise<MigrateStatus> {
+  const selected = resolveFeatureSelection(options.features)
+  await migrateResolved(options.databaseUrl, selected)
+  const driver = await openDriver(options.databaseUrl)
+  try {
     return await migrateStatusOn(driver, selected)
   } finally {
     await driver.close()

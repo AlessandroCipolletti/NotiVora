@@ -6,7 +6,7 @@ Mount `createNotivoraHandler({ notifications, authenticate, prefix })` on the ho
 
 Start with `notivora inspect --json`, then `notivora init --preset <name> --dry-run`, `notivora features list --json`, `notivora migrate`, and `notivora doctor --json`. `features list --json` is the route and env catalog.
 
-Runtime feature changes are described in [runtime config](runtime-config.md). The host `authenticate` callback returns `configureScope`. Workspace callback URLs come from `config.get({ tenantId }).webhookUrls`.
+Runtime feature changes are described in [runtime config](runtime-config.md). The host `authenticate` callback returns `configureScope`. Workspace callback URLs come from `config.get({ tenantId }).webhookUrls`. A personal install and a multi-workspace platform are described in [deployment modes](deployment-modes.md). The host owns events and message content. NotiVora delivers.
 
 `send` accepts `inline` or `template` plus `data`. Templates are described in [templates](templates.md). Preferences and unsubscribe are described in [preferences](preferences.md).
 

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add an install feature catalog, let a platform admin manage a workspace, and document personal and multi-workspace deployment modes.
 - Add Slack and Discord action buttons, SMS `reply 1`, `expectsReply.ttl`, `onReply` media fetch, doctor inbound URL, and disable live state.
 - Close the remaining master-plan gaps: ship `llms.txt`, implement `features enable --apply`, and mount signed Vonage, Slack, and Discord inbound webhooks.
 - Scaffold the NotiVora repository, package exports, CLI help, and agent pages. Nothing is tested yet.

@@ -108,7 +108,10 @@ function tokensFrom(input: string | readonly string[]): string[] {
   return raw.map((token) => token.trim()).filter((token) => token.length > 0)
 }
 
-export function resolveFeatureSelection(input?: string | readonly string[] | null): FeatureId[] {
+export function resolveFeatureSelection(
+  input?: string | readonly string[] | null,
+  options?: { allowProviderGroups?: boolean },
+): FeatureId[] {
   if (input === undefined || input === null) {
     throw new FeatureSelectionError(
       'FEATURES_NOT_CONFIGURED',
@@ -144,9 +147,9 @@ export function resolveFeatureSelection(input?: string | readonly string[] | nul
 
   const ids = FEATURE_IDS.filter((id) => selected.has(id))
   const email = ids.filter((id) => (EMAIL_GROUP_IDS as readonly string[]).includes(id))
-  if (email.length > 1) throw groupConflict('email', email)
+  if (!options?.allowProviderGroups && email.length > 1) throw groupConflict('email', email)
   const sms = ids.filter((id) => (SMS_GROUP_IDS as readonly string[]).includes(id))
-  if (sms.length > 1) throw groupConflict('sms', sms)
+  if (!options?.allowProviderGroups && sms.length > 1) throw groupConflict('sms', sms)
 
   for (const id of ids) {
     const feature = FEATURES[id]
@@ -163,4 +166,8 @@ export function resolveFeatureSelection(input?: string | readonly string[] | nul
     }
   }
   return ids
+}
+
+export function resolveAvailableSelection(input?: string | readonly string[] | null): FeatureId[] {
+  return resolveFeatureSelection(input, { allowProviderGroups: true })
 }

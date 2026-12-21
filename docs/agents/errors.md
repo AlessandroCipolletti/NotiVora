@@ -16,6 +16,7 @@ Every code the package throws or returns is listed here. Doctor and `config.get`
 | `DATABASE_URL_MISSING` | `NOTIVORA_DATABASE_URL` is missing. |
 | `DISABLE_APPLY_REJECTED` | `features disable --apply` is rejected. Disable does not drop tables. |
 | `FEATURE_DEPENDENCY_MISSING` | A selected feature is missing a required feature. |
+| `FEATURE_NOT_AVAILABLE` | The feature is outside the stored install catalog. |
 | `FEATURE_NOT_ENABLED` | The feature is not enabled for that workspace. |
 | `FEATURES_NOT_CONFIGURED` | No feature selection was provided. |
 | `FORBIDDEN` | The caller lacks the required `configureScope`, names another workspace, or is not an owner. |

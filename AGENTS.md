@@ -29,11 +29,12 @@ GitHub Actions: **`.github/workflows/ci.yml`** runs `pnpm run ci` on push/PR to 
 
 - `packages/notivora` is the publishable package (`notivora`). Public imports are `notivora/server`, `notivora/http`, `notivora/types`, `notivora/testing`, `notivora/manifest`, and `notivora/mcp`.
 - Env prefix is `NOTIVORA_`. Table prefix is `notivora_`.
-- Architecture choices are accepted in `adr/` (0000–0012). Change a decision with a new ADR. Do not silently edit an accepted decision.
+- Architecture choices are accepted in `adr/` (0000–0013). Change a decision with a new ADR. Do not silently edit an accepted decision.
+- A personal install may omit `tenantId`. A platform stores the offered catalog with `config.setAvailableFeatures`. A workspace selects a subset. The host owns events and `send` content. See `docs/agents/deployment-modes.md`.
 - `packages/notivora/src/features/registry.ts` is the only list of feature ids, presets, tables, routes, and env keys. `resolveFeatureSelection` is the only way a feature set becomes real.
 - `migrate()` creates core tables plus only the tables listed by the selected features. Importing `notivora/server` does not open a database. `autoMigrate` defaults to false. There is no drop-tables API.
 - `notivora inspect`, `init`, `doctor`, `manifest`, `features list`, and `mcp` are the agent setup path. `features list --json` is the route and env catalog, including `webhookPath` and `tenantWebhookPath` for each mounted inbound feature. `notivora/mcp` exposes `manifest_lookup`, `doctor`, and `feature_lookup`. It does not send. `notivora mcp` exits `MCP_PEER_MISSING` when the optional MCP peer is absent. Do not add `@modelcontextprotocol/server` as a required dependency.
-- Runtime feature overrides live in `notivora_feature_config`. Resolution is workspace, then install, then environment. Disable does not drop tables.
+- Runtime feature overrides live in `notivora_feature_config`. Resolution is workspace, then install, then environment. After a catalog row exists, selections must stay inside that catalog. Disable does not drop tables.
 - Runtime provider secrets live encrypted in `notivora_provider_secrets`. Reads return only `configured`. Never log secret values.
 - `send` stores one notification per idempotency key. Replay returns the original notification and does not send again.
 - An `in_app` delivery is sent immediately unless `sendAt` is in the future. Inbox HTTP lists that subject's sent rows and marks them read. The body cannot choose the subject.

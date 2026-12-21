@@ -17,6 +17,7 @@ Presets inbox, transactional-email, product, workspace, and interactive are test
 - `notivora migrate`
 
 Admin runtime config is documented at `docs/agents/runtime-config.md`.
+Personal and multi-workspace installs are documented at `docs/agents/deployment-modes.md`.
 
 ## Agent pages
 
@@ -35,6 +36,7 @@ Admin runtime config is documented at `docs/agents/runtime-config.md`.
 - [Filevora coexistence](docs/agents/coexistence-filevora.md)
 - [GenVora coexistence](docs/agents/coexistence-genvora.md)
 - [Runtime config](docs/agents/runtime-config.md)
+- [Deployment modes](docs/agents/deployment-modes.md)
 - [Errors](docs/agents/errors.md)
 - [Doctor](docs/agents/doctor.md)
 - [CLI](docs/reference/cli.md)
@@ -63,3 +65,4 @@ Decisions below are accepted. Code that contradicts them needs a new ADR.
 - [0010 Templates](adr/0010-templates.md)
 - [0011 Agent surface](adr/0011-agent-surface.md)
 - [0012 Runtime config](adr/0012-runtime-config.md)
+- [0013 Deployment modes](adr/0013-deployment-modes.md)

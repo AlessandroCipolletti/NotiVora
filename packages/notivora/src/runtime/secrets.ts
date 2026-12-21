@@ -1,4 +1,4 @@
-import { resolveFeatureSelection, type FeatureId } from '../features/registry.js'
+import { FEATURE_IDS, resolveAvailableSelection, resolveFeatureSelection, type FeatureId } from '../features/registry.js'
 import { migrate } from '../storage/migrate.js'
 import { INSTALL_TENANT, readFeatureConfig, withDriver } from './config-store.js'
 import { providersFor, requiredSecretKeys, secretKeysFor, type ProviderId } from './providers.js'
@@ -19,19 +19,45 @@ export interface ResolveSecretOptions {
   tenantOnly?: boolean
 }
 
+function intersectCatalog(features: readonly FeatureId[], catalog: readonly FeatureId[] | null): FeatureId[] {
+  if (!catalog) return [...features]
+  return resolveFeatureSelection(features.filter((id) => catalog.includes(id)))
+}
+
+export async function readAvailableFeatures(options: {
+  databaseUrl: string
+}): Promise<FeatureId[] | null> {
+  return withDriver(options.databaseUrl, async (driver) => {
+    const row = await readFeatureConfig(driver, 'available', INSTALL_TENANT)
+    if (!row) return null
+    return resolveAvailableSelection(row.features)
+  })
+}
+
+export async function resolveAvailableFeatures(options: { databaseUrl: string }): Promise<FeatureId[]> {
+  const stored = await readAvailableFeatures(options)
+  return stored ?? [...FEATURE_IDS]
+}
+
 export async function resolveEffectiveFeatures(options: {
   databaseUrl: string
   installFeatures: FeatureId[]
   tenantId?: string
 }): Promise<{ features: FeatureId[]; source: 'tenant' | 'install' | 'env' }> {
   return withDriver(options.databaseUrl, async (driver) => {
+    const catalogRow = await readFeatureConfig(driver, 'available', INSTALL_TENANT)
+    const catalog = catalogRow ? resolveAvailableSelection(catalogRow.features) : null
     if (options.tenantId) {
       const tenant = await readFeatureConfig(driver, 'tenant', options.tenantId)
-      if (tenant) return { features: resolveFeatureSelection(tenant.features), source: 'tenant' }
+      if (tenant) {
+        return { features: intersectCatalog(resolveFeatureSelection(tenant.features), catalog), source: 'tenant' }
+      }
     }
     const install = await readFeatureConfig(driver, 'install', INSTALL_TENANT)
-    if (install) return { features: resolveFeatureSelection(install.features), source: 'install' }
-    return { features: options.installFeatures, source: 'env' }
+    if (install) {
+      return { features: intersectCatalog(resolveFeatureSelection(install.features), catalog), source: 'install' }
+    }
+    return { features: intersectCatalog(options.installFeatures, catalog), source: 'env' }
   })
 }
 

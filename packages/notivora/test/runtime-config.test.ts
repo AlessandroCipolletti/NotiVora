@@ -272,6 +272,97 @@ test('authenticated HTTP GET and PUT read and write install and tenant config', 
   assert.equal(tenantBody.features.includes('replies'), false)
 })
 
+test('platform catalog limits a workspace to available providers', async () => {
+  const { notivora } = await ready('inbox')
+  await notivora.config.setAvailableFeatures({
+    features: ['in-app', 'resend', 'smtp', 'replies'],
+    actorSubjectId: 'root',
+  })
+  await assert.rejects(
+    () =>
+      notivora.config.setFeatures({
+        tenantId: 'acme',
+        features: ['in-app', 'telegram'],
+        actorSubjectId: 'admin-1',
+      }),
+    (error: unknown) => error instanceof Error && 'code' in error && error.code === 'FEATURE_NOT_AVAILABLE',
+  )
+  await notivora.config.setFeatures({
+    tenantId: 'acme',
+    features: ['in-app', 'resend'],
+    actorSubjectId: 'admin-1',
+  })
+  await notivora.config.setFeatures({
+    tenantId: 'globex',
+    features: ['in-app', 'smtp'],
+    actorSubjectId: 'admin-1',
+  })
+  const acme = await notivora.config.get({ tenantId: 'acme' })
+  const globex = await notivora.config.get({ tenantId: 'globex' })
+  assert.equal(acme.features.includes('resend'), true)
+  assert.equal(globex.features.includes('smtp'), true)
+  assert.equal(acme.availableFeatures.includes('smtp'), true)
+  assert.equal(acme.availableFeatures.includes('telegram'), false)
+})
+
+test('install admin can write a workspace over HTTP and a tenant admin cannot set the catalog', async () => {
+  const { notivora } = await ready('inbox')
+  const handler = createNotivoraHandler({
+    notivora,
+    authenticate: async (request) => {
+      const role = request.headers.get('x-role')
+      if (role === 'tenant') return { subjectId: 'a1', tenantId: 'acme', configureScope: 'tenant' }
+      return { subjectId: 'root', configureScope: 'install' }
+    },
+  })
+
+  const catalog = await handler(
+    new Request('http://notivora.local/notivora/config/available', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ features: ['in-app', 'replies'] }),
+    }),
+  )
+  assert.equal(catalog.status, 200)
+  const catalogBody = (await catalog.json()) as { availableFeatures: string[] }
+  assert.equal(catalogBody.availableFeatures.includes('replies'), true)
+
+  const tenantDenied = await handler(
+    new Request('http://notivora.local/notivora/config/available', {
+      method: 'PUT',
+      headers: { 'x-role': 'tenant', 'content-type': 'application/json' },
+      body: JSON.stringify({ features: ['in-app'] }),
+    }),
+  )
+  assert.equal(tenantDenied.status, 403)
+
+  const platformTenant = await handler(
+    new Request('http://notivora.local/notivora/config/tenants/acme/features', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ features: ['in-app', 'replies'] }),
+    }),
+  )
+  assert.equal(platformTenant.status, 200)
+  const acme = (await platformTenant.json()) as { features: string[]; source: string }
+  assert.equal(acme.source, 'tenant')
+  assert.equal(acme.features.includes('replies'), true)
+})
+
+test('personal install send needs no tenant id', async () => {
+  const { notivora } = await ready('inbox')
+  const sent = await notivora.send({
+    idempotencyKey: 'personal-admin',
+    to: { subjectId: 'admin-1' },
+    category: 'security',
+    channels: ['in_app'],
+    inline: { title: 'Login', body: 'New sign-in' },
+  })
+  assert.equal(sent.deliveries[0]?.status, 'sent')
+  const inbox = await notivora.inbox.list({ subjectId: 'admin-1' })
+  assert.equal(inbox.items.length, 1)
+})
+
 test('runtime-config doc and features list JSON agree', async () => {
   const doc = readFileSync(path.join(root, 'docs/agents/runtime-config.md'), 'utf8')
   const { featureListReport } = await import('../dist/features/list.js')

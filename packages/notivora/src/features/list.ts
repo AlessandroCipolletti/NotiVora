@@ -106,6 +106,7 @@ export function featureListReport(selection?: string | readonly string[] | null)
           'GET /notivora/config',
           'GET /notivora/config/tenants/:tenantId',
           'PUT /notivora/config/features',
+          'PUT /notivora/config/available',
           'PUT /notivora/config/tenants/:tenantId/features',
           'PUT /notivora/config/secrets/:provider',
           'PUT /notivora/config/tenants/:tenantId/secrets/:provider',

@@ -73,6 +73,7 @@ function requireInstall(auth: AuthenticateResult): Response | null {
 }
 
 function requireTenant(auth: AuthenticateResult, tenantId: string): Response | null {
+  if (auth.configureScope === 'install') return null
   if (auth.configureScope !== 'tenant' || auth.tenantId !== tenantId) return json(403, { code: 'FORBIDDEN' })
   return null
 }
@@ -311,6 +312,7 @@ export function createNotivoraHandler(options: NotivoraHandlerOptions): (request
       const tenantMatch = path.match(new RegExp(`^${prefixPattern}/config/tenants/([^/]+)(?:/features)?$`))
       const isInstallGet = request.method === 'GET' && path === `${prefix}/config`
       const isInstallPut = request.method === 'PUT' && path === `${prefix}/config/features`
+      const isInstallAvailablePut = request.method === 'PUT' && path === `${prefix}/config/available`
       const isTenantGet = request.method === 'GET' && Boolean(tenantMatch) && !path.endsWith('/features')
       const isTenantPut = request.method === 'PUT' && Boolean(tenantMatch) && path.endsWith('/features')
       const isInstallSecretPut = request.method === 'PUT' && Boolean(installSecretMatch)
@@ -362,6 +364,7 @@ export function createNotivoraHandler(options: NotivoraHandlerOptions): (request
         !isTelegramLink &&
         !isInstallGet &&
         !isInstallPut &&
+        !isInstallAvailablePut &&
         !isTenantGet &&
         !isTenantPut &&
         !isInstallSecretPut &&
@@ -586,6 +589,22 @@ export function createNotivoraHandler(options: NotivoraHandlerOptions): (request
         return json(
           200,
           await notifications.config.setFeatures({
+            features: features as string | string[],
+            actorSubjectId: auth.subjectId,
+          }),
+        )
+      }
+      if (isInstallAvailablePut) {
+        const denied = requireInstall(auth)
+        if (denied) return denied
+        const body = await readBody(request)
+        const features = body.features
+        if (typeof features !== 'string' && !Array.isArray(features)) {
+          return json(400, { code: 'INVALID_INPUT', message: 'features is required.' })
+        }
+        return json(
+          200,
+          await notifications.config.setAvailableFeatures({
             features: features as string | string[],
             actorSubjectId: auth.subjectId,
           }),

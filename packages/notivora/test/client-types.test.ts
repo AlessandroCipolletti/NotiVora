@@ -29,6 +29,7 @@ test('runtime config default keeps the full client surface', () => {
   assert.equal(typeof client.doctor, 'function')
   assert.equal(typeof client.config.get, 'function')
   assert.equal(typeof client.config.setFeatures, 'function')
+  assert.equal(typeof client.config.setAvailableFeatures, 'function')
 })
 
 test('a literal inbox client still accepts inline send input', () => {

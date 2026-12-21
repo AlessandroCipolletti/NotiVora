@@ -2,6 +2,7 @@ import { openDriver, type SqlDriver } from '../storage/driver.js'
 import { tableExists } from '../storage/migrate.js'
 
 export type ConfigScope = 'install' | 'tenant'
+export type FeatureConfigScope = ConfigScope | 'available'
 export type ConfigSource = 'tenant' | 'install' | 'env'
 
 export interface FeatureConfigRow {
@@ -28,21 +29,25 @@ export async function withDriver<T>(databaseUrl: string, run: (driver: SqlDriver
 
 export async function readFeatureConfig(
   driver: SqlDriver,
-  scope: ConfigScope,
+  scope: FeatureConfigScope,
   tenantId: string,
 ): Promise<FeatureConfigRow | null> {
   if (!(await tableExists(driver, 'notivora_feature_config'))) return null
-  const row = await driver.get<{ scope: ConfigScope; tenant_id: string; features: string }>(
+  const row = await driver.get<{ scope: FeatureConfigScope; tenant_id: string; features: string }>(
     'SELECT scope, tenant_id, features FROM notivora_feature_config WHERE scope = ? AND tenant_id = ?',
     [scope, tenantId],
   )
   if (!row) return null
-  return { scope: row.scope, tenantId: row.tenant_id, features: parseFeatures(row.features) }
+  return {
+    scope: row.scope === 'available' ? 'install' : row.scope,
+    tenantId: row.tenant_id,
+    features: parseFeatures(row.features),
+  }
 }
 
 export async function writeFeatureConfig(
   driver: SqlDriver,
-  scope: ConfigScope,
+  scope: FeatureConfigScope,
   tenantId: string,
   features: readonly string[],
   actorSubjectId: string,

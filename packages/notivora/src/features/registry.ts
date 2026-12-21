@@ -4,6 +4,7 @@ export { FEATURE_IDS, UNSUPPORTED_FEATURE_IDS, type FeatureId } from './ids.js'
 export { FEATURE_PRESETS, type FeaturePresetName } from './presets.js'
 export {
   FeatureSelectionError,
+  resolveAvailableSelection,
   resolveFeatureSelection,
   type FeatureSelectionCode,
 } from './selection.js'

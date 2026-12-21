@@ -8,10 +8,16 @@ NotiVora does not ship the admin page.
 
 For a workspace: tenant row, else install row, else `NOTIVORA_FEATURES` or constructor `features`. A call with no tenant uses the install resolution. The next read sees the new row. No process restart.
 
+After `config.setAvailableFeatures`, a workspace selection and the install default must be a subset of that catalog. The catalog may list more than one email provider and more than one SMS provider. One workspace still selects at most one of each. Until a catalog is stored, a workspace may select any valid feature set. See [deployment modes](deployment-modes.md).
+
 ## Server
 
 ```ts
 await notivora.config.get()
+await notivora.config.setAvailableFeatures({
+  features: ['in-app', 'resend', 'smtp', 'templates', 'preferences'],
+  actorSubjectId: 'admin-1',
+})
 await notivora.config.setFeatures({ features: 'inbox', actorSubjectId: 'admin-1' })
 
 await notivora.config.get({ tenantId: 'acme' })
@@ -22,20 +28,21 @@ await notivora.config.setFeatures({
 })
 ```
 
-`config.get` returns `{ features, source: 'tenant' | 'install' | 'env', providers: [{ id, configured }] }`. `config.get({ tenantId })` also returns `webhookUrls` for the inbound providers that workspace has enabled. Those URLs contain the tenant id and no secret.
+`config.get` returns `{ features, availableFeatures, source: 'tenant' | 'install' | 'env', providers: [{ id, configured }] }`. `availableFeatures` is the stored catalog, or every supported feature id when no catalog is stored. `config.get({ tenantId })` also returns `webhookUrls` for the inbound providers that workspace has enabled. Those URLs contain the tenant id and no secret.
 
 ## HTTP
 
 - `GET /notivora/config`
 - `GET /notivora/config/tenants/:tenantId`
 - `PUT /notivora/config/features`
+- `PUT /notivora/config/available`
 - `PUT /notivora/config/tenants/:tenantId/features`
 - `PUT /notivora/config/secrets/:provider`
 - `PUT /notivora/config/tenants/:tenantId/secrets/:provider`
 - `DELETE /notivora/config/secrets/:provider`
 - `DELETE /notivora/config/tenants/:tenantId/secrets/:provider`
 
-Install routes require `configureScope: 'install'`. Workspace routes require `configureScope: 'tenant'` and a callback `tenantId` equal to the workspace. The body cannot name another workspace.
+Install routes, including `PUT /notivora/config/available`, require `configureScope: 'install'`. Workspace routes accept `configureScope: 'install'`, or `configureScope: 'tenant'` with a callback `tenantId` equal to the workspace. The body cannot name another workspace. A tenant admin cannot change the catalog.
 
 ## Enable and disable
 
@@ -121,5 +128,6 @@ A valid workspace event applies only to that workspace's deliveries and reply wi
 - `401` `UNAUTHENTICATED` when `authenticate` returns `null`
 - `403` `FORBIDDEN` when the caller lacks the required `configureScope` or names another workspace
 - `PROVIDER_GROUP_CONFLICT` when one workspace selects two email or two SMS providers
+- `FEATURE_NOT_AVAILABLE` when a selection or secret names a feature outside the stored catalog
 - `UNSUPPORTED_FEATURE` when the set contains an unsupported id
 - `CONFIG_SECRET_MISSING` when `setSecret` runs without `NOTIVORA_CONFIG_SECRET`

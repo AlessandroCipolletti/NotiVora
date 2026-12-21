@@ -11,6 +11,7 @@ Start at [llms.txt](llms.txt), then [skills/notivora/SKILL.md](skills/notivora/S
 - [Host integration](docs/agents/host-integration.md)
 - [Doctor](docs/agents/doctor.md)
 - [Runtime config](docs/agents/runtime-config.md)
+- [Deployment modes](docs/agents/deployment-modes.md)
 - [Limitations](docs/limitations.md)
 - [Errors](docs/agents/errors.md)
 - [CLI](docs/reference/cli.md)

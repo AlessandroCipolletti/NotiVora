@@ -36,6 +36,7 @@ const REQUIRED_ADRS = [
   'adr/0010-templates.md',
   'adr/0011-agent-surface.md',
   'adr/0012-runtime-config.md',
+  'adr/0013-deployment-modes.md',
 ]
 
 const REQUIRED_LLMS_PHRASES = [
@@ -55,6 +56,7 @@ const REQUIRED_LLMS_PHRASES = [
   'At most one email provider and at most one SMS provider per workspace.',
   'Zero of either is valid.',
   'docs/agents/runtime-config.md',
+  'docs/agents/deployment-modes.md',
   'features list --json',
   'inspect --json',
   'init --preset <name> --dry-run',
@@ -812,6 +814,8 @@ for (const phrase of [
   'configureScope',
   'does not import AuthVora',
   'docs/agents/runtime-config.md',
+  'docs/agents/deployment-modes.md',
+  'config.setAvailableFeatures',
   'Do not build that page inside NotiVora.',
 ]) {
   if (!skill.includes(phrase)) fail(`the skill Configure section must contain: ${phrase}`)
@@ -924,6 +928,9 @@ for (const phrase of [
   'config.setSecret',
   'configured: true',
   'configureScope',
+  'config.setAvailableFeatures',
+  'PUT /notivora/config/available',
+  'availableFeatures',
   'POST /notivora/webhooks/resend/:tenantId',
   'POST /notivora/webhooks/ses/:tenantId',
   'POST /notivora/webhooks/twilio/:tenantId',
@@ -975,6 +982,7 @@ for (const code of [
   'FEATURES_NOT_CONFIGURED',
   'PROVIDER_GROUP_CONFLICT',
   'FEATURE_NOT_ENABLED',
+  'FEATURE_NOT_AVAILABLE',
   'TEMPLATE_UNKNOWN',
   'PREFERENCE_LOCKED',
   'SUPPRESSED',
