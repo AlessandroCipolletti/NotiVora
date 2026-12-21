@@ -2,9 +2,9 @@
 
 Feature `twilio-whatsapp` sends WhatsApp through Twilio's Messages API with `fetch`. It is not an SMS alias and it is not in the SMS provider group. It may be the only channel, or it may sit beside `twilio-sms`. `vonage-whatsapp` and `meta-whatsapp` stay unsupported. Selecting either throws `UNSUPPORTED_FEATURE`.
 
-The account SID is `NOTIVORA_TWILIO_ACCOUNT_SID`. The auth token is `NOTIVORA_TWILIO_AUTH_TOKEN`. `From` is `NOTIVORA_TWILIO_WHATSAPP_FROM` and looks like `whatsapp:+...`. Read each value from the workspace secret, then the install secret, then the environment. Never log the token. Doctor reports `whatsappConfigured` and never includes the token. `NOTIVORA_TWILIO_SMS_FROM` is not required.
+The account SID is `NOTIVORA_TWILIO_ACCOUNT_SID`. The auth token is `NOTIVORA_TWILIO_AUTH_TOKEN`. `From` is `NOTIVORA_TWILIO_WHATSAPP_FROM` and looks like `whatsapp:+...`. Read each value from the install secret, then the environment. Never log the token. Doctor reports `whatsappConfigured` and never includes the token. `NOTIVORA_TWILIO_SMS_FROM` is not required.
 
-Selecting `twilio-whatsapp` migrates `notivora_suppressions`, `notivora_provider_events`, and `notivora_endpoints`. `POST /notivora/webhooks/twilio` is mounted when `twilio-sms` or `twilio-whatsapp` is selected. `POST /notivora/webhooks/twilio/:tenantId` is the workspace path and checks only that workspace's token.
+Selecting `twilio-whatsapp` migrates `notivora_suppressions`, `notivora_provider_events`, and `notivora_endpoints`. `POST /notivora/webhooks/twilio` is mounted when `twilio-sms` or `twilio-whatsapp` is selected. `POST /notivora/webhooks/twilio/:tenantId` is the workspace path and verifies with the install token, then the environment.
 
 ## Outbound
 
@@ -27,7 +27,7 @@ await notifications.send({
 
 ## Inbound
 
-Verify `X-Twilio-Signature` the same way as Twilio SMS. The install path reads the install token, then the environment. The workspace path reads only that workspace's token. A `From` that starts with `whatsapp:` is a WhatsApp event when `twilio-whatsapp` is selected. Dedup on `notivora_provider_events` with provider `twilio-whatsapp` and `event_id` = `MessageSid`.
+Verify `X-Twilio-Signature` the same way as Twilio SMS. The install path and the workspace path read the install token, then the environment. A `From` that starts with `whatsapp:` is a WhatsApp event when `twilio-whatsapp` is selected. Dedup on `notivora_provider_events` with provider `twilio-whatsapp` and `event_id` = `MessageSid`.
 
 A signed inbound sets `session_expires_at` to now plus 24 hours on that subject's WhatsApp endpoint, even when `replies` is off. When `replies` is also selected, `OriginalRepliedMessageSid` matching a stored WhatsApp `provider_message_id` correlates as `provider_thread`. Else one open window attaches as `latest_open_window`, otherwise the row is `ambiguous`. A window accepts audio only when `accept` includes `audio`. Text is capped at 8192. If `NumMedia` is 1 and the content type is audio, store `media_json` as `{ kind: 'audio', contentType, providerMediaId, byteLength }`. Do not download during the webhook. Audio bytes are not stored.
 
@@ -40,7 +40,7 @@ A signed inbound sets `session_expires_at` to now plus 24 hours on that subject'
 - Env keys: `NOTIVORA_TWILIO_ACCOUNT_SID`, `NOTIVORA_TWILIO_AUTH_TOKEN`, `NOTIVORA_TWILIO_WHATSAPP_FROM`
 - Secret field names: `NOTIVORA_TWILIO_ACCOUNT_SID`, `NOTIVORA_TWILIO_AUTH_TOKEN`, `NOTIVORA_TWILIO_WHATSAPP_FROM`
 - Enable with `NOTIVORA_FEATURES`.
-- Enable for one workspace with `config.setFeatures`.
+- Enable for the install with `config.setFeatures`.
 - Webhook path: `POST /notivora/webhooks/twilio`
 - Workspace webhook path: `POST /notivora/webhooks/twilio/:tenantId`
 - Do not add a second client for this provider.

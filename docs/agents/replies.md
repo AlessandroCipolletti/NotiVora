@@ -16,13 +16,13 @@ Defaults: `ttlSeconds` 7 days, policy `first`, accept `['text']`. `expectsReply:
 
 If the resolved recipient list has more than one subject, `send` throws `REPLY_REQUIRES_SINGLE_RECIPIENT` before insert. A single `to` is valid.
 
-When `resend` or `ses` is also selected and the send includes email, NotiVora generates a token, stores its SHA-256 on the window, and sets `Reply-To` to `n-<token>@<NOTIVORA_REPLY_DOMAIN>`. The raw token is not stored. Read the domain from the workspace secret, then the install secret, then the environment. A missing domain throws `PROVIDER_NOT_CONFIGURED`.
+When `resend` or `ses` is also selected and the send includes email, NotiVora generates a token, stores its SHA-256 on the window, and sets `Reply-To` to `n-<token>@<NOTIVORA_REPLY_DOMAIN>`. The raw token is not stored. Read the domain from the install secret, then the environment. A missing domain throws `PROVIDER_NOT_CONFIGURED`.
 
 ## Inbox
 
 `POST /notivora/inbox/:deliveryId/reply` is authenticated. The body cannot choose `subjectId`.
 
-- The delivery must be `in_app`, `sent`, belong to the callback subject, and match the callback tenant when one is set. A null-tenant row stays visible. Otherwise 404. A queued or cancelled delivery is 404.
+- The delivery must be `in_app`, `sent`, belong to the callback subject, and match the callback tenant when one is set. A callback tenant hides another tenant's row and a null-tenant row. Otherwise 404. A queued or cancelled delivery is 404.
 - A missing, expired, or answered `first` window returns 409 `REPLY_WINDOW_EXPIRED`. An open window past `expires_at` is marked `expired`.
 - Body `{ text?: string, audio?: { contentType, providerMediaId, byteLength } }`. The body cannot choose `subjectId`.
 - Text longer than 8192 is 400 and writes nothing. 8192 characters is accepted.
@@ -100,7 +100,7 @@ await notifications.send({
 - Env keys: `NOTIVORA_INBOUND_BASE_URL`
 - Secret field names: none
 - Enable with `NOTIVORA_FEATURES`.
-- Enable for one workspace with `config.setFeatures`.
+- Enable for the install with `config.setFeatures`.
 - Webhook path: none
 - Workspace webhook path: none
 - Do not add a second client for this provider.

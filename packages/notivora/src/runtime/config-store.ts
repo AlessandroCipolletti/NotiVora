@@ -3,7 +3,7 @@ import { tableExists } from '../storage/migrate.js'
 
 export type ConfigScope = 'install' | 'tenant'
 export type FeatureConfigScope = ConfigScope | 'available'
-export type ConfigSource = 'tenant' | 'install' | 'env'
+export type ConfigSource = 'install' | 'env'
 
 export interface FeatureConfigRow {
   scope: ConfigScope
@@ -65,13 +65,6 @@ export async function writeFeatureConfig(
     'INSERT INTO notivora_feature_config (scope, tenant_id, features, updated_at, updated_by) VALUES (?, ?, ?, ?, ?)',
     [scope, tenantId, JSON.stringify(features), updatedAt, actorSubjectId],
   )
-}
-
-export async function listTenantOverrides(driver: SqlDriver): Promise<string[]> {
-  const rows = await driver.all<{ tenant_id: string }>(
-    "SELECT tenant_id FROM notivora_feature_config WHERE scope = 'tenant'",
-  )
-  return rows.map((row) => row.tenant_id)
 }
 
 export async function cancelQueuedDeliveries(

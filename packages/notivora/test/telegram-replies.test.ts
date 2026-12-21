@@ -637,7 +637,7 @@ test('a custom prefix mounts the Telegram reply webhook', async () => {
   assert.equal(replies.calls[0]?.notificationId, sent.notificationId)
 })
 
-test('a workspace webhook secret does not validate a Telegram reply', async () => {
+test('the stored install webhook secret validates a Telegram reply', async () => {
   const previous = process.env.NOTIVORA_CONFIG_SECRET
   process.env.NOTIVORA_CONFIG_SECRET = 'notivora-config-secret-for-tests'
   const installSecret = 'telegram-install-webhook-do-not-leak'
@@ -658,7 +658,6 @@ test('a workspace webhook secret does not validate a Telegram reply', async () =
     })
     await client.migrate()
     await client.config.setSecret({
-      tenantId: 'acme',
       provider: 'telegram',
       values: { NOTIVORA_TELEGRAM_WEBHOOK_SECRET: workspaceSecret },
       actorSubjectId: 'admin-1',
@@ -680,7 +679,7 @@ test('a workspace webhook secret does not validate a Telegram reply', async () =
         update_id: 1,
         message: { message_id: 1, chat: { id: Number(CHAT_ID) }, text: `/start ${startCodeFromUrl(link.url)}` },
       },
-      installSecret,
+      workspaceSecret,
     )
     assert.equal(started.status, 200)
     await client.send({
@@ -697,7 +696,7 @@ test('a workspace webhook secret does not validate a Telegram reply', async () =
         update_id: 25,
         message: { message_id: 25, chat: { id: Number(CHAT_ID) }, text: PLANTED_TEXT },
       },
-      workspaceSecret,
+      installSecret,
     )
     assert.equal(denied.status, 401)
     const accepted = await postTelegram(
@@ -706,7 +705,7 @@ test('a workspace webhook secret does not validate a Telegram reply', async () =
         update_id: 25,
         message: { message_id: 25, chat: { id: Number(CHAT_ID) }, text: PLANTED_TEXT },
       },
-      installSecret,
+      workspaceSecret,
     )
     assert.equal(accepted.status, 200)
     const report = await client.doctor()
@@ -741,7 +740,7 @@ test('bare /start does not create an inbound reply', async () => {
   }
 })
 
-test('a workspace Telegram path stores a reply with that workspace secret only', async () => {
+test('a workspace Telegram path stores a reply with the install secret', async () => {
   const previous = process.env.NOTIVORA_CONFIG_SECRET
   process.env.NOTIVORA_CONFIG_SECRET = 'notivora-config-secret-for-tests'
   const installSecret = 'telegram-install-webhook-path'
@@ -762,7 +761,6 @@ test('a workspace Telegram path stores a reply with that workspace secret only',
     })
     await client.migrate()
     await client.config.setSecret({
-      tenantId: 'acme',
       provider: 'telegram',
       values: {
         NOTIVORA_TELEGRAM_BOT_TOKEN: 'telegram_acme_token',
@@ -775,7 +773,7 @@ test('a workspace Telegram path stores a reply with that workspace secret only',
       notifications: client,
       authenticate: async () => ({ subjectId: 'user-1' }),
     })
-    await bindChat(handler, 'user-1', installSecret)
+    await bindChat(handler, 'user-1', workspaceSecret)
     const sent = await client.send({
       idempotencyKey: 'reply-telegram-workspace-path',
       tenantId: 'acme',

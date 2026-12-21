@@ -666,8 +666,8 @@ export async function sendNotification(options: {
         throw new NotivoraError(
           'PROVIDER_NOT_CONFIGURED',
           options.features.includes('ses')
-            ? 'SES reply domain is not configured for this workspace.'
-            : 'Resend reply domain is not configured for this workspace.',
+            ? 'SES reply domain is not configured for this install.'
+            : 'Resend reply domain is not configured for this install.',
         )
       }
       const token = createReplyToken()

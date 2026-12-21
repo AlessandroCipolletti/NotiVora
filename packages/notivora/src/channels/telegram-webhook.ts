@@ -2,7 +2,7 @@ import { randomUUID, timingSafeEqual } from 'node:crypto'
 import { isoNow, systemClock, type Clock } from '../clock.js'
 import type { FeatureId } from '../features/ids.js'
 import type { OnReply, ReplyEvent } from '../replies.js'
-import { listTenantOverrides, withDriver } from '../runtime/config-store.js'
+import { withDriver } from '../runtime/config-store.js'
 import { resolveEffectiveFeatures } from '../runtime/secrets.js'
 import { tableExists } from '../storage/migrate.js'
 import { hashLinkCode } from '../links.js'
@@ -150,20 +150,7 @@ export async function isTelegramWebhookEnabled(options: {
     databaseUrl: options.databaseUrl,
     installFeatures: options.installFeatures,
   })
-  if (install.features.includes('telegram')) return true
-  return withDriver(options.databaseUrl, async (driver) => {
-    if (!(await tableExists(driver, 'notivora_feature_config'))) return false
-    const tenants = await listTenantOverrides(driver)
-    for (const tenantId of tenants) {
-      const resolved = await resolveEffectiveFeatures({
-        databaseUrl: options.databaseUrl,
-        installFeatures: options.installFeatures,
-        tenantId,
-      })
-      if (resolved.features.includes('telegram')) return true
-    }
-    return false
-  })
+  return install.features.includes('telegram')
 }
 
 function isUniqueConflict(error: unknown): boolean {
@@ -179,20 +166,7 @@ async function repliesSelected(options: {
     databaseUrl: options.databaseUrl,
     installFeatures: options.installFeatures,
   })
-  if (install.features.includes('replies')) return true
-  return withDriver(options.databaseUrl, async (driver) => {
-    if (!(await tableExists(driver, 'notivora_feature_config'))) return false
-    const tenants = await listTenantOverrides(driver)
-    for (const tenantId of tenants) {
-      const resolved = await resolveEffectiveFeatures({
-        databaseUrl: options.databaseUrl,
-        installFeatures: options.installFeatures,
-        tenantId,
-      })
-      if (resolved.features.includes('replies')) return true
-    }
-    return false
-  })
+  return install.features.includes('replies')
 }
 
 export async function handleTelegramWebhook(options: {
@@ -210,9 +184,8 @@ export async function handleTelegramWebhook(options: {
     databaseUrl: options.databaseUrl,
     installFeatures: options.installFeatures,
     tenantId: options.tenantId,
-    tenantOnly: options.tenantId !== undefined,
-    fallback: options.tenantId !== undefined ? undefined : options.fallback?.webhookSecret,
-    includeEnv: options.tenantId !== undefined ? false : options.includeEnv,
+    fallback: options.fallback?.webhookSecret,
+    includeEnv: options.includeEnv,
   })
   const provided = options.headers.get('x-telegram-bot-api-secret-token')?.trim() ?? ''
   if (!expected || !provided || !secretsEqual(provided, expected)) {

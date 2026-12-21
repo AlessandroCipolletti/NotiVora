@@ -2,7 +2,7 @@
 
 Feature `brevo` sends email with `fetch` to `POST https://api.brevo.com/v3/smtp/email`. Do not add a Brevo SDK. It is send-only. There is no Brevo webhook route in this step.
 
-`from` is `NOTIVORA_EMAIL_FROM`. Optional sender name is `NOTIVORA_EMAIL_FROM_NAME`. The API key is `NOTIVORA_BREVO_API_KEY`. Read each value from the workspace secret, then the install secret, then the environment. Never log the key. Doctor reports `brevoConfigured` and never includes the key.
+`from` is `NOTIVORA_EMAIL_FROM`. Optional sender name is `NOTIVORA_EMAIL_FROM_NAME`. The API key is `NOTIVORA_BREVO_API_KEY`. Read each value from the install secret, then the environment. Never log the key. Doctor reports `brevoConfigured` and never includes the key.
 
 If `brevo` is selected and the key is empty, doctor `ok` is false. `send` to email throws `PROVIDER_NOT_CONFIGURED`. Construction does not throw.
 
@@ -44,7 +44,7 @@ Tests pass a fake `fetch` to `createNotivora`. They never open a socket. The inb
 - Env keys: `NOTIVORA_BREVO_API_KEY`, `NOTIVORA_EMAIL_FROM`, `NOTIVORA_EMAIL_FROM_NAME`
 - Secret field names: `NOTIVORA_BREVO_API_KEY`, `NOTIVORA_EMAIL_FROM`, `NOTIVORA_EMAIL_FROM_NAME`
 - Enable with `NOTIVORA_FEATURES`.
-- Enable for one workspace with `config.setFeatures`.
+- Enable for the install with `config.setFeatures`.
 - Webhook path: none
 - Workspace webhook path: none
 - Do not add a second client for this provider.

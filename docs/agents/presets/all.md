@@ -2,7 +2,7 @@
 
 Status: `untested`.
 
-Preset `all` is present and not tested. It is not the suggested install. At most one email provider and at most one SMS provider per workspace. This preset selects Resend and Twilio SMS, and it leaves SMTP, SES, Brevo, and Vonage SMS unselected.
+Preset `all` is present and not tested. It is not the suggested install. At most one email provider and at most one SMS provider for the install. This preset selects Resend and Twilio SMS, and it leaves SMTP, SES, Brevo, and Vonage SMS unselected.
 
 ## Feature ids
 
@@ -146,4 +146,4 @@ A host that already uses a sibling library may pass a notice helper from `notivo
 
 ## Configure
 
-`all` is enabled by `NOTIVORA_FEATURES=all`. An admin may later change a workspace through the runtime config API.
+`all` is enabled by `NOTIVORA_FEATURES=all`. An admin may later change the install through the runtime config API.

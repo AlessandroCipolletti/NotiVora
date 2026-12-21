@@ -12,7 +12,7 @@ The host page calls `Notification.requestPermission`, then `registration.pushMan
 
 Channel `web_push` uses the unrevoked subscription. No row skips that channel with `ADDRESS_MISSING` and continues other channels. The push payload is `{ title, body }`. HTTP 2xx marks the delivery `sent`. HTTP 4xx marks `failed`. HTTP 5xx or a thrown fetch retries with the dispatch backoff. HTTP 404 or 410 revokes that subscription, and a later send skips with `ADDRESS_MISSING`. Tests replace the HTTP send with a fake that records the endpoint host only. They never open a socket to a push service.
 
-Read `NOTIVORA_VAPID_PUBLIC_KEY`, `NOTIVORA_VAPID_PRIVATE_KEY`, and `NOTIVORA_VAPID_SUBJECT` from the workspace secret, then the install secret, then the environment. `NOTIVORA_VAPID_SUBJECT` is a `mailto:`. Doctor `vapidConfigured` is true when all three are set. Never print the private key. Never return a VAPID value from config or doctor. A missing credential fails that workspace with `PROVIDER_NOT_CONFIGURED` and does not use another workspace's key.
+Read `NOTIVORA_VAPID_PUBLIC_KEY`, `NOTIVORA_VAPID_PRIVATE_KEY`, and `NOTIVORA_VAPID_SUBJECT` from the install secret, then the environment. `NOTIVORA_VAPID_SUBJECT` is a `mailto:`. Doctor `vapidConfigured` is true when all three are set. Never print the private key. Never return a VAPID value from config or doctor. A missing credential fails with `PROVIDER_NOT_CONFIGURED`.
 
 Preset `inbox` does not require VAPID keys and does not mount the push-subscription routes.
 
@@ -43,7 +43,7 @@ The same functions are on the handler. A host that only mounts the handler does 
 - Env keys: `NOTIVORA_VAPID_PUBLIC_KEY`, `NOTIVORA_VAPID_PRIVATE_KEY`, `NOTIVORA_VAPID_SUBJECT`
 - Secret field names: `NOTIVORA_VAPID_PUBLIC_KEY`, `NOTIVORA_VAPID_PRIVATE_KEY`, `NOTIVORA_VAPID_SUBJECT`
 - Enable with `NOTIVORA_FEATURES`.
-- Enable for one workspace with `config.setFeatures`.
+- Enable for the install with `config.setFeatures`.
 - Webhook path: none
 - Workspace webhook path: none
 - Do not add a second client for this provider.

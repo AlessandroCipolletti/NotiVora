@@ -24,25 +24,24 @@ async function ready(features = 'inbox') {
   return { databaseUrl, notivora }
 }
 
-test('no tenant row: features equal the environment selection', async () => {
+test('a workspace read uses the install selection', async () => {
   const { notivora } = await ready('inbox')
   const result = await notivora.config.get({ tenantId: 'acme' })
   assert.deepEqual(result.features, ['in-app'])
   assert.equal(result.source, 'env')
 })
 
-test('tenant enables replies while install default is inbox', async () => {
+test('install setFeatures enables replies for every workspace', async () => {
   const { databaseUrl, notivora } = await ready('inbox')
   await notivora.config.setFeatures({
-    tenantId: 'acme',
     features: ['in-app', 'replies'],
     actorSubjectId: 'admin-1',
   })
   const acme = await notivora.config.get({ tenantId: 'acme' })
   const other = await notivora.config.get({ tenantId: 'other' })
   assert.equal(acme.features.includes('replies'), true)
-  assert.equal(acme.source, 'tenant')
-  assert.equal(other.features.includes('replies'), false)
+  assert.equal(acme.source, 'install')
+  assert.equal(other.features.includes('replies'), true)
   const driver = await openDriver(databaseUrl)
   try {
     const tables = await listNotivoraTables(driver)
@@ -52,12 +51,11 @@ test('tenant enables replies while install default is inbox', async () => {
   }
 })
 
-test('tenant set with resend and smtp throws PROVIDER_GROUP_CONFLICT and writes nothing', async () => {
+test('install set with resend and smtp throws PROVIDER_GROUP_CONFLICT and writes nothing', async () => {
   const { notivora } = await ready('inbox')
   await assert.rejects(
     () =>
       notivora.config.setFeatures({
-        tenantId: 'acme',
         features: ['resend', 'smtp'],
         actorSubjectId: 'admin-1',
       }),
@@ -68,22 +66,22 @@ test('tenant set with resend and smtp throws PROVIDER_GROUP_CONFLICT and writes 
   assert.deepEqual(result.features, ['in-app'])
 })
 
-test('two tenants store different email providers', async () => {
+test('workspace setFeatures is rejected and writes nothing', async () => {
   const { notivora } = await ready('inbox')
-  await notivora.config.setFeatures({
-    tenantId: 'acme',
-    features: ['in-app', 'resend'],
-    actorSubjectId: 'admin-1',
-  })
-  await notivora.config.setFeatures({
-    tenantId: 'globex',
-    features: ['in-app', 'smtp'],
-    actorSubjectId: 'admin-1',
-  })
+  await assert.rejects(
+    () =>
+      notivora.config.setFeatures({
+        tenantId: 'acme',
+        features: ['in-app', 'resend'],
+        actorSubjectId: 'admin-1',
+      }),
+    (error: unknown) => error instanceof Error && 'code' in error && error.code === 'INVALID_INPUT',
+  )
   const acme = await notivora.config.get({ tenantId: 'acme' })
   const globex = await notivora.config.get({ tenantId: 'globex' })
-  assert.equal(acme.features.includes('resend'), true)
-  assert.equal(globex.features.includes('smtp'), true)
+  assert.equal(acme.features.includes('resend'), false)
+  assert.equal(globex.features.includes('smtp'), false)
+  assert.equal(acme.source, 'env')
 })
 
 test('member receives 403, missing auth receives 401, tenant admin cannot change another tenant', async () => {
@@ -120,8 +118,7 @@ test('member receives 403, missing auth receives 401, tenant admin cannot change
       body: JSON.stringify({ features: ['in-app', 'replies'] }),
     }),
   )
-  assert.equal(other.status, 403)
-  assert.equal(((await other.json()) as { code: string }).code, 'FORBIDDEN')
+  assert.equal(other.status, 404)
 
   const renamed = await handler(
     new Request('http://notivora.local/notivora/config/tenants/acme/features', {
@@ -130,8 +127,7 @@ test('member receives 403, missing auth receives 401, tenant admin cannot change
       body: JSON.stringify({ tenantId: 'globex', features: ['in-app', 'replies'] }),
     }),
   )
-  assert.equal(renamed.status, 403)
-  assert.equal(((await renamed.json()) as { code: string }).code, 'FORBIDDEN')
+  assert.equal(renamed.status, 404)
 
   const install = await notivora.config.get()
   const acme = await notivora.config.get({ tenantId: 'acme' })
@@ -147,13 +143,12 @@ test('unsupported runtime feature throws UNSUPPORTED_FEATURE and writes nothing'
   await assert.rejects(
     () =>
       notivora.config.setFeatures({
-        tenantId: 'acme',
         features: ['in-app', 'marketing'],
         actorSubjectId: 'admin-1',
       }),
     (error: unknown) => error instanceof Error && 'code' in error && error.code === 'UNSUPPORTED_FEATURE',
   )
-  const result = await notivora.config.get({ tenantId: 'acme' })
+  const result = await notivora.config.get()
   assert.equal(result.source, 'env')
 })
 
@@ -165,7 +160,7 @@ test('install override is visible on the next read', async () => {
   assert.equal(result.features.includes('replies'), true)
 })
 
-test('tenant without its own row inherits the install override', async () => {
+test('a workspace read uses the install override', async () => {
   const { notivora } = await ready('inbox')
   await notivora.config.setFeatures({ features: ['in-app', 'replies'], actorSubjectId: 'admin-1' })
   const tenant = await notivora.config.get({ tenantId: 'acme' })
@@ -173,22 +168,39 @@ test('tenant without its own row inherits the install override', async () => {
   assert.equal(tenant.features.includes('replies'), true)
 })
 
-test('workspace routing without a channel throws FEATURE_DEPENDENCY_MISSING and writes nothing', async () => {
+test('a leftover workspace feature row is ignored', async () => {
+  const { databaseUrl, notivora } = await ready('inbox')
+  await notivora.config.setFeatures({ features: ['in-app', 'replies'], actorSubjectId: 'admin-1' })
+  const driver = await openDriver(databaseUrl)
+  try {
+    await driver.run(
+      'INSERT INTO notivora_feature_config (scope, tenant_id, features, updated_at, updated_by) VALUES (?, ?, ?, ?, ?)',
+      ['tenant', 'acme', JSON.stringify(['in-app', 'smtp']), '2026-12-21T00:00:00.000Z', 'admin-1'],
+    )
+  } finally {
+    await driver.close()
+  }
+  const tenant = await notivora.config.get({ tenantId: 'acme' })
+  assert.equal(tenant.source, 'install')
+  assert.equal(tenant.features.includes('replies'), true)
+  assert.equal(tenant.features.includes('smtp'), false)
+})
+
+test('install routing without a channel throws FEATURE_DEPENDENCY_MISSING and writes nothing', async () => {
   const { notivora } = await ready('inbox')
   await assert.rejects(
     () =>
       notivora.config.setFeatures({
-        tenantId: 'acme',
         features: ['routing'],
         actorSubjectId: 'admin-1',
       }),
     (error: unknown) => error instanceof Error && 'code' in error && error.code === 'FEATURE_DEPENDENCY_MISSING',
   )
-  const result = await notivora.config.get({ tenantId: 'acme' })
+  const result = await notivora.config.get()
   assert.equal(result.source, 'env')
 })
 
-test('disable in-app for one tenant cancels that tenant queued in-app row and leaves the table', async () => {
+test('disable in-app cancels queued in-app rows and leaves the table', async () => {
   const { databaseUrl, notivora } = await ready('inbox')
   const driver = await openDriver(databaseUrl)
   try {
@@ -212,7 +224,7 @@ test('disable in-app for one tenant cancels that tenant queued in-app row and le
     await driver.close()
   }
 
-  await notivora.config.setFeatures({ tenantId: 'acme', features: [], actorSubjectId: 'admin-1' })
+  await notivora.config.setFeatures({ features: [], actorSubjectId: 'admin-1' })
 
   const after = await openDriver(databaseUrl)
   try {
@@ -227,7 +239,7 @@ test('disable in-app for one tenant cancels that tenant queued in-app row and le
   }
 })
 
-test('authenticated HTTP GET and PUT read and write install and tenant config', async () => {
+test('authenticated HTTP GET and PUT read and write install config', async () => {
   const { notivora } = await ready('inbox')
   const handler = createNotivoraHandler({
     notivora,
@@ -261,51 +273,18 @@ test('authenticated HTTP GET and PUT read and write install and tenant config', 
       body: JSON.stringify({ features: ['in-app', 'actions'] }),
     }),
   )
-  assert.equal(tenantPut.status, 200)
+  assert.equal(tenantPut.status, 404)
   const tenantGet = await handler(
     new Request('http://notivora.local/notivora/config/tenants/acme', { headers: { 'x-role': 'tenant' } }),
   )
   assert.equal(tenantGet.status, 200)
   const tenantBody = (await tenantGet.json()) as { features: string[]; source: string }
-  assert.equal(tenantBody.source, 'tenant')
-  assert.equal(tenantBody.features.includes('actions'), true)
-  assert.equal(tenantBody.features.includes('replies'), false)
+  assert.equal(tenantBody.source, 'install')
+  assert.equal(tenantBody.features.includes('replies'), true)
+  assert.equal(tenantBody.features.includes('actions'), false)
 })
 
-test('platform catalog limits a workspace to available providers', async () => {
-  const { notivora } = await ready('inbox')
-  await notivora.config.setAvailableFeatures({
-    features: ['in-app', 'resend', 'smtp', 'replies'],
-    actorSubjectId: 'root',
-  })
-  await assert.rejects(
-    () =>
-      notivora.config.setFeatures({
-        tenantId: 'acme',
-        features: ['in-app', 'telegram'],
-        actorSubjectId: 'admin-1',
-      }),
-    (error: unknown) => error instanceof Error && 'code' in error && error.code === 'FEATURE_NOT_AVAILABLE',
-  )
-  await notivora.config.setFeatures({
-    tenantId: 'acme',
-    features: ['in-app', 'resend'],
-    actorSubjectId: 'admin-1',
-  })
-  await notivora.config.setFeatures({
-    tenantId: 'globex',
-    features: ['in-app', 'smtp'],
-    actorSubjectId: 'admin-1',
-  })
-  const acme = await notivora.config.get({ tenantId: 'acme' })
-  const globex = await notivora.config.get({ tenantId: 'globex' })
-  assert.equal(acme.features.includes('resend'), true)
-  assert.equal(globex.features.includes('smtp'), true)
-  assert.equal(acme.availableFeatures.includes('smtp'), true)
-  assert.equal(acme.availableFeatures.includes('telegram'), false)
-})
-
-test('install admin can write a workspace over HTTP and a tenant admin cannot set the catalog', async () => {
+test('a tenant admin cannot change install features over HTTP', async () => {
   const { notivora } = await ready('inbox')
   const handler = createNotivoraHandler({
     notivora,
@@ -316,37 +295,14 @@ test('install admin can write a workspace over HTTP and a tenant admin cannot se
     },
   })
 
-  const catalog = await handler(
-    new Request('http://notivora.local/notivora/config/available', {
-      method: 'PUT',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ features: ['in-app', 'replies'] }),
-    }),
-  )
-  assert.equal(catalog.status, 200)
-  const catalogBody = (await catalog.json()) as { availableFeatures: string[] }
-  assert.equal(catalogBody.availableFeatures.includes('replies'), true)
-
   const tenantDenied = await handler(
-    new Request('http://notivora.local/notivora/config/available', {
+    new Request('http://notivora.local/notivora/config/features', {
       method: 'PUT',
       headers: { 'x-role': 'tenant', 'content-type': 'application/json' },
       body: JSON.stringify({ features: ['in-app'] }),
     }),
   )
   assert.equal(tenantDenied.status, 403)
-
-  const platformTenant = await handler(
-    new Request('http://notivora.local/notivora/config/tenants/acme/features', {
-      method: 'PUT',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ features: ['in-app', 'replies'] }),
-    }),
-  )
-  assert.equal(platformTenant.status, 200)
-  const acme = (await platformTenant.json()) as { features: string[]; source: string }
-  assert.equal(acme.source, 'tenant')
-  assert.equal(acme.features.includes('replies'), true)
 })
 
 test('personal install send needs no tenant id', async () => {
@@ -386,7 +342,7 @@ test('runtime-config doc and features list JSON agree', async () => {
     if (feature.webhookPath) assert.equal(doc.includes(feature.webhookPath), true)
     if (feature.tenantWebhookPath) assert.equal(doc.includes(feature.tenantWebhookPath), true)
   }
-  assert.match(doc, /workspace secret, install secret, environment/)
+  assert.match(doc, /install secret, then the environment/)
   assert.match(doc, /configured: true/)
   assert.match(doc, /NOTIVORA_CONFIG_SECRET/)
   assert.match(doc, /CONFIG_SECRET_MISSING/)

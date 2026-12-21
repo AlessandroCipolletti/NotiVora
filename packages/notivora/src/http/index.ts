@@ -307,18 +307,13 @@ export function createNotivoraHandler(options: NotivoraHandlerOptions): (request
       const isUnsubscribe =
         (request.method === 'POST' || request.method === 'GET') && Boolean(unsubscribeMatch)
       const isAction = (request.method === 'POST' || request.method === 'GET') && Boolean(actionMatch)
-      const tenantSecretMatch = path.match(new RegExp(`^${prefixPattern}/config/tenants/([^/]+)/secrets/([^/]+)$`))
       const installSecretMatch = path.match(new RegExp(`^${prefixPattern}/config/secrets/([^/]+)$`))
-      const tenantMatch = path.match(new RegExp(`^${prefixPattern}/config/tenants/([^/]+)(?:/features)?$`))
+      const tenantMatch = path.match(new RegExp(`^${prefixPattern}/config/tenants/([^/]+)$`))
       const isInstallGet = request.method === 'GET' && path === `${prefix}/config`
       const isInstallPut = request.method === 'PUT' && path === `${prefix}/config/features`
-      const isInstallAvailablePut = request.method === 'PUT' && path === `${prefix}/config/available`
-      const isTenantGet = request.method === 'GET' && Boolean(tenantMatch) && !path.endsWith('/features')
-      const isTenantPut = request.method === 'PUT' && Boolean(tenantMatch) && path.endsWith('/features')
+      const isTenantGet = request.method === 'GET' && Boolean(tenantMatch)
       const isInstallSecretPut = request.method === 'PUT' && Boolean(installSecretMatch)
       const isInstallSecretDelete = request.method === 'DELETE' && Boolean(installSecretMatch)
-      const isTenantSecretPut = request.method === 'PUT' && Boolean(tenantSecretMatch)
-      const isTenantSecretDelete = request.method === 'DELETE' && Boolean(tenantSecretMatch)
       const isInbox = isInboxList || isInboxReadAll || isInboxRead || isInboxReply
       const isPreferences = isPreferencesGet || isPreferencesPut
 
@@ -364,13 +359,9 @@ export function createNotivoraHandler(options: NotivoraHandlerOptions): (request
         !isTelegramLink &&
         !isInstallGet &&
         !isInstallPut &&
-        !isInstallAvailablePut &&
         !isTenantGet &&
-        !isTenantPut &&
         !isInstallSecretPut &&
-        !isInstallSecretDelete &&
-        !isTenantSecretPut &&
-        !isTenantSecretDelete
+        !isInstallSecretDelete
       ) {
         return json(404, { code: 'NOT_FOUND' })
       }
@@ -480,8 +471,8 @@ export function createNotivoraHandler(options: NotivoraHandlerOptions): (request
       }
       if (isEndpointsRegister) {
         if (auth.role !== 'owner') return json(403, { code: 'FORBIDDEN' })
-        if (!auth.tenantId) {
-          return json(400, { code: 'INVALID_INPUT', message: 'tenantId is required.' })
+        if (!auth.tenantId && auth.configureScope !== 'install') {
+          return json(403, { code: 'FORBIDDEN' })
         }
         const body = await readBody(request)
         return json(
@@ -594,22 +585,6 @@ export function createNotivoraHandler(options: NotivoraHandlerOptions): (request
           }),
         )
       }
-      if (isInstallAvailablePut) {
-        const denied = requireInstall(auth)
-        if (denied) return denied
-        const body = await readBody(request)
-        const features = body.features
-        if (typeof features !== 'string' && !Array.isArray(features)) {
-          return json(400, { code: 'INVALID_INPUT', message: 'features is required.' })
-        }
-        return json(
-          200,
-          await notifications.config.setAvailableFeatures({
-            features: features as string | string[],
-            actorSubjectId: auth.subjectId,
-          }),
-        )
-      }
       if (isInstallSecretPut || isInstallSecretDelete) {
         const denied = requireInstall(auth)
         if (denied) return denied
@@ -629,55 +604,10 @@ export function createNotivoraHandler(options: NotivoraHandlerOptions): (request
         )
       }
 
-      if (isTenantSecretPut || isTenantSecretDelete) {
-        const tenantId = decodeURIComponent(tenantSecretMatch?.[1] ?? '')
-        const provider = decodeURIComponent(tenantSecretMatch?.[2] ?? '')
-        const denied = requireTenant(auth, tenantId)
-        if (denied) return denied
-        if (isTenantSecretDelete) {
-          return json(
-            200,
-            await notifications.config.clearSecret({ tenantId, provider, actorSubjectId: auth.subjectId }),
-          )
-        }
-        const body = await readBody(request)
-        if (typeof body.tenantId === 'string' && body.tenantId !== tenantId) {
-          return json(403, { code: 'FORBIDDEN' })
-        }
-        const values = secretValues(body)
-        if (!values) return json(400, { code: 'INVALID_INPUT', message: 'values is required.' })
-        return json(
-          200,
-          await notifications.config.setSecret({
-            tenantId,
-            provider,
-            values,
-            actorSubjectId: auth.subjectId,
-          }),
-        )
-      }
-
       const tenantId = decodeURIComponent(tenantMatch?.[1] ?? '')
       const denied = requireTenant(auth, tenantId)
       if (denied) return denied
-      if (isTenantGet) return json(200, await notifications.config.get({ tenantId }))
-
-      const body = await readBody(request)
-      if (typeof body.tenantId === 'string' && body.tenantId !== tenantId) {
-        return json(403, { code: 'FORBIDDEN' })
-      }
-      const features = body.features
-      if (typeof features !== 'string' && !Array.isArray(features)) {
-        return json(400, { code: 'INVALID_INPUT', message: 'features is required.' })
-      }
-      return json(
-        200,
-        await notifications.config.setFeatures({
-          tenantId,
-          features: features as string | string[],
-          actorSubjectId: auth.subjectId,
-        }),
-      )
+      return json(200, await notifications.config.get({ tenantId }))
     } catch (error) {
       const code =
         error instanceof FeatureSelectionError || isNotivoraError(error)

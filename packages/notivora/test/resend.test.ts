@@ -234,7 +234,7 @@ test('preset inbox does not require the Resend key and doctor stays ok', async (
   })
 })
 
-test('a missing workspace key does not use another workspace key', async () => {
+test('an install key is used for every workspace send', async () => {
   const workspaceKey = 're_workspace_b_only_key'
   await withEnv(
     {
@@ -253,27 +253,23 @@ test('a missing workspace key does not use another workspace key', async () => {
       await client.migrate()
       await client.config.setSecret({
         provider: 'resend',
-        tenantId: 'ten_b',
         values: {
           NOTIVORA_RESEND_API_KEY: workspaceKey,
           NOTIVORA_EMAIL_FROM: 'b@example.com',
         },
         actorSubjectId: 'admin-1',
       })
-      await assert.rejects(
-        () =>
-          client.send({
-            idempotencyKey: 'resend-tenant-a',
-            tenantId: 'ten_a',
-            to: { subjectId: 'user-1', email: 'a@example.com' },
-            category: 'transactional',
-            channels: ['email'],
-            template: 'invoice-paid',
-            data: { invoiceId: 'inv_1' },
-          }),
-        (error: unknown) => error instanceof Error && 'code' in error && error.code === 'PROVIDER_NOT_CONFIGURED',
-      )
-      assert.equal(fake.requests.length, 0)
+      const first = await client.send({
+        idempotencyKey: 'resend-tenant-a',
+        tenantId: 'ten_a',
+        to: { subjectId: 'user-1', email: 'a@example.com' },
+        category: 'transactional',
+        channels: ['email'],
+        template: 'invoice-paid',
+        data: { invoiceId: 'inv_1' },
+      })
+      assert.equal(first.status, 'sent')
+      assert.equal(fake.requests.length, 1)
 
       const sent = await client.send({
         idempotencyKey: 'resend-tenant-b',
@@ -285,8 +281,9 @@ test('a missing workspace key does not use another workspace key', async () => {
         data: { invoiceId: 'inv_1' },
       })
       assert.equal(sent.status, 'sent')
-      assert.equal(fake.requests.length, 1)
+      assert.equal(fake.requests.length, 2)
       assert.equal(fake.requests[0]?.authorization, `Bearer ${workspaceKey}`)
+      assert.equal(fake.requests[1]?.authorization, `Bearer ${workspaceKey}`)
       assert.equal(fake.requests[0]?.body.from, 'b@example.com')
     },
   )

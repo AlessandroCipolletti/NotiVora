@@ -4,13 +4,13 @@ import { NotivoraError } from '../errors.js'
 import type { FeatureId } from '../features/ids.js'
 import { MAX_REPLY_TEXT, type OnReply, type ReplyEvent } from '../replies.js'
 import { stampReplyEvent } from '../reply-event.js'
-import { listTenantOverrides, withDriver } from '../runtime/config-store.js'
+import { withDriver } from '../runtime/config-store.js'
 import { resolveEffectiveFeatures, resolveProviderCredentials } from '../runtime/secrets.js'
 import type { SqlDriver } from '../storage/driver.js'
 import { tableExists } from '../storage/migrate.js'
 import { normalizePhone, phonesMatch, usablePhone } from '../send/channels.js'
 import { findOpenSmsWindows } from './twilio-webhook.js'
-import { readTenantOnlySecrets, tenantNotificationSql } from './tenant-webhook.js'
+import { tenantNotificationSql } from './tenant-webhook.js'
 import { parseVonageInbound, verifyVonageSignature } from './vonage-signature.js'
 import type { VonageSmsCredentials } from './vonage-sms.js'
 
@@ -43,20 +43,7 @@ async function featureSelected(options: {
     databaseUrl: options.databaseUrl,
     installFeatures: options.installFeatures,
   })
-  if (install.features.includes(options.feature)) return true
-  return withDriver(options.databaseUrl, async (driver) => {
-    if (!(await tableExists(driver, 'notivora_feature_config'))) return false
-    const tenants = await listTenantOverrides(driver)
-    for (const tenantId of tenants) {
-      const resolved = await resolveEffectiveFeatures({
-        databaseUrl: options.databaseUrl,
-        installFeatures: options.installFeatures,
-        tenantId,
-      })
-      if (resolved.features.includes(options.feature)) return true
-    }
-    return false
-  })
+  return install.features.includes(options.feature)
 }
 
 export async function isVonageWebhookEnabled(options: {
@@ -73,15 +60,7 @@ async function resolveVonageSecret(options: {
   fallback?: string
   includeEnv?: boolean
 }): Promise<string | null> {
-  if (options.tenantId) {
-    const stored = await readTenantOnlySecrets({
-      databaseUrl: options.databaseUrl,
-      tenantId: options.tenantId,
-      provider: 'vonage-sms',
-    })
-    const secret = stored.NOTIVORA_VONAGE_API_SECRET?.trim() ?? ''
-    return secret || null
-  }
+  void options.tenantId
   const stored = await resolveProviderCredentials({
     databaseUrl: options.databaseUrl,
     installFeatures: options.installFeatures,
@@ -187,8 +166,8 @@ export async function handleVonageWebhook(options: {
     databaseUrl: options.databaseUrl,
     installFeatures: options.installFeatures,
     tenantId: options.tenantId,
-    fallback: options.tenantId !== undefined ? undefined : options.fallback?.apiSecret,
-    includeEnv: options.tenantId !== undefined ? false : options.includeEnv,
+    fallback: options.fallback?.apiSecret,
+    includeEnv: options.includeEnv,
   })
   const valid =
     Boolean(secret) &&

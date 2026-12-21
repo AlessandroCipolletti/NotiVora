@@ -21,7 +21,7 @@ node packages/notivora/bin/notivora.js --help
 |---------|------|
 | `pnpm run ci` | Every commit (hook) and every push to `main` on GitHub |
 | `pnpm run verify` | Before a pull request; monthly on GitHub |
-| `pnpm run recipes` | Runs `core-send`, `inbox-send`, `transactional-email`, `resend-send`, `resend-bounce`, `authvora-send-mail`, `preference-opt-out`, `fallback-route`, `smtp-send`, `brevo-template-send`, `ses-send`, `workspace-fanout`, `payvora-owner-notice`, `actor-notice`, `twilio-sms-send`, `vonage-sms-send`, `telegram-bind`, `slack-send`, `discord-send`, `action-link`, `web-push-send`, `reply-in-app`, `reply-resend-fake`, `reply-twilio-fake`, `reply-vonage-fake`, `reply-telegram-fake`, `whatsapp-session`, `ses-inbound-fake`, `product-send`, `workspace-preset`, and `interactive-preset` |
+| `pnpm run recipes` | Runs `core-send`, `inbox-send`, `transactional-email`, `resend-send`, `resend-bounce`, `authvora-send-mail`, `preference-opt-out`, `fallback-route`, `smtp-send`, `brevo-template-send`, `ses-send`, `workspace-fanout`, `payvora-owner-notice`, `actor-notice`, `twilio-sms-send`, `vonage-sms-send`, `telegram-bind`, `slack-send`, `discord-send`, `action-link`, `web-push-send`, `reply-in-app`, `reply-resend-fake`, `reply-twilio-fake`, `reply-vonage-fake`, `reply-telegram-fake`, `whatsapp-session`, `ses-inbound-fake`, `product-send`, `workspace-preset`, `interactive-preset`, `personal-send`, and `platform-workspace-send` |
 | `pnpm release:dry patch` | Dry-run a release (needs clean git on `main`) |
 | `pnpm release patch` | Maintainer publish (needs `NPM_TOKEN`) |
 

@@ -230,7 +230,7 @@ export async function requireVapidCredentials(options: {
 }): Promise<VapidCredentials> {
   const credentials = await resolveVapidCredentials(options)
   if (!credentials) {
-    throw new NotivoraError('PROVIDER_NOT_CONFIGURED', 'Web Push is not configured for this workspace.')
+    throw new NotivoraError('PROVIDER_NOT_CONFIGURED', 'Web Push is not configured for this install.')
   }
   return credentials
 }

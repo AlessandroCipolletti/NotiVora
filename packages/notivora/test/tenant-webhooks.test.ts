@@ -93,10 +93,9 @@ async function eventCount(databaseUrl: string): Promise<number> {
   }
 }
 
-test('a workspace Resend secret updates the delivery on the workspace path', async () => {
+test('an install Resend secret updates the delivery on the workspace path', async () => {
   await withConfigSecret(async () => {
     const installSecret = `whsec_${Buffer.from('install-webhook-secret-one').toString('base64')}`
-    const workspaceSecret = `whsec_${Buffer.from('workspace-webhook-secret-a').toString('base64')}`
     const databaseUrl = sqliteMemoryUrl(`tenant-webhook-ok-${Date.now()}`)
     const client = createNotivoraWithOptions({
       databaseUrl,
@@ -115,16 +114,6 @@ test('a workspace Resend secret updates the delivery on the workspace path', asy
       },
       actorSubjectId: 'admin-1',
     })
-    await client.config.setSecret({
-      tenantId: 'acme',
-      provider: 'resend',
-      values: {
-        NOTIVORA_RESEND_API_KEY: 're_acme_key',
-        NOTIVORA_EMAIL_FROM: 'acme@example.com',
-        NOTIVORA_RESEND_WEBHOOK_SECRET: workspaceSecret,
-      },
-      actorSubjectId: 'admin-1',
-    })
     const sent = await client.send({
       idempotencyKey: 'tenant-webhook-ok',
       tenantId: 'acme',
@@ -138,7 +127,7 @@ test('a workspace Resend secret updates the delivery on the workspace path', asy
       webhookRequest({
         path: '/notivora/webhooks/resend/acme',
         payload: { type: 'email.delivered', data: { email_id: 're_1', to: ['a@example.com'] } },
-        secret: workspaceSecret,
+        secret: installSecret,
         id: 'msg_workspace_ok',
       }),
     )
@@ -147,10 +136,10 @@ test('a workspace Resend secret updates the delivery on the workspace path', asy
   })
 })
 
-test('the install secret on a workspace path returns 401 and writes nothing', async () => {
+test('a wrong secret on a workspace path returns 401 and writes nothing', async () => {
   await withConfigSecret(async () => {
     const installSecret = `whsec_${Buffer.from('install-webhook-secret-two').toString('base64')}`
-    const workspaceSecret = `whsec_${Buffer.from('workspace-webhook-secret-b').toString('base64')}`
+    const wrongSecret = `whsec_${Buffer.from('workspace-webhook-secret-b').toString('base64')}`
     const databaseUrl = sqliteMemoryUrl(`tenant-webhook-install-${Date.now()}`)
     const client = createNotivoraWithOptions({
       databaseUrl,
@@ -168,16 +157,6 @@ test('the install secret on a workspace path returns 401 and writes nothing', as
       },
       actorSubjectId: 'admin-1',
     })
-    await client.config.setSecret({
-      tenantId: 'acme',
-      provider: 'resend',
-      values: {
-        NOTIVORA_RESEND_API_KEY: 're_acme_key',
-        NOTIVORA_EMAIL_FROM: 'acme@example.com',
-        NOTIVORA_RESEND_WEBHOOK_SECRET: workspaceSecret,
-      },
-      actorSubjectId: 'admin-1',
-    })
     const sent = await client.send({
       idempotencyKey: 'tenant-webhook-install',
       tenantId: 'acme',
@@ -191,7 +170,7 @@ test('the install secret on a workspace path returns 401 and writes nothing', as
       webhookRequest({
         path: '/notivora/webhooks/resend/acme',
         payload: { type: 'email.delivered', data: { email_id: 're_1', to: ['a@example.com'] } },
-        secret: installSecret,
+        secret: wrongSecret,
         id: 'msg_install_on_workspace',
       }),
     )
@@ -202,10 +181,10 @@ test('the install secret on a workspace path returns 401 and writes nothing', as
   })
 })
 
-test('two workspaces with different secrets each accept only their own signature', async () => {
+test('two workspaces accept the same install signature and keep delivery isolation', async () => {
   await withConfigSecret(async () => {
-    const secretA = `whsec_${Buffer.from('workspace-webhook-secret-aa').toString('base64')}`
-    const secretB = `whsec_${Buffer.from('workspace-webhook-secret-bb').toString('base64')}`
+    const installSecret = `whsec_${Buffer.from('workspace-webhook-secret-aa').toString('base64')}`
+    const wrongSecret = `whsec_${Buffer.from('workspace-webhook-secret-bb').toString('base64')}`
     const databaseUrl = sqliteMemoryUrl(`tenant-webhook-two-${Date.now()}`)
     const client = createNotivoraWithOptions({
       databaseUrl,
@@ -215,22 +194,11 @@ test('two workspaces with different secrets each accept only their own signature
     })
     await client.migrate()
     await client.config.setSecret({
-      tenantId: 'ten_a',
       provider: 'resend',
       values: {
         NOTIVORA_RESEND_API_KEY: 're_a_key',
         NOTIVORA_EMAIL_FROM: 'a@example.com',
-        NOTIVORA_RESEND_WEBHOOK_SECRET: secretA,
-      },
-      actorSubjectId: 'admin-1',
-    })
-    await client.config.setSecret({
-      tenantId: 'ten_b',
-      provider: 'resend',
-      values: {
-        NOTIVORA_RESEND_API_KEY: 're_b_key',
-        NOTIVORA_EMAIL_FROM: 'b@example.com',
-        NOTIVORA_RESEND_WEBHOOK_SECRET: secretB,
+        NOTIVORA_RESEND_WEBHOOK_SECRET: installSecret,
       },
       actorSubjectId: 'admin-1',
     })
@@ -255,7 +223,7 @@ test('two workspaces with different secrets each accept only their own signature
       webhookRequest({
         path: '/notivora/webhooks/resend/ten_a',
         payload: { type: 'email.delivered', data: { email_id: 're_1', to: ['a@example.com'] } },
-        secret: secretB,
+        secret: wrongSecret,
         id: 'msg_wrong_workspace',
       }),
     )
@@ -265,7 +233,7 @@ test('two workspaces with different secrets each accept only their own signature
       webhookRequest({
         path: '/notivora/webhooks/resend/ten_a',
         payload: { type: 'email.delivered', data: { email_id: 're_1', to: ['a@example.com'] } },
-        secret: secretA,
+        secret: installSecret,
         id: 'msg_right_a',
       }),
     )
@@ -276,7 +244,7 @@ test('two workspaces with different secrets each accept only their own signature
       webhookRequest({
         path: '/notivora/webhooks/resend/ten_b',
         payload: { type: 'email.delivered', data: { email_id: 're_2', to: ['b@example.com'] } },
-        secret: secretB,
+        secret: installSecret,
         id: 'msg_right_b',
       }),
     )
@@ -297,7 +265,6 @@ test('config.get lists the workspace webhook URL and does not contain the secret
     })
     await client.migrate()
     await client.config.setSecret({
-      tenantId: 'acme',
       provider: 'resend',
       values: {
         NOTIVORA_RESEND_API_KEY: 're_acme_key',
@@ -357,8 +324,7 @@ test('the install path still accepts the install secret', async () => {
 
 test('a workspace event does not change another workspace delivery', async () => {
   await withConfigSecret(async () => {
-    const secretA = `whsec_${Buffer.from('workspace-webhook-secret-xa').toString('base64')}`
-    const secretB = `whsec_${Buffer.from('workspace-webhook-secret-xb').toString('base64')}`
+    const installSecret = `whsec_${Buffer.from('workspace-webhook-secret-xa').toString('base64')}`
     const databaseUrl = sqliteMemoryUrl(`tenant-webhook-cross-${Date.now()}`)
     const client = createNotivoraWithOptions({
       databaseUrl,
@@ -368,22 +334,11 @@ test('a workspace event does not change another workspace delivery', async () =>
     })
     await client.migrate()
     await client.config.setSecret({
-      tenantId: 'ten_a',
       provider: 'resend',
       values: {
         NOTIVORA_RESEND_API_KEY: 're_a_key',
         NOTIVORA_EMAIL_FROM: 'a@example.com',
-        NOTIVORA_RESEND_WEBHOOK_SECRET: secretA,
-      },
-      actorSubjectId: 'admin-1',
-    })
-    await client.config.setSecret({
-      tenantId: 'ten_b',
-      provider: 'resend',
-      values: {
-        NOTIVORA_RESEND_API_KEY: 're_b_key',
-        NOTIVORA_EMAIL_FROM: 'b@example.com',
-        NOTIVORA_RESEND_WEBHOOK_SECRET: secretB,
+        NOTIVORA_RESEND_WEBHOOK_SECRET: installSecret,
       },
       actorSubjectId: 'admin-1',
     })
@@ -400,7 +355,7 @@ test('a workspace event does not change another workspace delivery', async () =>
       webhookRequest({
         path: '/notivora/webhooks/resend/ten_b',
         payload: { type: 'email.delivered', data: { email_id: 're_1', to: ['a@example.com'] } },
-        secret: secretB,
+        secret: installSecret,
         id: 'msg_cross_workspace',
       }),
     )
@@ -410,7 +365,7 @@ test('a workspace event does not change another workspace delivery', async () =>
   })
 })
 
-test('a missing workspace secret returns 401 and writes nothing', async () => {
+test('a missing install secret on a workspace path returns 401 and writes nothing', async () => {
   await withConfigSecret(async () => {
     const installSecret = `whsec_${Buffer.from('install-webhook-secret-missing').toString('base64')}`
     const databaseUrl = sqliteMemoryUrl(`tenant-webhook-missing-${Date.now()}`)
@@ -426,7 +381,6 @@ test('a missing workspace secret returns 401 and writes nothing', async () => {
       values: {
         NOTIVORA_RESEND_API_KEY: 're_install_key',
         NOTIVORA_EMAIL_FROM: 'noreply@example.com',
-        NOTIVORA_RESEND_WEBHOOK_SECRET: installSecret,
       },
       actorSubjectId: 'admin-1',
     })
@@ -454,7 +408,7 @@ test('a missing workspace secret returns 401 and writes nothing', async () => {
   })
 })
 
-test('the environment secret does not validate a workspace path', async () => {
+test('the environment secret validates a workspace path', async () => {
   await withConfigSecret(async () => {
     const envSecret = `whsec_${Buffer.from('env-webhook-secret-workspace').toString('base64')}`
     const previous = process.env.NOTIVORA_RESEND_WEBHOOK_SECRET
@@ -484,7 +438,7 @@ test('the environment secret does not validate a workspace path', async () => {
         inline: { title: 'Hello', body: 'World' },
       })
       const handler = createNotivoraHandler({ notifications: client, authenticate: async () => null })
-      const denied = await handler(
+      const workspaceAccepted = await handler(
         webhookRequest({
           path: '/notivora/webhooks/resend/acme',
           payload: { type: 'email.delivered', data: { email_id: 're_1', to: ['a@example.com'] } },
@@ -492,9 +446,8 @@ test('the environment secret does not validate a workspace path', async () => {
           id: 'msg_env_on_workspace',
         }),
       )
-      assert.equal(denied.status, 401)
-      assert.equal(await eventCount(databaseUrl), 0)
-      assert.equal(await deliveryStatus(databaseUrl, sent.notificationId), 'sent')
+      assert.equal(workspaceAccepted.status, 200)
+      assert.equal(await deliveryStatus(databaseUrl, sent.notificationId), 'delivered')
       const accepted = await handler(
         webhookRequest({
           path: '/notivora/webhooks/resend',
@@ -512,7 +465,7 @@ test('the environment secret does not validate a workspace path', async () => {
   })
 })
 
-test('the test helper fallback does not validate a workspace path', async () => {
+test('the test helper fallback validates a workspace path with the install secret', async () => {
   const { notifications, handler, databaseUrl } = await createNotivoraForTests({
     features: [...FEATURES],
   })
@@ -538,15 +491,14 @@ test('the test helper fallback does not validate a workspace path', async () => 
       body: payload,
     }),
   )
-  assert.equal(response.status, 401)
-  assert.equal(await eventCount(databaseUrl), 0)
-  assert.equal(await deliveryStatus(databaseUrl, sent.notificationId), 'sent')
+  assert.equal(response.status, 200)
+  assert.equal(await eventCount(databaseUrl), 1)
+  assert.equal(await deliveryStatus(databaseUrl, sent.notificationId), 'delivered')
 })
 
 test('a workspace bounce does not cancel another workspace queued sibling', async () => {
   await withConfigSecret(async () => {
-    const secretA = `whsec_${Buffer.from('workspace-webhook-secret-ba').toString('base64')}`
-    const secretB = `whsec_${Buffer.from('workspace-webhook-secret-bb2').toString('base64')}`
+    const installSecret = `whsec_${Buffer.from('workspace-webhook-secret-ba').toString('base64')}`
     const databaseUrl = sqliteMemoryUrl(`tenant-webhook-bounce-${Date.now()}`)
     const client = createNotivoraWithOptions({
       databaseUrl,
@@ -556,22 +508,11 @@ test('a workspace bounce does not cancel another workspace queued sibling', asyn
     })
     await client.migrate()
     await client.config.setSecret({
-      tenantId: 'ten_a',
       provider: 'resend',
       values: {
         NOTIVORA_RESEND_API_KEY: 're_a_key',
         NOTIVORA_EMAIL_FROM: 'a@example.com',
-        NOTIVORA_RESEND_WEBHOOK_SECRET: secretA,
-      },
-      actorSubjectId: 'admin-1',
-    })
-    await client.config.setSecret({
-      tenantId: 'ten_b',
-      provider: 'resend',
-      values: {
-        NOTIVORA_RESEND_API_KEY: 're_b_key',
-        NOTIVORA_EMAIL_FROM: 'b@example.com',
-        NOTIVORA_RESEND_WEBHOOK_SECRET: secretB,
+        NOTIVORA_RESEND_WEBHOOK_SECRET: installSecret,
       },
       actorSubjectId: 'admin-1',
     })
@@ -606,7 +547,7 @@ test('a workspace bounce does not cancel another workspace queued sibling', asyn
       webhookRequest({
         path: '/notivora/webhooks/resend/ten_a',
         payload: { type: 'email.bounced', data: { email_id: 're_1', to: ['shared@example.com'] } },
-        secret: secretA,
+        secret: installSecret,
         id: 'msg_workspace_bounce',
       }),
     )
@@ -619,8 +560,7 @@ test('a workspace bounce does not cancel another workspace queued sibling', asyn
 
 test('a workspace inbound reply does not attach another workspace window', async () => {
   await withConfigSecret(async () => {
-    const secretA = `whsec_${Buffer.from('workspace-webhook-secret-ra').toString('base64')}`
-    const secretB = `whsec_${Buffer.from('workspace-webhook-secret-rb').toString('base64')}`
+    const installSecret = `whsec_${Buffer.from('workspace-webhook-secret-ra').toString('base64')}`
     const databaseUrl = sqliteMemoryUrl(`tenant-webhook-reply-${Date.now()}`)
     const client = createNotivoraWithOptions({
       databaseUrl,
@@ -630,24 +570,12 @@ test('a workspace inbound reply does not attach another workspace window', async
     })
     await client.migrate()
     await client.config.setSecret({
-      tenantId: 'ten_a',
       provider: 'resend',
       values: {
         NOTIVORA_RESEND_API_KEY: 're_a_key',
         NOTIVORA_EMAIL_FROM: 'a@example.com',
-        NOTIVORA_RESEND_WEBHOOK_SECRET: secretA,
+        NOTIVORA_RESEND_WEBHOOK_SECRET: installSecret,
         NOTIVORA_REPLY_DOMAIN: 'reply-a.example.com',
-      },
-      actorSubjectId: 'admin-1',
-    })
-    await client.config.setSecret({
-      tenantId: 'ten_b',
-      provider: 'resend',
-      values: {
-        NOTIVORA_RESEND_API_KEY: 're_b_key',
-        NOTIVORA_EMAIL_FROM: 'b@example.com',
-        NOTIVORA_RESEND_WEBHOOK_SECRET: secretB,
-        NOTIVORA_REPLY_DOMAIN: 'reply-b.example.com',
       },
       actorSubjectId: 'admin-1',
     })
@@ -674,7 +602,7 @@ test('a workspace inbound reply does not attach another workspace window', async
             headers: { 'In-Reply-To': '<re_1>' },
           },
         },
-        secret: secretB,
+        secret: installSecret,
         id: 'msg_cross_reply',
       }),
     )
@@ -696,7 +624,7 @@ test('a workspace inbound reply does not attach another workspace window', async
   })
 })
 
-test('SES, Twilio, and Telegram workspace paths accept only that workspace secret', async () => {
+test('SES, Twilio, and Telegram workspace paths accept the install secret', async () => {
   await withConfigSecret(async () => {
     const sesClient: SesSendClient = {
       async send() {
@@ -723,26 +651,6 @@ test('SES, Twilio, and Telegram workspace paths accept only that workspace secre
       actorSubjectId: 'admin-1',
     })
     const sesHandler = createNotivoraHandler({ notifications: ses, authenticate: async () => null })
-    const sesMissing = await sesHandler(
-      new Request('http://notivora.local/notivora/webhooks/ses/acme', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: readFileSync(path.join(root, 'packages/notivora/test/fixtures/ses/delivery.json'), 'utf8'),
-      }),
-    )
-    assert.equal(sesMissing.status, 401)
-    assert.equal(await eventCount(sesUrl), 0)
-    await ses.config.setSecret({
-      tenantId: 'acme',
-      provider: 'ses',
-      values: {
-        NOTIVORA_SES_REGION: 'eu-west-1',
-        NOTIVORA_SES_ACCESS_KEY_ID: 'ses_acme_key',
-        NOTIVORA_SES_SECRET_ACCESS_KEY: 'ses_acme_secret',
-        NOTIVORA_EMAIL_FROM: 'acme@example.com',
-      },
-      actorSubjectId: 'admin-1',
-    })
     const sesSent = await ses.send({
       idempotencyKey: 'tenant-webhook-ses',
       tenantId: 'acme',
@@ -762,7 +670,7 @@ test('SES, Twilio, and Telegram workspace paths accept only that workspace secre
     assert.equal(await deliveryStatus(sesUrl, sesSent.notificationId), 'delivered')
 
     const installToken = 'twilio-install-token-workspace'
-    const workspaceToken = 'twilio-workspace-token-acme'
+    const wrongToken = 'twilio-workspace-token-acme'
     const twilioUrl = sqliteMemoryUrl(`tenant-webhook-twilio-${Date.now()}`)
     const twilio = createNotivoraWithOptions({
       databaseUrl: twilioUrl,
@@ -784,16 +692,6 @@ test('SES, Twilio, and Telegram workspace paths accept only that workspace secre
       },
       actorSubjectId: 'admin-1',
     })
-    await twilio.config.setSecret({
-      tenantId: 'acme',
-      provider: 'twilio-sms',
-      values: {
-        NOTIVORA_TWILIO_ACCOUNT_SID: 'ACacme',
-        NOTIVORA_TWILIO_AUTH_TOKEN: workspaceToken,
-        NOTIVORA_TWILIO_SMS_FROM: '+15555550101',
-      },
-      actorSubjectId: 'admin-1',
-    })
     const twilioSent = await twilio.send({
       idempotencyKey: 'tenant-webhook-twilio',
       tenantId: 'acme',
@@ -811,7 +709,7 @@ test('SES, Twilio, and Telegram workspace paths accept only that workspace secre
         method: 'POST',
         headers: {
           'content-type': 'application/x-www-form-urlencoded',
-          'x-twilio-signature': signTwilioRequest({ authToken: installToken, url: twilioPath, params: twilioFields }),
+          'x-twilio-signature': signTwilioRequest({ authToken: wrongToken, url: twilioPath, params: twilioFields }),
         },
         body: twilioBody,
       }),
@@ -823,7 +721,7 @@ test('SES, Twilio, and Telegram workspace paths accept only that workspace secre
         method: 'POST',
         headers: {
           'content-type': 'application/x-www-form-urlencoded',
-          'x-twilio-signature': signTwilioRequest({ authToken: workspaceToken, url: twilioPath, params: twilioFields }),
+          'x-twilio-signature': signTwilioRequest({ authToken: installToken, url: twilioPath, params: twilioFields }),
         },
         body: twilioBody,
       }),
@@ -833,7 +731,7 @@ test('SES, Twilio, and Telegram workspace paths accept only that workspace secre
     assert.equal(typeof twilioSent.notificationId, 'string')
 
     const installTelegram = 'telegram-install-webhook-workspace'
-    const workspaceTelegram = 'telegram-workspace-webhook-acme'
+    const wrongTelegram = 'telegram-workspace-webhook-acme'
     const telegram = createNotivoraWithOptions({
       databaseUrl: sqliteMemoryUrl(`tenant-webhook-telegram-${Date.now()}`),
       features: ['in-app', 'telegram'],
@@ -849,22 +747,12 @@ test('SES, Twilio, and Telegram workspace paths accept only that workspace secre
       },
       actorSubjectId: 'admin-1',
     })
-    await telegram.config.setSecret({
-      tenantId: 'acme',
-      provider: 'telegram',
-      values: {
-        NOTIVORA_TELEGRAM_BOT_TOKEN: 'telegram-acme-token',
-        NOTIVORA_TELEGRAM_WEBHOOK_SECRET: workspaceTelegram,
-        NOTIVORA_TELEGRAM_BOT_USERNAME: 'notivora_acme_bot',
-      },
-      actorSubjectId: 'admin-1',
-    })
     const telegramHandler = createNotivoraHandler({ notifications: telegram, authenticate: async () => null })
     const telegramBody = JSON.stringify({ update_id: 9, message: { message_id: 9, chat: { id: 1 }, text: 'hello' } })
     const telegramDenied = await telegramHandler(
       new Request('http://notivora.local/notivora/webhooks/telegram/acme', {
         method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-telegram-bot-api-secret-token': installTelegram },
+        headers: { 'content-type': 'application/json', 'x-telegram-bot-api-secret-token': wrongTelegram },
         body: telegramBody,
       }),
     )
@@ -872,7 +760,7 @@ test('SES, Twilio, and Telegram workspace paths accept only that workspace secre
     const telegramOk = await telegramHandler(
       new Request('http://notivora.local/notivora/webhooks/telegram/acme', {
         method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-telegram-bot-api-secret-token': workspaceTelegram },
+        headers: { 'content-type': 'application/json', 'x-telegram-bot-api-secret-token': installTelegram },
         body: telegramBody,
       }),
     )
@@ -894,7 +782,6 @@ test('config.get and the tenant HTTP route return encoded webhook URLs for a cus
     })
     await client.migrate()
     await client.config.setSecret({
-      tenantId: 'acme/eu',
       provider: 'resend',
       values: {
         NOTIVORA_RESEND_API_KEY: 're_acme_key',

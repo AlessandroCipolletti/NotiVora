@@ -409,7 +409,7 @@ test('a 4xx body that echoes the bot token does not store the token', async () =
   }
 })
 
-test('a workspace webhook secret does not validate the install path', async () => {
+test('the stored install webhook secret validates the install path', async () => {
   const previous = process.env.NOTIVORA_CONFIG_SECRET
   process.env.NOTIVORA_CONFIG_SECRET = 'notivora-config-secret-for-tests'
   const installSecret = 'telegram-install-webhook-do-not-leak'
@@ -428,7 +428,6 @@ test('a workspace webhook secret does not validate the install path', async () =
     })
     await client.migrate()
     await client.config.setSecret({
-      tenantId: 'acme',
       provider: 'telegram',
       values: { NOTIVORA_TELEGRAM_WEBHOOK_SECRET: workspaceSecret },
       actorSubjectId: 'admin-1',
@@ -439,10 +438,10 @@ test('a workspace webhook secret does not validate the install path', async () =
     })
     const link = await createLink(handler)
     const code = startCodeFromUrl(link.url)
-    const rejected = await postStart(handler, startUpdate(code), workspaceSecret)
+    const rejected = await postStart(handler, startUpdate(code), installSecret)
     assert.equal(rejected.status, 401)
     assert.equal(await endpointCount(databaseUrl), 0)
-    const accepted = await postStart(handler, startUpdate(code), installSecret)
+    const accepted = await postStart(handler, startUpdate(code), workspaceSecret)
     assert.equal(accepted.status, 200)
     assert.equal(await endpointCount(databaseUrl), 1)
   } finally {
@@ -451,7 +450,7 @@ test('a workspace webhook secret does not validate the install path', async () =
   }
 })
 
-test('a missing workspace token does not use another workspace key', async () => {
+test('an install Telegram token is used for a workspace send', async () => {
   const previous = process.env.NOTIVORA_CONFIG_SECRET
   process.env.NOTIVORA_CONFIG_SECRET = 'notivora-config-secret-for-tests'
   try {
@@ -465,7 +464,6 @@ test('a missing workspace token does not use another workspace key', async () =>
     })
     await client.migrate()
     await client.config.setSecret({
-      tenantId: 'acme',
       provider: 'telegram',
       values: {
         NOTIVORA_TELEGRAM_BOT_TOKEN: 'acme-telegram-token',
@@ -483,19 +481,16 @@ test('a missing workspace token does not use another workspace key', async () =>
     } finally {
       await driver.close()
     }
-    await assert.rejects(
-      () =>
-        client.send({
-          idempotencyKey: 'telegram-other-workspace',
-          tenantId: 'other',
-          to: { subjectId: 'user-1' },
-          category: 'transactional',
-          channels: ['telegram'],
-          inline: { body: 'Hello' },
-        }),
-      (error: unknown) => error instanceof Error && 'code' in error && error.code === 'PROVIDER_NOT_CONFIGURED',
-    )
-    assert.equal(fake.requests.length, 0)
+    const sent = await client.send({
+      idempotencyKey: 'telegram-other-workspace',
+      tenantId: 'other',
+      to: { subjectId: 'user-1' },
+      category: 'transactional',
+      channels: ['telegram'],
+      inline: { body: 'Hello' },
+    })
+    assert.equal(sent.status, 'sent')
+    assert.equal(fake.requests.length, 1)
   } finally {
     if (previous === undefined) delete process.env.NOTIVORA_CONFIG_SECRET
     else process.env.NOTIVORA_CONFIG_SECRET = previous
@@ -827,7 +822,7 @@ test('a large chat id is stored without losing digits', async () => {
   }
 })
 
-test('a workspace Telegram token wins over the install token', async () => {
+test('the later install Telegram token is used for a workspace send', async () => {
   const previous = process.env.NOTIVORA_CONFIG_SECRET
   process.env.NOTIVORA_CONFIG_SECRET = 'notivora-config-secret-for-tests'
   try {
@@ -850,7 +845,6 @@ test('a workspace Telegram token wins over the install token', async () => {
       actorSubjectId: 'admin-1',
     })
     await client.config.setSecret({
-      tenantId: 'acme',
       provider: 'telegram',
       values: {
         NOTIVORA_TELEGRAM_BOT_TOKEN: 'acme-telegram-token',

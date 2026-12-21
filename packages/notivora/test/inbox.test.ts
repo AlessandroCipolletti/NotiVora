@@ -50,7 +50,7 @@ test('subject A does not see subject B inbox rows', async () => {
   assert.equal(body.items[0]?.body, 'Only A')
 })
 
-test('tenant filter hides another tenant and keeps a null tenant row', async () => {
+test('tenant filter hides another tenant and a null tenant row', async () => {
   const notifications = await ready()
   await notifications.send({
     idempotencyKey: 'ten-1',
@@ -76,10 +76,16 @@ test('tenant filter hides another tenant and keeps a null tenant row', async () 
   const response = await handler(new Request('http://notivora.local/notivora/inbox'))
   const body = (await response.json()) as { items: Array<{ title: string | null; tenantId: string | null }> }
   assert.deepEqual(
-    body.items.map((item) => item.title).sort(),
-    ['One', 'Shared'],
+    body.items.map((item) => item.title),
+    ['One'],
   )
   assert.equal(body.items.some((item) => item.tenantId === 'ten_2'), false)
+  assert.equal(body.items.some((item) => item.tenantId === null), false)
+  const personal = handlerFor(notifications, { subjectId: 'user-a' })
+  const personalBody = (await (await personal(new Request('http://notivora.local/notivora/inbox'))).json()) as {
+    items: Array<{ title: string | null }>
+  }
+  assert.equal(personalBody.items.some((item) => item.title === 'Shared'), true)
 })
 
 test('mark read sets readAt and another subject gets 404', async () => {
@@ -273,10 +279,9 @@ test('inbox lists newest first', async () => {
   )
 })
 
-test('tenant runtime in-app mounts the inbox for that workspace only', async () => {
+test('install in-app mounts the inbox and a workspace callback sees only that tenant', async () => {
   const notifications = await ready('telegram')
   await notifications.config.setFeatures({
-    tenantId: 'ten_1',
     features: ['in-app'],
     actorSubjectId: 'admin-1',
   })
@@ -290,9 +295,16 @@ test('tenant runtime in-app mounts the inbox for that workspace only', async () 
   const tenantHandler = handlerFor(notifications, { subjectId: 'user-a', tenantId: 'ten_1' })
   const visible = await tenantHandler(new Request('http://notivora.local/notivora/inbox'))
   assert.equal(visible.status, 200)
+  const visibleBody = (await visible.json()) as { items: Array<{ title: string | null }> }
+  assert.deepEqual(
+    visibleBody.items.map((item) => item.title),
+    ['Tenant'],
+  )
   const other = handlerFor(notifications, { subjectId: 'user-a', tenantId: 'ten_2' })
   const hidden = await other(new Request('http://notivora.local/notivora/inbox'))
-  assert.equal(hidden.status, 404)
+  assert.equal(hidden.status, 200)
+  const hiddenBody = (await hidden.json()) as { items: Array<{ title: string | null }> }
+  assert.deepEqual(hiddenBody.items, [])
 })
 
 test('mark read of another tenant delivery is 404', async () => {
@@ -309,6 +321,54 @@ test('mark read of another tenant delivery is 404', async () => {
     new Request(`http://notivora.local/notivora/inbox/${sent.deliveries[0]?.id}/read`, { method: 'POST' }),
   )
   assert.equal(response.status, 404)
+})
+
+test('mark read of a null tenant delivery is 404 for a workspace callback', async () => {
+  const notifications = await ready()
+  const sent = await notifications.send({
+    idempotencyKey: 'null-tenant-read',
+    to: { subjectId: 'user-a' },
+    category: 'transactional',
+    inline: { title: 'Personal' },
+  })
+  const handler = handlerFor(notifications, { subjectId: 'user-a', tenantId: 'ten_1' })
+  const response = await handler(
+    new Request(`http://notivora.local/notivora/inbox/${sent.deliveries[0]?.id}/read`, { method: 'POST' }),
+  )
+  assert.equal(response.status, 404)
+  const personal = handlerFor(notifications, { subjectId: 'user-a' })
+  const listed = (await (await personal(new Request('http://notivora.local/notivora/inbox'))).json()) as {
+    items: Array<{ readAt: string | null }>
+  }
+  assert.equal(listed.items[0]?.readAt, null)
+})
+
+test('read-all leaves a null tenant row unread for a workspace callback', async () => {
+  const notifications = await ready()
+  await notifications.send({
+    idempotencyKey: 'workspace-unread',
+    tenantId: 'ten_1',
+    to: { subjectId: 'user-a' },
+    category: 'transactional',
+    inline: { title: 'Workspace' },
+  })
+  await notifications.send({
+    idempotencyKey: 'personal-unread',
+    to: { subjectId: 'user-a' },
+    category: 'transactional',
+    inline: { title: 'Personal' },
+  })
+  const workspace = handlerFor(notifications, { subjectId: 'user-a', tenantId: 'ten_1' })
+  const marked = await workspace(new Request('http://notivora.local/notivora/inbox/read-all', { method: 'POST' }))
+  assert.equal(marked.status, 200)
+  const personal = handlerFor(notifications, { subjectId: 'user-a' })
+  const listed = (await (await personal(new Request('http://notivora.local/notivora/inbox'))).json()) as {
+    items: Array<{ title: string | null; readAt: string | null }>
+  }
+  const personalRow = listed.items.find((item) => item.title === 'Personal')
+  const workspaceRow = listed.items.find((item) => item.title === 'Workspace')
+  assert.equal(personalRow?.readAt, null)
+  assert.equal(typeof workspaceRow?.readAt, 'string')
 })
 
 test('a custom prefix serves the inbox and health routes', async () => {

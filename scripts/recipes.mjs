@@ -35,6 +35,8 @@ const recipes = [
   'product-send',
   'workspace-preset',
   'interactive-preset',
+  'personal-send',
+  'platform-workspace-send',
 ]
 
 for (const recipe of recipes) {

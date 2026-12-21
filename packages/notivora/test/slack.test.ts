@@ -297,7 +297,7 @@ test('Slack with replies is not ok until the signing secret is set', async () =>
   })
 })
 
-test('a send without tenantId skips Slack and does not fetch', async () => {
+test('a send without tenantId skips Slack when only a workspace webhook is registered', async () => {
   const { handler, notifications, slack } = await createNotivoraForTests({
     features: [...FEATURES],
   })
@@ -317,6 +317,23 @@ test('a send without tenantId skips Slack and does not fetch', async () => {
     true,
   )
   assert.equal(slack.requests.length, 0)
+})
+
+test('a personal send uses the install Slack webhook', async () => {
+  const { notifications, slack } = await createNotivoraForTests({
+    features: [...FEATURES],
+  })
+  await notifications.endpoints.register({ channel: 'slack', url: SLACK_URL })
+  const sent = await notifications.send({
+    idempotencyKey: 'slack-personal',
+    to: { subjectId: 'admin-1' },
+    category: 'transactional',
+    channels: ['slack'],
+    inline: { body: 'Personal notice.' },
+  })
+  assert.equal(sent.status, 'sent')
+  assert.equal(slack.requests.length, 1)
+  assert.equal(slack.requests[0]?.url, SLACK_URL)
 })
 
 test('re-register posts to the new URL only', async () => {
@@ -543,7 +560,6 @@ test('a workspace that disables slack does not post', async () => {
   })
   await registerOwner(handler)
   await notifications.config.setFeatures({
-    tenantId: 'acme',
     features: ['in-app'],
     actorSubjectId: 'admin-1',
   })

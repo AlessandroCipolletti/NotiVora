@@ -4,7 +4,7 @@ import { NotivoraError } from '../errors.js'
 import type { FeatureId } from '../features/ids.js'
 import { MAX_REPLY_TEXT, type OnReply, type ReplyEvent, type ReplyWindowRow } from '../replies.js'
 import { stampReplyEvent } from '../reply-event.js'
-import { listTenantOverrides, withDriver } from '../runtime/config-store.js'
+import { withDriver } from '../runtime/config-store.js'
 import { resolveEffectiveFeatures, resolveProviderCredentials } from '../runtime/secrets.js'
 import type { SqlDriver } from '../storage/driver.js'
 import { tableExists } from '../storage/migrate.js'
@@ -13,7 +13,7 @@ import { parseTwilioForm, verifyTwilioSignature } from './twilio-signature.js'
 import type { TwilioSmsCredentials } from './twilio-sms.js'
 import { storeWhatsAppInbound, touchWhatsAppSession } from './whatsapp-inbound.js'
 import type { TwilioWhatsAppCredentials } from './twilio-whatsapp.js'
-import { readTenantOnlySecrets, tenantNotificationSql } from './tenant-webhook.js'
+import { tenantNotificationSql } from './tenant-webhook.js'
 
 export interface TwilioWebhookResult {
   status: number
@@ -47,25 +47,10 @@ export async function resolveTwilioAuthToken(options: {
   databaseUrl: string
   installFeatures: FeatureId[]
   tenantId?: string
-  tenantOnly?: boolean
   fallback?: string
   includeEnv?: boolean
 }): Promise<string | null> {
-  if (options.tenantOnly) {
-    if (!options.tenantId) return null
-    const sms = await readTenantOnlySecrets({
-      databaseUrl: options.databaseUrl,
-      tenantId: options.tenantId,
-      provider: 'twilio-sms',
-    })
-    const whatsapp = await readTenantOnlySecrets({
-      databaseUrl: options.databaseUrl,
-      tenantId: options.tenantId,
-      provider: 'twilio-whatsapp',
-    })
-    const token = sms.NOTIVORA_TWILIO_AUTH_TOKEN?.trim() || whatsapp.NOTIVORA_TWILIO_AUTH_TOKEN?.trim() || ''
-    return token || null
-  }
+  void options.tenantId
   const sms = await resolveProviderCredentials({
     databaseUrl: options.databaseUrl,
     installFeatures: options.installFeatures,
@@ -94,20 +79,7 @@ export async function isTwilioWebhookEnabled(options: {
     databaseUrl: options.databaseUrl,
     installFeatures: options.installFeatures,
   })
-  if (install.features.includes('twilio-sms') || install.features.includes('twilio-whatsapp')) return true
-  return withDriver(options.databaseUrl, async (driver) => {
-    if (!(await tableExists(driver, 'notivora_feature_config'))) return false
-    const tenants = await listTenantOverrides(driver)
-    for (const tenantId of tenants) {
-      const resolved = await resolveEffectiveFeatures({
-        databaseUrl: options.databaseUrl,
-        installFeatures: options.installFeatures,
-        tenantId,
-      })
-      if (resolved.features.includes('twilio-sms') || resolved.features.includes('twilio-whatsapp')) return true
-    }
-    return false
-  })
+  return install.features.includes('twilio-sms') || install.features.includes('twilio-whatsapp')
 }
 
 async function whatsappSelected(options: {
@@ -118,20 +90,7 @@ async function whatsappSelected(options: {
     databaseUrl: options.databaseUrl,
     installFeatures: options.installFeatures,
   })
-  if (install.features.includes('twilio-whatsapp')) return true
-  return withDriver(options.databaseUrl, async (driver) => {
-    if (!(await tableExists(driver, 'notivora_feature_config'))) return false
-    const tenants = await listTenantOverrides(driver)
-    for (const tenantId of tenants) {
-      const resolved = await resolveEffectiveFeatures({
-        databaseUrl: options.databaseUrl,
-        installFeatures: options.installFeatures,
-        tenantId,
-      })
-      if (resolved.features.includes('twilio-whatsapp')) return true
-    }
-    return false
-  })
+  return install.features.includes('twilio-whatsapp')
 }
 
 async function repliesSelected(options: {
@@ -142,20 +101,7 @@ async function repliesSelected(options: {
     databaseUrl: options.databaseUrl,
     installFeatures: options.installFeatures,
   })
-  if (install.features.includes('replies')) return true
-  return withDriver(options.databaseUrl, async (driver) => {
-    if (!(await tableExists(driver, 'notivora_feature_config'))) return false
-    const tenants = await listTenantOverrides(driver)
-    for (const tenantId of tenants) {
-      const resolved = await resolveEffectiveFeatures({
-        databaseUrl: options.databaseUrl,
-        installFeatures: options.installFeatures,
-        tenantId,
-      })
-      if (resolved.features.includes('replies')) return true
-    }
-    return false
-  })
+  return install.features.includes('replies')
 }
 
 async function markExpired(driver: SqlDriver, window: OpenSmsWindow, now: string): Promise<void> {
@@ -297,9 +243,8 @@ export async function handleTwilioWebhook(options: {
     databaseUrl: options.databaseUrl,
     installFeatures: options.installFeatures,
     tenantId: options.tenantId,
-    tenantOnly: options.tenantId !== undefined,
-    fallback: options.tenantId !== undefined ? undefined : options.fallback?.authToken || options.whatsappFallback?.authToken,
-    includeEnv: options.tenantId !== undefined ? false : options.includeEnv,
+    fallback: options.fallback?.authToken || options.whatsappFallback?.authToken,
+    includeEnv: options.includeEnv,
   })
   const valid =
     Boolean(token) &&

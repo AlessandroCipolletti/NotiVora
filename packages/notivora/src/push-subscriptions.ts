@@ -26,25 +26,8 @@ export async function isWebPushEnabled(options: {
   const resolved = await resolveEffectiveFeatures({
     databaseUrl: options.databaseUrl,
     installFeatures: options.installFeatures,
-    tenantId: options.tenantId,
   })
-  if (resolved.features.includes('web-push')) return true
-  if (options.tenantId) return false
-  return withDriver(options.databaseUrl, async (driver) => {
-    if (!(await tableExists(driver, 'notivora_feature_config'))) return false
-    const tenants = await driver.all<{ tenant_id: string }>(
-      "SELECT tenant_id FROM notivora_feature_config WHERE scope = 'tenant'",
-    )
-    for (const row of tenants) {
-      const tenant = await resolveEffectiveFeatures({
-        databaseUrl: options.databaseUrl,
-        installFeatures: options.installFeatures,
-        tenantId: row.tenant_id,
-      })
-      if (tenant.features.includes('web-push')) return true
-    }
-    return false
-  })
+  return resolved.features.includes('web-push')
 }
 
 function requireHttpsEndpoint(endpoint: string): string {

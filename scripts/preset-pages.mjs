@@ -71,7 +71,7 @@ function extraText(preset) {
     return 'This preset adds `audiences` to `product`. Templates stay code objects from `defineTemplates`.'
   }
   if (preset === 'all') {
-    return 'Preset `all` is present and not tested. It is not the suggested install. At most one email provider and at most one SMS provider per workspace. This preset selects Resend and Twilio SMS, and it leaves SMTP, SES, Brevo, and Vonage SMS unselected.'
+    return 'Preset `all` is present and not tested. It is not the suggested install. At most one email provider and at most one SMS provider for the install. This preset selects Resend and Twilio SMS, and it leaves SMTP, SES, Brevo, and Vonage SMS unselected.'
   }
   return 'This preset adds Resend mail, templates, preferences, web push, and routing to the inbox. Templates stay code objects from `defineTemplates`.'
 }
@@ -357,7 +357,7 @@ ${stopList(preset).map((line) => `- ${line}`).join('\n')}
 
 ## Configure
 
-\`${preset}\` is enabled by \`NOTIVORA_FEATURES=${preset}\`. An admin may later change a workspace through the runtime config API.${
+\`${preset}\` is enabled by \`NOTIVORA_FEATURES=${preset}\`. An admin may later change the install through the runtime config API.${
     preset === 'interactive'
       ? ' Set `NOTIVORA_ACTION_SECRET` and `NOTIVORA_PUBLIC_BASE_URL`. Pass `onAction` and `onReply` on `createNotivora`.'
       : ''

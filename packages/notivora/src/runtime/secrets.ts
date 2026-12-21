@@ -1,13 +1,16 @@
-import { FEATURE_IDS, resolveAvailableSelection, resolveFeatureSelection, type FeatureId } from '../features/registry.js'
+import { resolveFeatureSelection, type FeatureId } from '../features/registry.js'
 import { migrate } from '../storage/migrate.js'
-import { INSTALL_TENANT, readFeatureConfig, withDriver } from './config-store.js'
+import { INSTALL_TENANT, readFeatureConfig, withDriver, type ConfigSource } from './config-store.js'
 import { providersFor, requiredSecretKeys, secretKeysFor, type ProviderId } from './providers.js'
 import { deleteProviderSecret, readProviderSecret, writeProviderSecret } from './secret-store.js'
 import { requireConfigSecret } from './secrets-crypto.js'
 
+export type ProviderCredentialSource = 'install' | 'env'
+
 export interface ProviderStatus {
   id: ProviderId
   configured: boolean
+  source: ProviderCredentialSource | null
 }
 
 export interface ResolveSecretOptions {
@@ -16,48 +19,18 @@ export interface ResolveSecretOptions {
   tenantId?: string
   provider: ProviderId
   includeEnv?: boolean
-  tenantOnly?: boolean
-}
-
-function intersectCatalog(features: readonly FeatureId[], catalog: readonly FeatureId[] | null): FeatureId[] {
-  if (!catalog) return [...features]
-  return resolveFeatureSelection(features.filter((id) => catalog.includes(id)))
-}
-
-export async function readAvailableFeatures(options: {
-  databaseUrl: string
-}): Promise<FeatureId[] | null> {
-  return withDriver(options.databaseUrl, async (driver) => {
-    const row = await readFeatureConfig(driver, 'available', INSTALL_TENANT)
-    if (!row) return null
-    return resolveAvailableSelection(row.features)
-  })
-}
-
-export async function resolveAvailableFeatures(options: { databaseUrl: string }): Promise<FeatureId[]> {
-  const stored = await readAvailableFeatures(options)
-  return stored ?? [...FEATURE_IDS]
 }
 
 export async function resolveEffectiveFeatures(options: {
   databaseUrl: string
   installFeatures: FeatureId[]
   tenantId?: string
-}): Promise<{ features: FeatureId[]; source: 'tenant' | 'install' | 'env' }> {
+}): Promise<{ features: FeatureId[]; source: ConfigSource }> {
+  void options.tenantId
   return withDriver(options.databaseUrl, async (driver) => {
-    const catalogRow = await readFeatureConfig(driver, 'available', INSTALL_TENANT)
-    const catalog = catalogRow ? resolveAvailableSelection(catalogRow.features) : null
-    if (options.tenantId) {
-      const tenant = await readFeatureConfig(driver, 'tenant', options.tenantId)
-      if (tenant) {
-        return { features: intersectCatalog(resolveFeatureSelection(tenant.features), catalog), source: 'tenant' }
-      }
-    }
     const install = await readFeatureConfig(driver, 'install', INSTALL_TENANT)
-    if (install) {
-      return { features: intersectCatalog(resolveFeatureSelection(install.features), catalog), source: 'install' }
-    }
-    return { features: intersectCatalog(options.installFeatures, catalog), source: 'env' }
+    if (install) return { features: resolveFeatureSelection(install.features), source: 'install' }
+    return { features: options.installFeatures, source: 'env' }
   })
 }
 
@@ -76,17 +49,8 @@ export async function resolveInstallFeatures(options: {
 export async function resolveProviderCredentials(options: ResolveSecretOptions): Promise<Record<string, string>> {
   return withDriver(options.databaseUrl, async (driver) => {
     const merged: Record<string, string> = {}
-    if (options.tenantId) {
-      const tenant = await readProviderSecret(driver, 'tenant', options.tenantId, options.provider)
-      if (tenant) Object.assign(merged, tenant)
-    }
-    if (options.tenantOnly) return merged
     const install = await readProviderSecret(driver, 'install', INSTALL_TENANT, options.provider)
-    if (install) {
-      for (const [key, value] of Object.entries(install)) {
-        if (!(key in merged)) merged[key] = value
-      }
-    }
+    if (install) Object.assign(merged, install)
     if (options.includeEnv !== false) {
       for (const key of secretKeysFor(options.provider)) {
         if (!(key in merged) && process.env[key]) merged[key] = process.env[key] as string
@@ -103,6 +67,28 @@ export async function providerConfigured(
   return requiredSecretKeys(options.provider, options.features).every((key) => Boolean(credentials[key]))
 }
 
+export async function providerCredentialSource(options: {
+  databaseUrl: string
+  provider: ProviderId
+  features: readonly FeatureId[]
+}): Promise<ProviderCredentialSource | null> {
+  const required = requiredSecretKeys(options.provider, options.features)
+  return withDriver(options.databaseUrl, async (driver) => {
+    const install = (await readProviderSecret(driver, 'install', INSTALL_TENANT, options.provider)) ?? {}
+    const fromInstall = (key: string) => Boolean(install[key])
+    const fromEnv = (key: string) => Boolean(process.env[key])
+    if (required.length === 0) {
+      if (secretKeysFor(options.provider).some(fromInstall)) return 'install'
+      if (secretKeysFor(options.provider).some(fromEnv)) return 'env'
+      return null
+    }
+    const configured = required.every((key) => fromInstall(key) || fromEnv(key))
+    if (!configured) return null
+    if (required.some(fromInstall)) return 'install'
+    return 'env'
+  })
+}
+
 export async function listProviderStatus(options: {
   databaseUrl: string
   installFeatures: FeatureId[]
@@ -114,6 +100,11 @@ export async function listProviderStatus(options: {
     statuses.push({
       id: provider,
       configured: await providerConfigured({ ...options, provider }),
+      source: await providerCredentialSource({
+        databaseUrl: options.databaseUrl,
+        provider,
+        features: options.features,
+      }),
     })
   }
   return statuses
@@ -129,10 +120,15 @@ export async function setProviderSecret(options: {
   const configSecret = requireConfigSecret()
   await migrate({ databaseUrl: options.databaseUrl, features: options.installFeatures })
   await withDriver(options.databaseUrl, async (driver) => {
-    const scope = options.tenantId ? 'tenant' : 'install'
-    const tenantId = options.tenantId ?? INSTALL_TENANT
-    const existing = (await readProviderSecret(driver, scope, tenantId, options.provider)) ?? {}
-    await writeProviderSecret(driver, scope, tenantId, options.provider, { ...existing, ...options.values }, configSecret)
+    const existing = (await readProviderSecret(driver, 'install', INSTALL_TENANT, options.provider)) ?? {}
+    await writeProviderSecret(
+      driver,
+      'install',
+      INSTALL_TENANT,
+      options.provider,
+      { ...existing, ...options.values },
+      configSecret,
+    )
   })
 }
 
@@ -142,10 +138,6 @@ export async function clearProviderSecret(options: {
   provider: ProviderId
 }): Promise<void> {
   await withDriver(options.databaseUrl, async (driver) => {
-    if (options.tenantId) {
-      await deleteProviderSecret(driver, 'tenant', options.tenantId, options.provider)
-      return
-    }
     await deleteProviderSecret(driver, 'install', INSTALL_TENANT, options.provider)
   })
 }

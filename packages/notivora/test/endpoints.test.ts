@@ -17,7 +17,12 @@ async function ready(features: string | readonly string[] = 'slack') {
 
 function handlerFor(
   notifications: ReturnType<typeof createNotivora>,
-  auth: { subjectId: string; tenantId?: string; role?: 'owner' | 'member' } | null,
+  auth: {
+    subjectId: string
+    tenantId?: string
+    role?: 'owner' | 'member'
+    configureScope?: 'install' | 'tenant'
+  } | null,
   throwing = false,
   prefix?: string,
 ) {
@@ -309,7 +314,6 @@ test('a second register revokes the previous tenant webhook for that channel', a
 test('a workspace that enables slack mounts the connection routes', async () => {
   const { notifications } = await ready('inbox')
   await notifications.config.setFeatures({
-    tenantId: 'acme',
     features: ['in-app', 'slack'],
     actorSubjectId: 'admin-1',
   })
@@ -330,7 +334,7 @@ test('a workspace that enables slack mounts the connection routes', async () => 
       body: JSON.stringify({ channel: 'slack', url: SLACK_URL }),
     }),
   )
-  assert.equal(hidden.status, 404)
+  assert.equal(hidden.status, 200)
 })
 
 test('an owner cannot list or delete another tenant webhook', async () => {
@@ -454,7 +458,28 @@ test('registering discord while only slack is selected is 400', async () => {
   assert.equal(await endpointCount(databaseUrl), 0)
 })
 
-test('owner POST without tenantId is 400 and a caller without role is 403', async () => {
+test('install owner POST without tenantId registers an install webhook', async () => {
+  const { notifications, databaseUrl } = await ready()
+  const installOwner = handlerFor(notifications, {
+    subjectId: 'owner-1',
+    role: 'owner',
+    configureScope: 'install',
+  })
+  const registered = await installOwner(
+    new Request('http://notivora.local/notivora/endpoints', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ channel: 'slack', url: SLACK_URL }),
+    }),
+  )
+  assert.equal(registered.status, 200)
+  const created = (await registered.json()) as { scope: string; tenantId: string | null }
+  assert.equal(created.scope, 'install')
+  assert.equal(created.tenantId, null)
+  assert.equal(await endpointCount(databaseUrl), 1)
+})
+
+test('owner POST without tenantId and without install scope is 403, and a caller without role is 403', async () => {
   const { notifications, databaseUrl } = await ready()
   const noTenant = handlerFor(notifications, { subjectId: 'owner-1', role: 'owner' })
   const missingTenant = await noTenant(
@@ -464,7 +489,7 @@ test('owner POST without tenantId is 400 and a caller without role is 403', asyn
       body: JSON.stringify({ channel: 'slack', url: SLACK_URL }),
     }),
   )
-  assert.equal(missingTenant.status, 400)
+  assert.equal(missingTenant.status, 403)
   const noRole = handlerFor(notifications, { subjectId: 'owner-1', tenantId: 'acme' })
   const missingRole = await noRole(
     new Request('http://notivora.local/notivora/endpoints', {

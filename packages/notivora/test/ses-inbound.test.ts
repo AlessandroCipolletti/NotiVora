@@ -416,7 +416,7 @@ test('a missing SES reply domain throws PROVIDER_NOT_CONFIGURED and does not sen
   assert.equal(fake.requests.length, 0)
 })
 
-test('a workspace without a SES reply domain does not use another workspace domain', async () => {
+test('an install SES reply domain is used for every workspace send', async () => {
   const previous = process.env.NOTIVORA_CONFIG_SECRET
   process.env.NOTIVORA_CONFIG_SECRET = 'notivora-config-secret-for-tests'
   const fake = createSesFakeClient()
@@ -430,7 +430,6 @@ test('a workspace without a SES reply domain does not use another workspace doma
     await client.migrate()
     await client.config.setSecret({
       provider: 'ses',
-      tenantId: 'ten_a',
       values: {
         NOTIVORA_SES_REGION: 'eu-west-1',
         NOTIVORA_SES_ACCESS_KEY_ID: 'ses_workspace_a_key',
@@ -441,7 +440,6 @@ test('a workspace without a SES reply domain does not use another workspace doma
     })
     await client.config.setSecret({
       provider: 'ses',
-      tenantId: 'ten_b',
       values: {
         NOTIVORA_SES_REGION: 'eu-west-1',
         NOTIVORA_SES_ACCESS_KEY_ID: 'ses_workspace_b_key',
@@ -451,20 +449,17 @@ test('a workspace without a SES reply domain does not use another workspace doma
       },
       actorSubjectId: 'admin-1',
     })
-    await assert.rejects(
-      () =>
-        client.send({
-          idempotencyKey: 'ses-reply-domain-tenant-a',
-          tenantId: 'ten_a',
-          to: { subjectId: 'user-1', email: 'a@example.com' },
-          category: 'transactional',
-          channels: ['email'],
-          inline: { title: 'Confirm', body: 'Can you confirm?' },
-          expectsReply: true,
-        }),
-      (error: unknown) => error instanceof Error && 'code' in error && error.code === 'PROVIDER_NOT_CONFIGURED',
-    )
-    assert.equal(fake.requests.length, 0)
+    const first = await client.send({
+      idempotencyKey: 'ses-reply-domain-tenant-a',
+      tenantId: 'ten_a',
+      to: { subjectId: 'user-1', email: 'a@example.com' },
+      category: 'transactional',
+      channels: ['email'],
+      inline: { title: 'Confirm', body: 'Can you confirm?' },
+      expectsReply: true,
+    })
+    assert.equal(first.status, 'sent')
+    assert.equal(fake.requests.length, 1)
     const sent = await client.send({
       idempotencyKey: 'ses-reply-domain-tenant-b',
       tenantId: 'ten_b',
@@ -645,7 +640,6 @@ test('a workspace SES inbound path does not attach another workspace window', as
     })
     await client.migrate()
     await client.config.setSecret({
-      tenantId: 'ten_a',
       provider: 'ses',
       values: {
         NOTIVORA_SES_REGION: 'eu-west-1',
@@ -657,7 +651,6 @@ test('a workspace SES inbound path does not attach another workspace window', as
       actorSubjectId: 'admin-1',
     })
     await client.config.setSecret({
-      tenantId: 'ten_b',
       provider: 'ses',
       values: {
         NOTIVORA_SES_REGION: 'eu-west-1',

@@ -1,12 +1,10 @@
 import { isoNow, systemClock, type Clock } from '../clock.js'
 import type { FeatureId } from '../features/ids.js'
 import type { OnReply, ReplyEvent } from '../replies.js'
-import { listTenantOverrides, withDriver } from '../runtime/config-store.js'
+import { withDriver } from '../runtime/config-store.js'
 import { resolveEffectiveFeatures, resolveProviderCredentials } from '../runtime/secrets.js'
-import { tableExists } from '../storage/migrate.js'
 import { storeChatInbound } from './chat-inbound.js'
 import { verifyDiscordSignature } from './discord-signature.js'
-import { readTenantOnlySecrets } from './tenant-webhook.js'
 
 export interface DiscordWebhookResult {
   status: number
@@ -31,20 +29,7 @@ async function featureSelected(options: {
     databaseUrl: options.databaseUrl,
     installFeatures: options.installFeatures,
   })
-  if (install.features.includes(options.feature)) return true
-  return withDriver(options.databaseUrl, async (driver) => {
-    if (!(await tableExists(driver, 'notivora_feature_config'))) return false
-    const tenants = await listTenantOverrides(driver)
-    for (const tenantId of tenants) {
-      const resolved = await resolveEffectiveFeatures({
-        databaseUrl: options.databaseUrl,
-        installFeatures: options.installFeatures,
-        tenantId,
-      })
-      if (resolved.features.includes(options.feature)) return true
-    }
-    return false
-  })
+  return install.features.includes(options.feature)
 }
 
 export async function isDiscordWebhookEnabled(options: {
@@ -61,14 +46,7 @@ async function resolveDiscordKey(options: {
   fallback?: string
   includeEnv?: boolean
 }): Promise<string | null> {
-  if (options.tenantId) {
-    const stored = await readTenantOnlySecrets({
-      databaseUrl: options.databaseUrl,
-      tenantId: options.tenantId,
-      provider: 'discord',
-    })
-    return stored.NOTIVORA_DISCORD_PUBLIC_KEY?.trim() || null
-  }
+  void options.tenantId
   const stored = await resolveProviderCredentials({
     databaseUrl: options.databaseUrl,
     installFeatures: options.installFeatures,
@@ -132,8 +110,8 @@ export async function handleDiscordWebhook(options: {
     databaseUrl: options.databaseUrl,
     installFeatures: options.installFeatures,
     tenantId: options.tenantId,
-    fallback: options.tenantId !== undefined ? undefined : options.fallback,
-    includeEnv: options.tenantId !== undefined ? false : options.includeEnv,
+    fallback: options.fallback,
+    includeEnv: options.includeEnv,
   })
   const valid =
     Boolean(publicKey) &&

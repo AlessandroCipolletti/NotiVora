@@ -5,6 +5,7 @@ NotiVora is a library inside the host application. These are non-goals:
 - A hosted control plane
 - A settings UI. The runtime config API is in scope and is admin-only. The host page calls that API. NotiVora does not ship the page.
 - Host events. The host decides when to call `send` and what the message says.
+- Per-workspace provider API keys and per-workspace feature selection. The parent project sets one environment key per provider for the whole install.
 - Marketing mail, digests, and quiet hours
 - Native APNs and FCM
 - Vonage WhatsApp

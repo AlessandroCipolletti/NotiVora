@@ -2,7 +2,7 @@
 
 Feature `resend` sends email with `fetch` to `POST https://api.resend.com/emails`. Do not add the `resend` npm package. Preset `transactional-email` is tested.
 
-`from` is `NOTIVORA_EMAIL_FROM`. The API key is `NOTIVORA_RESEND_API_KEY`. Read each send credential from the workspace secret, then the install secret, then the environment. The webhook secret is `NOTIVORA_RESEND_WEBHOOK_SECRET`. The install callback path reads that secret from the install secret, then the environment. Never log the key or the webhook secret. Doctor reports `resendConfigured` and never includes the key.
+`from` is `NOTIVORA_EMAIL_FROM`. The API key is `NOTIVORA_RESEND_API_KEY`. Read each send credential from the install secret, then the environment. The webhook secret is `NOTIVORA_RESEND_WEBHOOK_SECRET`. The install callback path reads that secret from the install secret, then the environment. Never log the key or the webhook secret. Doctor reports `resendConfigured` and never includes the key.
 
 If `resend` is selected and the key or `NOTIVORA_EMAIL_FROM` is empty, doctor `ok` is false. `send` to email throws `PROVIDER_NOT_CONFIGURED`. Construction does not throw. A 4xx body that echoes the API key is stored as `PROVIDER_REJECTED`.
 
@@ -12,7 +12,7 @@ Selecting `resend` migrates `notivora_suppressions` and `notivora_provider_event
 
 ## Webhooks
 
-`POST /notivora/webhooks/resend` is mounted when `resend` is selected for the install or for any workspace. `POST /notivora/webhooks/resend/:tenantId` is the workspace path. The routes do not use `authenticate`. Verify `svix-id`, `svix-timestamp`, and `svix-signature` against `NOTIVORA_RESEND_WEBHOOK_SECRET`. The install path reads that secret from the install secret, then the environment. A workspace secret does not validate the install path. The workspace path reads only that workspace's secret. A missing or bad signature returns 401 `{ code: 'INBOUND_SIGNATURE_INVALID' }` and writes no row. A timestamp more than 5 minutes away from now is rejected.
+`POST /notivora/webhooks/resend` is mounted when `resend` is selected for the install. `POST /notivora/webhooks/resend/:tenantId` is the workspace path. The routes do not use `authenticate`. Verify `svix-id`, `svix-timestamp`, and `svix-signature` against `NOTIVORA_RESEND_WEBHOOK_SECRET`. The install path and the workspace path read that secret from the install secret, then the environment. A missing or bad signature returns 401 `{ code: 'INBOUND_SIGNATURE_INVALID' }` and writes no row. A timestamp more than 5 minutes away from now is rejected.
 
 The event id is `svix-id`, or the payload id when that header is absent. Insert `notivora_provider_events` with `provider = 'resend'`. A duplicate event id returns 200 and does not apply the event again.
 
@@ -47,7 +47,7 @@ Tests pass a fake `fetch` to `createNotivora`. They never open a socket.
 - Env keys: `NOTIVORA_RESEND_API_KEY`, `NOTIVORA_EMAIL_FROM`, `NOTIVORA_RESEND_WEBHOOK_SECRET`, `NOTIVORA_REPLY_DOMAIN`
 - Secret field names: `NOTIVORA_RESEND_API_KEY`, `NOTIVORA_EMAIL_FROM`, `NOTIVORA_RESEND_WEBHOOK_SECRET`, `NOTIVORA_REPLY_DOMAIN`
 - Enable with `NOTIVORA_FEATURES`.
-- Enable for one workspace with `config.setFeatures`.
+- Enable for the install with `config.setFeatures`.
 - Webhook path: `POST /notivora/webhooks/resend`
 - Workspace webhook path: `POST /notivora/webhooks/resend/:tenantId`
 - Do not add a second client for this provider.

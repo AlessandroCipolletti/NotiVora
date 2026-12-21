@@ -413,7 +413,7 @@ test('a 4xx error that echoes the secret is stored as PROVIDER_REJECTED', async 
   }
 })
 
-test('a missing workspace secret does not use another workspace key', async () => {
+test('an install SES key is used for every workspace send', async () => {
   const previous = process.env.NOTIVORA_CONFIG_SECRET
   process.env.NOTIVORA_CONFIG_SECRET = 'notivora-config-secret-for-tests'
   const fake = createSesFakeClient()
@@ -426,7 +426,6 @@ test('a missing workspace secret does not use another workspace key', async () =
     })
     await client.migrate()
     await client.config.setSecret({
-      tenantId: 'acme',
       provider: 'ses',
       values: {
         NOTIVORA_SES_REGION: 'eu-west-1',
@@ -436,19 +435,16 @@ test('a missing workspace secret does not use another workspace key', async () =
       },
       actorSubjectId: 'admin-1',
     })
-    await assert.rejects(
-      () =>
-        client.send({
-          idempotencyKey: 'ses-other-workspace',
-          tenantId: 'other',
-          to: { subjectId: 'user-1', email: 'a@example.com' },
-          category: 'transactional',
-          channels: ['email'],
-          inline: { title: 'Hello', body: 'World' },
-        }),
-      (error: unknown) => error instanceof Error && 'code' in error && error.code === 'PROVIDER_NOT_CONFIGURED',
-    )
-    assert.equal(fake.requests.length, 0)
+    const first = await client.send({
+      idempotencyKey: 'ses-other-workspace',
+      tenantId: 'other',
+      to: { subjectId: 'user-1', email: 'a@example.com' },
+      category: 'transactional',
+      channels: ['email'],
+      inline: { title: 'Hello', body: 'World' },
+    })
+    assert.equal(first.status, 'sent')
+    assert.equal(fake.requests.length, 1)
     const sent = await client.send({
       idempotencyKey: 'ses-acme-workspace',
       tenantId: 'acme',
@@ -458,7 +454,7 @@ test('a missing workspace secret does not use another workspace key', async () =
       inline: { title: 'Hello', body: 'World' },
     })
     assert.equal(sent.status, 'sent')
-    assert.equal(fake.requests.length, 1)
+    assert.equal(fake.requests.length, 2)
     assert.equal(fake.requests[0]?.FromEmailAddress, 'acme@example.invalid')
   } finally {
     if (previous === undefined) delete process.env.NOTIVORA_CONFIG_SECRET

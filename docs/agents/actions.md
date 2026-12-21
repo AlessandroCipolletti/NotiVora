@@ -6,7 +6,7 @@ Feature `actions` issues single-use tokens. The first successful consume wins. T
 
 Email and in-app bodies append the links. SMS appends the https link unless `replies` is also on, in which case the SMS body says `reply 1` for the first action. Slack and Discord include URL buttons. See [Replies](replies.md). Do not log the raw token.
 
-`NOTIVORA_ACTION_SECRET` is required when the feature is on. Doctor `ok` is false when it is missing. The secret is not placed in the token. Random bytes plus the hash table are enough. Read the secret from the workspace secret, then the install secret, then the environment. Never return the value from config or doctor.
+`NOTIVORA_ACTION_SECRET` is required when the feature is on. Doctor `ok` is false when it is missing. The secret is not placed in the token. Random bytes plus the hash table are enough. Read the secret from the install secret, then the environment. Never return the value from config or doctor.
 
 ## Consume
 
@@ -50,7 +50,7 @@ await notifications.send({
 - Env keys: `NOTIVORA_ACTION_SECRET`, `NOTIVORA_PUBLIC_BASE_URL`
 - Secret field names: `NOTIVORA_ACTION_SECRET`
 - Enable with `NOTIVORA_FEATURES`.
-- Enable for one workspace with `config.setFeatures`.
+- Enable for the install with `config.setFeatures`.
 - Webhook path: none
 - Workspace webhook path: none
 - Do not add a second client for this provider.

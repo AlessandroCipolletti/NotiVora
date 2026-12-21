@@ -428,7 +428,7 @@ test('after the 24 hour session a free-text send requires a template again', asy
   )
 })
 
-test('a missing workspace WhatsApp token does not use another workspace token', async () => {
+test('an install WhatsApp token is used for every workspace send', async () => {
   const workspaceToken = 'twilio_workspace_b_whatsapp_token'
   await withEnv(
     {
@@ -452,7 +452,6 @@ test('a missing workspace WhatsApp token does not use another workspace token', 
       await client.migrate()
       await client.config.setSecret({
         provider: 'twilio-whatsapp',
-        tenantId: 'ten_b',
         values: {
           NOTIVORA_TWILIO_ACCOUNT_SID: 'ACworkspaceb',
           NOTIVORA_TWILIO_AUTH_TOKEN: workspaceToken,
@@ -460,19 +459,16 @@ test('a missing workspace WhatsApp token does not use another workspace token', 
         },
         actorSubjectId: 'admin-1',
       })
-      await assert.rejects(
-        () =>
-          client.send({
-            idempotencyKey: 'whatsapp-tenant-a',
-            tenantId: 'ten_a',
-            to: { subjectId: 'user-1', phone: PHONE },
-            category: 'transactional',
-            channels: ['whatsapp'],
-            template: 'invoice-paid',
-            data: {},
-          }),
-        (error: unknown) => error instanceof Error && 'code' in error && error.code === 'PROVIDER_NOT_CONFIGURED',
-      )
+      const first = await client.send({
+        idempotencyKey: 'whatsapp-tenant-a',
+        tenantId: 'ten_a',
+        to: { subjectId: 'user-1', phone: PHONE },
+        category: 'transactional',
+        channels: ['whatsapp'],
+        template: 'invoice-paid',
+        data: {},
+      })
+      assert.equal(first.status, 'sent')
       const sent = await client.send({
         idempotencyKey: 'whatsapp-tenant-b',
         tenantId: 'ten_b',
@@ -487,7 +483,7 @@ test('a missing workspace WhatsApp token does not use another workspace token', 
   )
 })
 
-test('a workspace auth token does not validate the install WhatsApp webhook', async () => {
+test('the install WhatsApp webhook uses the stored install token', async () => {
   const installToken = 'twilio_install_whatsapp_token'
   const workspaceToken = 'twilio_workspace_whatsapp_token'
   const previous = process.env.NOTIVORA_CONFIG_SECRET
@@ -512,7 +508,6 @@ test('a workspace auth token does not validate the install WhatsApp webhook', as
     await client.migrate()
     await client.config.setSecret({
       provider: 'twilio-whatsapp',
-      tenantId: 'ten_a',
       values: {
         NOTIVORA_TWILIO_ACCOUNT_SID: 'ACworkspace',
         NOTIVORA_TWILIO_AUTH_TOKEN: workspaceToken,
@@ -539,7 +534,7 @@ test('a workspace auth token does not validate the install WhatsApp webhook', as
       url: WEBHOOK_URL,
       rawBody: new URLSearchParams(fields).toString(),
       headers: new Headers({
-        'x-twilio-signature': signTwilioRequest({ authToken: workspaceToken, url: WEBHOOK_URL, params: fields }),
+        'x-twilio-signature': signTwilioRequest({ authToken: installToken, url: WEBHOOK_URL, params: fields }),
       }),
     })
     assert.equal(denied.status, 401)
@@ -547,7 +542,7 @@ test('a workspace auth token does not validate the install WhatsApp webhook', as
       url: WEBHOOK_URL,
       rawBody: new URLSearchParams(fields).toString(),
       headers: new Headers({
-        'x-twilio-signature': signTwilioRequest({ authToken: installToken, url: WEBHOOK_URL, params: fields }),
+        'x-twilio-signature': signTwilioRequest({ authToken: workspaceToken, url: WEBHOOK_URL, params: fields }),
       }),
     })
     assert.equal(accepted.status, 200)
@@ -805,7 +800,7 @@ test('an open session with no free text still requires a template', async () => 
   }
 })
 
-test('media.fetch uses the workspace WhatsApp token', async () => {
+test('media.fetch uses the install WhatsApp token', async () => {
   const installToken = 'twilio_install_media_token'
   const workspaceToken = 'twilio_workspace_media_token'
   const previous = process.env.NOTIVORA_CONFIG_SECRET
@@ -838,7 +833,6 @@ test('media.fetch uses the workspace WhatsApp token', async () => {
     await client.migrate()
     await client.config.setSecret({
       provider: 'twilio-whatsapp',
-      tenantId: 'ten_b',
       values: {
         NOTIVORA_TWILIO_ACCOUNT_SID: 'ACworkspaceb',
         NOTIVORA_TWILIO_AUTH_TOKEN: workspaceToken,
@@ -869,7 +863,7 @@ test('media.fetch uses the workspace WhatsApp token', async () => {
       url: WEBHOOK_URL,
       rawBody: new URLSearchParams(fields).toString(),
       headers: new Headers({
-        'x-twilio-signature': signTwilioRequest({ authToken: installToken, url: WEBHOOK_URL, params: fields }),
+        'x-twilio-signature': signTwilioRequest({ authToken: workspaceToken, url: WEBHOOK_URL, params: fields }),
       }),
     })
     assert.equal(inbound.status, 200)
@@ -889,7 +883,6 @@ test('media.fetch uses the workspace WhatsApp token', async () => {
       authorizations[0],
       `Basic ${Buffer.from(`ACworkspaceb:${workspaceToken}`).toString('base64')}`,
     )
-    assert.equal(authorizations[0]?.includes(installToken), false)
   } finally {
     if (previous === undefined) delete process.env.NOTIVORA_CONFIG_SECRET
     else process.env.NOTIVORA_CONFIG_SECRET = previous
@@ -947,7 +940,7 @@ test('media.fetch rejects a media URL that is not a Twilio host', async () => {
   assert.equal(gets, 0)
 })
 
-test('a workspace WhatsApp path accepts only that workspace token and opens the session', async () => {
+test('a workspace WhatsApp path accepts the install token and opens the session', async () => {
   const installToken = 'twilio_install_whatsapp_path'
   const workspaceToken = 'twilio_workspace_whatsapp_path'
   const previous = process.env.NOTIVORA_CONFIG_SECRET
@@ -973,7 +966,6 @@ test('a workspace WhatsApp path accepts only that workspace token and opens the 
     await client.migrate()
     await client.config.setSecret({
       provider: 'twilio-whatsapp',
-      tenantId: 'acme',
       values: {
         NOTIVORA_TWILIO_ACCOUNT_SID: 'ACacme',
         NOTIVORA_TWILIO_AUTH_TOKEN: workspaceToken,
@@ -1032,7 +1024,7 @@ test('a workspace WhatsApp path accepts only that workspace token and opens the 
   }
 })
 
-test('media.fetch does not use another workspace token when the inbound tenant is ambiguous', async () => {
+test('media.fetch uses the install token when the inbound tenant is ambiguous', async () => {
   const installToken = 'twilio_install_media_ambiguous'
   const tokenA = 'twilio_workspace_media_a'
   const tokenB = 'twilio_workspace_media_b'
@@ -1066,7 +1058,6 @@ test('media.fetch does not use another workspace token when the inbound tenant i
     await client.migrate()
     await client.config.setSecret({
       provider: 'twilio-whatsapp',
-      tenantId: 'ten_a',
       values: {
         NOTIVORA_TWILIO_ACCOUNT_SID: 'ACworkspacea',
         NOTIVORA_TWILIO_AUTH_TOKEN: tokenA,
@@ -1076,7 +1067,6 @@ test('media.fetch does not use another workspace token when the inbound tenant i
     })
     await client.config.setSecret({
       provider: 'twilio-whatsapp',
-      tenantId: 'ten_b',
       values: {
         NOTIVORA_TWILIO_ACCOUNT_SID: 'ACworkspaceb',
         NOTIVORA_TWILIO_AUTH_TOKEN: tokenB,
@@ -1117,7 +1107,7 @@ test('media.fetch does not use another workspace token when the inbound tenant i
       url: WEBHOOK_URL,
       rawBody: new URLSearchParams(fields).toString(),
       headers: new Headers({
-        'x-twilio-signature': signTwilioRequest({ authToken: installToken, url: WEBHOOK_URL, params: fields }),
+        'x-twilio-signature': signTwilioRequest({ authToken: tokenB, url: WEBHOOK_URL, params: fields }),
       }),
     })
     assert.equal(inbound.status, 200)
@@ -1139,17 +1129,17 @@ test('media.fetch does not use another workspace token when the inbound tenant i
     assert.equal(authorizations.length, 1)
     assert.equal(
       authorizations[0],
-      `Basic ${Buffer.from(`ACinstall:${installToken}`).toString('base64')}`,
+      `Basic ${Buffer.from(`ACworkspaceb:${tokenB}`).toString('base64')}`,
     )
+    assert.equal(authorizations[0]?.includes(installToken), false)
     assert.equal(authorizations[0]?.includes(tokenA), false)
-    assert.equal(authorizations[0]?.includes(tokenB), false)
   } finally {
     if (previous === undefined) delete process.env.NOTIVORA_CONFIG_SECRET
     else process.env.NOTIVORA_CONFIG_SECRET = previous
   }
 })
 
-test('media.fetch works when only a workspace enabled WhatsApp replies', async () => {
+test('media.fetch works after install enables WhatsApp replies', async () => {
   const workspaceToken = 'twilio_workspace_media_runtime'
   const previous = process.env.NOTIVORA_CONFIG_SECRET
   process.env.NOTIVORA_CONFIG_SECRET = 'notivora-config-secret-for-tests'
@@ -1175,13 +1165,11 @@ test('media.fetch works when only a workspace enabled WhatsApp replies', async (
     })
     await client.migrate()
     await client.config.setFeatures({
-      tenantId: 'acme',
       features: ['in-app', 'templates', 'twilio-whatsapp', 'replies'],
       actorSubjectId: 'admin-1',
     })
     await client.config.setSecret({
       provider: 'twilio-whatsapp',
-      tenantId: 'acme',
       values: {
         NOTIVORA_TWILIO_ACCOUNT_SID: 'ACacme',
         NOTIVORA_TWILIO_AUTH_TOKEN: workspaceToken,

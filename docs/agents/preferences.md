@@ -29,7 +29,7 @@ There is no `marketing` category.
 - Env keys: `NOTIVORA_UNSUBSCRIBE_SECRET`, `NOTIVORA_UNSUBSCRIBE_BASE_URL`
 - Secret field names: none
 - Enable with `NOTIVORA_FEATURES`.
-- Enable for one workspace with `config.setFeatures`.
+- Enable for the install with `config.setFeatures`.
 - Webhook path: none
 - Workspace webhook path: none
 - Do not add a second client for this provider.

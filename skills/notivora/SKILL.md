@@ -23,13 +23,12 @@ Preset `all` is present and not tested. Other combinations of present features a
 
 ## Configure
 
-- Environment variables set the install default.
-- An admin may override features and provider keys per workspace through `config.setFeatures` and `config.setSecret`, or the matching routes.
-- A platform admin sets the offered catalog with `config.setAvailableFeatures`. A workspace then selects a subset of `availableFeatures`.
+- Environment variables set the install features and one API key per provider.
+- An install admin may override features with `config.setFeatures` and store an optional install secret with `config.setSecret`. A workspace does not pick a provider.
 - The host maps its admin check to `configureScope`. NotiVora does not import AuthVora.
-- Never print a secret. `config.get` and doctor return only whether a provider is configured.
-- Read `docs/agents/runtime-config.md` and `docs/agents/deployment-modes.md` before writing an admin settings page.
-- The host owns events, recipients, and message content. Call `send` from host code.
+- Never print a secret. `config.get` and doctor return only whether a provider is configured, and whether that credential came from the install secret or the environment.
+- Read `docs/agents/runtime-config.md` and `docs/agents/deployment-modes.md` before writing host event toggles.
+- The host owns events, workspace on or off choices, recipients, and message content. Call `send` from host code.
 - Do not build that page inside NotiVora.
 
 ## Stop list

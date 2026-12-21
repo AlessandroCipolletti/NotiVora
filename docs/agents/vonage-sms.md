@@ -2,9 +2,9 @@
 
 Feature `vonage-sms` sends SMS with `fetch` to `POST https://rest.nexmo.com/sms/json`. Do not add the `vonage` npm package. `POST /notivora/webhooks/vonage` is mounted when `vonage-sms` is selected. `POST /notivora/webhooks/vonage/:tenantId` is the workspace path. The routes do not use `authenticate`. The signature is a Bearer JWT signed with the API secret. A missing or invalid signature is 401 `INBOUND_SIGNATURE_INVALID` and writes nothing. When `replies` is also selected, a signed inbound SMS correlates to the open reply window for that phone.
 
-The API key is `NOTIVORA_VONAGE_API_KEY`. The API secret is `NOTIVORA_VONAGE_API_SECRET`. `From` is `NOTIVORA_VONAGE_SMS_FROM`. Read each value from the workspace secret, then the install secret, then the environment. The send input cannot override `From`. Never log the secret. Doctor reports `vonageConfigured` and never includes the secret.
+The API key is `NOTIVORA_VONAGE_API_KEY`. The API secret is `NOTIVORA_VONAGE_API_SECRET`. `From` is `NOTIVORA_VONAGE_SMS_FROM`. Read each value from the install secret, then the environment. The send input cannot override `From`. Never log the secret. Doctor reports `vonageConfigured` and never includes the secret.
 
-If `vonage-sms` is selected and the key, secret, or `From` is empty, doctor `ok` is false. `send` to SMS throws `PROVIDER_NOT_CONFIGURED`. Construction does not throw. A missing workspace credential does not use another workspace's key. A Vonage-only selection does not require `NOTIVORA_TWILIO_ACCOUNT_SID`.
+If `vonage-sms` is selected and the key, secret, or `From` is empty, doctor `ok` is false. `send` to SMS throws `PROVIDER_NOT_CONFIGURED`. Construction does not throw. A missing install credential does not fall back to another provider. A Vonage-only selection does not require `NOTIVORA_TWILIO_ACCOUNT_SID`.
 
 The address is `to.phone`, or the phone returned by `resolveRecipient`. A blank phone counts as missing. If both are missing, the SMS delivery is not inserted. The return value includes `{ channel: 'sms', status: 'skipped', code: 'ADDRESS_MISSING' }`. Other channels still send. An SMS-only send with no phone stores the notification, inserts no SMS delivery, and returns `suppressed`. A replay of that key returns the same skipped SMS result and does not POST. The POST destination is digits only, without a leading `+`. A numeric `From` is posted the same way. An alphanumeric sender id is posted unchanged.
 
@@ -33,7 +33,7 @@ Tests pass a fake `fetch` to `createNotivora`. They never open a socket. Preset 
 - Env keys: `NOTIVORA_VONAGE_API_KEY`, `NOTIVORA_VONAGE_API_SECRET`, `NOTIVORA_VONAGE_SMS_FROM`
 - Secret field names: `NOTIVORA_VONAGE_API_KEY`, `NOTIVORA_VONAGE_API_SECRET`, `NOTIVORA_VONAGE_SMS_FROM`
 - Enable with `NOTIVORA_FEATURES`.
-- Enable for one workspace with `config.setFeatures`.
+- Enable for the install with `config.setFeatures`.
 - Webhook path: `POST /notivora/webhooks/vonage`
 - Workspace webhook path: `POST /notivora/webhooks/vonage/:tenantId`
 - Do not add a second client for this provider.

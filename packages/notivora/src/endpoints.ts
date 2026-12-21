@@ -9,7 +9,7 @@ import { tableExists } from './storage/migrate.js'
 export const CONNECTION_FEATURE_IDS = ['telegram', 'slack', 'discord', 'web-push'] as const satisfies readonly FeatureId[]
 
 export type EndpointRole = 'owner' | 'member'
-export type EndpointScopeName = 'subject' | 'tenant'
+export type EndpointScopeName = 'subject' | 'tenant' | 'install'
 export type RegisterChannel = 'slack' | 'discord'
 
 export interface EndpointView {
@@ -30,7 +30,7 @@ export interface EndpointsApi {
     tenantId?: string
     role?: EndpointRole
   }): Promise<{ id: string; revokedAt: string }>
-  register(input: { tenantId: string; channel: string; url: string }): Promise<EndpointView>
+  register(input: { tenantId?: string; channel: string; url: string }): Promise<EndpointView>
 }
 
 interface EndpointRow {
@@ -55,25 +55,8 @@ export async function isEndpointsEnabled(options: {
   const resolved = await resolveEffectiveFeatures({
     databaseUrl: options.databaseUrl,
     installFeatures: options.installFeatures,
-    tenantId: options.tenantId,
   })
-  if (hasConnectionFeature(resolved.features)) return true
-  if (options.tenantId) return false
-  return withDriver(options.databaseUrl, async (driver) => {
-    if (!(await tableExists(driver, 'notivora_feature_config'))) return false
-    const tenants = await driver.all<{ tenant_id: string }>(
-      "SELECT tenant_id FROM notivora_feature_config WHERE scope = 'tenant'",
-    )
-    for (const row of tenants) {
-      const tenant = await resolveEffectiveFeatures({
-        databaseUrl: options.databaseUrl,
-        installFeatures: options.installFeatures,
-        tenantId: row.tenant_id,
-      })
-      if (hasConnectionFeature(tenant.features)) return true
-    }
-    return false
-  })
+  return hasConnectionFeature(resolved.features)
 }
 
 function redactChat(address: string): string {
@@ -86,7 +69,7 @@ function redactChat(address: string): string {
 function toView(row: EndpointRow): EndpointView {
   const view: EndpointView = {
     id: row.id,
-    scope: row.scope === 'tenant' ? 'tenant' : 'subject',
+    scope: row.scope === 'tenant' ? 'tenant' : row.scope === 'install' ? 'install' : 'subject',
     channel: row.channel,
     tenantId: row.tenant_id,
     revokedAt: row.revoked_at,
@@ -115,6 +98,7 @@ function canAccess(row: EndpointRow, input: { subjectId: string; tenantId?: stri
   if (row.scope === 'tenant') {
     return input.role === 'owner' && Boolean(input.tenantId) && row.tenant_id === input.tenantId
   }
+  if (row.scope === 'install') return input.role === 'owner' && !input.tenantId
   return false
 }
 
@@ -162,6 +146,15 @@ export function createEndpoints(options: {
           )
           items.push(...tenantRows.map(toView))
         }
+        if (input.role === 'owner' && !input.tenantId) {
+          const installRows = await driver.all<EndpointRow>(
+            `SELECT id, scope, subject_id, tenant_id, channel, address, revoked_at
+             FROM notivora_endpoints
+             WHERE scope = 'install'
+             ORDER BY id`,
+          )
+          items.push(...installRows.map(toView))
+        }
         return { items }
       })
     },
@@ -198,9 +191,8 @@ export function createEndpoints(options: {
     },
 
     async register(input) {
-      const tenantId = input.tenantId.trim()
+      const tenantId = input.tenantId?.trim() || undefined
       const channel = input.channel.trim()
-      if (!tenantId) throw new NotivoraError('INVALID_INPUT', 'tenantId is required.')
       if (channel !== 'slack' && channel !== 'discord') {
         throw new NotivoraError('INVALID_INPUT', 'channel must be slack or discord.')
       }
@@ -209,6 +201,7 @@ export function createEndpoints(options: {
         throw new NotivoraError('FEATURE_NOT_ENABLED', `Feature "${channel}" is not enabled.`)
       }
       const address = requireHttpsUrl(input.url)
+      const scope = tenantId ? 'tenant' : 'install'
       return withDriver(options.databaseUrl, async (driver) => {
         if (!(await tableExists(driver, 'notivora_endpoints'))) {
           throw new NotivoraError('FEATURE_NOT_ENABLED', 'Connection endpoints are not enabled.')
@@ -216,23 +209,32 @@ export function createEndpoints(options: {
         const revokedAt = isoNow(clock)
         const id = randomUUID()
         await driver.transaction(async (tx) => {
-          await tx.run(
-            `UPDATE notivora_endpoints
-             SET revoked_at = ?
-             WHERE scope = 'tenant' AND tenant_id = ? AND channel = ? AND revoked_at IS NULL`,
-            [revokedAt, tenantId, channel],
-          )
+          if (tenantId) {
+            await tx.run(
+              `UPDATE notivora_endpoints
+               SET revoked_at = ?
+               WHERE scope = 'tenant' AND tenant_id = ? AND channel = ? AND revoked_at IS NULL`,
+              [revokedAt, tenantId, channel],
+            )
+          } else {
+            await tx.run(
+              `UPDATE notivora_endpoints
+               SET revoked_at = ?
+               WHERE scope = 'install' AND channel = ? AND revoked_at IS NULL`,
+              [revokedAt, channel],
+            )
+          }
           await tx.run(
             `INSERT INTO notivora_endpoints (id, scope, subject_id, tenant_id, channel, address, metadata_json, revoked_at, session_expires_at)
-             VALUES (?, 'tenant', NULL, ?, ?, ?, NULL, NULL, NULL)`,
-            [id, tenantId, channel, address],
+             VALUES (?, ?, NULL, ?, ?, ?, NULL, NULL, NULL)`,
+            [id, scope, tenantId ?? null, channel, address],
           )
         })
         return {
           id,
-          scope: 'tenant',
+          scope,
           channel,
-          tenantId,
+          tenantId: tenantId ?? null,
           revokedAt: null,
           connected: true,
         }

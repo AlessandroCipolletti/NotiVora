@@ -59,7 +59,7 @@ export function createLinks(options: {
       })
       const username = botUsername(credentials?.botUsername ?? '')
       if (!credentials || !username) {
-        throw new NotivoraError('PROVIDER_NOT_CONFIGURED', 'Telegram is not configured for this workspace.')
+        throw new NotivoraError('PROVIDER_NOT_CONFIGURED', 'Telegram is not configured for this install.')
       }
       const code = shortCode()
       const expiresAt = new Date(clock.now().getTime() + LINK_TTL_MS).toISOString()

@@ -29,10 +29,10 @@ export type {
 } from '../templates.js'
 export type { ConfigGetResult, RuntimeConfigApi } from '../runtime/config.js'
 export { resolveProviderCredentials } from '../runtime/secrets.js'
-export type { ProviderStatus } from '../runtime/secrets.js'
+export type { ProviderCredentialSource, ProviderStatus } from '../runtime/secrets.js'
 export { migrate, migrateStatus } from '../storage/migrate.js'
 export type { MigrateOptions, MigrateStatus } from '../storage/migrate.js'
-export { FeatureSelectionError, resolveAvailableSelection, resolveFeatureSelection } from '../features/registry.js'
+export { FeatureSelectionError, resolveFeatureSelection } from '../features/registry.js'
 export { NotivoraError, isNotivoraError } from '../errors.js'
 export { DEFAULT_AUTO_MIGRATE } from './defaults.js'
 export type {

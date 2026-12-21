@@ -270,7 +270,7 @@ test('unauthenticated PUT is 401 and another subject cannot delete the row', asy
   assert.equal(stolen.status, 404)
 })
 
-test('a workspace without VAPID keys does not use another workspace key', async () => {
+test('an install VAPID key is used for a workspace send', async () => {
   const previous = process.env.NOTIVORA_CONFIG_SECRET
   process.env.NOTIVORA_CONFIG_SECRET = 'notivora-config-secret-for-tests'
   const vapid = generateVapidKeys()
@@ -285,7 +285,6 @@ test('a workspace without VAPID keys does not use another workspace key', async 
     })
     await client.migrate()
     await client.config.setSecret({
-      tenantId: 'acme',
       provider: 'web-push',
       values: {
         NOTIVORA_VAPID_PUBLIC_KEY: vapid.publicKey,
@@ -299,19 +298,16 @@ test('a workspace without VAPID keys does not use another workspace key', async 
       subjectId: 'user-1',
       subscription: { endpoint: subscription.endpoint, keys: subscription.keys },
     })
-    await assert.rejects(
-      () =>
-        client.send({
-          idempotencyKey: 'push-other-workspace',
-          tenantId: 'other',
-          to: { subjectId: 'user-1' },
-          category: 'transactional',
-          channels: ['web_push'],
-          inline: { title: 'Hello', body: 'World' },
-        }),
-      (error: unknown) => error instanceof Error && 'code' in error && error.code === 'PROVIDER_NOT_CONFIGURED',
-    )
-    assert.equal(fake.requests.length, 0)
+    const sent = await client.send({
+      idempotencyKey: 'push-other-workspace',
+      tenantId: 'other',
+      to: { subjectId: 'user-1' },
+      category: 'transactional',
+      channels: ['web_push'],
+      inline: { title: 'Hello', body: 'World' },
+    })
+    assert.equal(sent.status, 'sent')
+    assert.equal(fake.requests.length, 1)
   } finally {
     if (previous === undefined) delete process.env.NOTIVORA_CONFIG_SECRET
     else process.env.NOTIVORA_CONFIG_SECRET = previous
@@ -621,7 +617,6 @@ test('a workspace can enable web-push after an inbox install', async () => {
     features: 'inbox',
   })
   await notifications.config.setFeatures({
-    tenantId: 'acme',
     features: [...FEATURES],
     actorSubjectId: 'admin-1',
   })

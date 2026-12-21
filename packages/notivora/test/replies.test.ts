@@ -478,6 +478,33 @@ test('another tenant delivery id is 404', async () => {
   assert.equal(replies.calls.length, 0)
 })
 
+test('a null tenant delivery id is 404 for a workspace reply', async () => {
+  const { notifications, handler, replies } = await createNotivoraForTests({
+    features: [...FEATURES],
+  })
+  const sent = await notifications.send({
+    idempotencyKey: 'reply-null-tenant',
+    to: { subjectId: 'user-1' },
+    category: 'transactional',
+    channels: ['in_app'],
+    inline: { title: 'Question', body: 'Personal.' },
+    expectsReply: true,
+  })
+  const response = await handler(
+    new Request(`http://notivora.local/notivora/inbox/${sent.deliveries[0]?.id}/reply`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-subject-id': 'user-1',
+        'x-tenant-id': 'ten_1',
+      },
+      body: JSON.stringify({ text: 'Nope.' }),
+    }),
+  )
+  assert.equal(response.status, 404)
+  assert.equal(replies.calls.length, 0)
+})
+
 test('a queued delivery cannot be answered', async () => {
   const current = new Date('2026-01-01T00:00:00.000Z')
   const clock: Clock = {

@@ -2,10 +2,9 @@ import { isoNow, systemClock, type Clock } from '../clock.js'
 import { NotivoraError } from '../errors.js'
 import type { FeatureId } from '../features/ids.js'
 import type { OnReply, ReplyEvent } from '../replies.js'
-import { listTenantOverrides, withDriver } from '../runtime/config-store.js'
+import { withDriver } from '../runtime/config-store.js'
 import { resolveEffectiveFeatures } from '../runtime/secrets.js'
 import type { SqlDriver } from '../storage/driver.js'
-import { tableExists } from '../storage/migrate.js'
 import { normalizeEmailAddress } from '../suppressions.js'
 import type { FetchLike } from './resend.js'
 import { sesPeerInstalled, type SesSendClient } from './ses.js'
@@ -18,7 +17,7 @@ import {
   storeSesInbound,
 } from './ses-inbound.js'
 import { isAllowedSnsCertUrl, verifySnsSignature, type SnsVerifier } from './sns-signature.js'
-import { readTenantOnlySecrets, tenantNotificationSql } from './tenant-webhook.js'
+import { tenantNotificationSql } from './tenant-webhook.js'
 
 export interface SesWebhookResult {
   status: number
@@ -102,20 +101,7 @@ export async function isSesWebhookEnabled(options: {
     databaseUrl: options.databaseUrl,
     installFeatures: options.installFeatures,
   })
-  if (install.features.includes('ses')) return true
-  return withDriver(options.databaseUrl, async (driver) => {
-    if (!(await tableExists(driver, 'notivora_feature_config'))) return false
-    const tenants = await listTenantOverrides(driver)
-    for (const tenantId of tenants) {
-      const resolved = await resolveEffectiveFeatures({
-        databaseUrl: options.databaseUrl,
-        installFeatures: options.installFeatures,
-        tenantId,
-      })
-      if (resolved.features.includes('ses')) return true
-    }
-    return false
-  })
+  return install.features.includes('ses')
 }
 
 async function repliesSelected(options: {
@@ -126,20 +112,7 @@ async function repliesSelected(options: {
     databaseUrl: options.databaseUrl,
     installFeatures: options.installFeatures,
   })
-  if (install.features.includes('replies')) return true
-  return withDriver(options.databaseUrl, async (driver) => {
-    if (!(await tableExists(driver, 'notivora_feature_config'))) return false
-    const tenants = await listTenantOverrides(driver)
-    for (const tenantId of tenants) {
-      const resolved = await resolveEffectiveFeatures({
-        databaseUrl: options.databaseUrl,
-        installFeatures: options.installFeatures,
-        tenantId,
-      })
-      if (resolved.features.includes('replies')) return true
-    }
-    return false
-  })
+  return install.features.includes('replies')
 }
 
 export async function handleSesWebhook(options: {
@@ -181,18 +154,8 @@ export async function handleSesWebhook(options: {
     return { status: 401, body: { code: 'INBOUND_SIGNATURE_INVALID' } }
   }
 
-  if (options.tenantId !== undefined) {
-    if (!options.tenantId) {
-      return { status: 401, body: { code: 'INBOUND_SIGNATURE_INVALID' } }
-    }
-    const stored = await readTenantOnlySecrets({
-      databaseUrl: options.databaseUrl,
-      tenantId: options.tenantId,
-      provider: 'ses',
-    })
-    if (Object.keys(stored).length === 0) {
-      return { status: 401, body: { code: 'INBOUND_SIGNATURE_INVALID' } }
-    }
+  if (options.tenantId !== undefined && !options.tenantId) {
+    return { status: 401, body: { code: 'INBOUND_SIGNATURE_INVALID' } }
   }
 
   if (!options.sesClient && !(await sesPeerInstalled())) {

@@ -4,11 +4,11 @@ Feature `telegram` connects a person by opening the bot. NotiVora stores the cha
 
 `POST /notivora/links/telegram` is authenticated. The same call is `notifications.links.create({ subjectId, channel: 'telegram' })`. The response is `{ url, expiresAt }`. The URL is `https://t.me/<bot>?start=<code>`. The bot username is `NOTIVORA_TELEGRAM_BOT_USERNAME`. Show that URL. Never ask for a phone number. The code expires after 15 minutes. The table stores only the SHA-256 of the code. The hash is not returned. Do not log the code.
 
-The bot token is `NOTIVORA_TELEGRAM_BOT_TOKEN`. The webhook secret is `NOTIVORA_TELEGRAM_WEBHOOK_SECRET`. Read each value from the workspace secret, then the install secret, then the environment. Never log the bot token. Doctor reports `telegramConfigured` only when both the bot token and the webhook secret are non-empty, and never includes them.
+The bot token is `NOTIVORA_TELEGRAM_BOT_TOKEN`. The webhook secret is `NOTIVORA_TELEGRAM_WEBHOOK_SECRET`. Read each value from the install secret, then the environment. Never log the bot token. Doctor reports `telegramConfigured` only when both the bot token and the webhook secret are non-empty, and never includes them.
 
-If `telegram` is selected and the bot token or webhook secret is empty, doctor `ok` is false. Doctor `ok` is also false when `NOTIVORA_TELEGRAM_BOT_USERNAME` is empty, because the connect URL cannot be built. `telegramConfigured` still reports only the token and the webhook secret. `send` to Telegram throws `PROVIDER_NOT_CONFIGURED`. Construction does not throw. A missing workspace credential does not use another workspace's key.
+If `telegram` is selected and the bot token or webhook secret is empty, doctor `ok` is false. Doctor `ok` is also false when `NOTIVORA_TELEGRAM_BOT_USERNAME` is empty, because the connect URL cannot be built. `telegramConfigured` still reports only the token and the webhook secret. `send` to Telegram throws `PROVIDER_NOT_CONFIGURED`. Construction does not throw. A missing install credential does not fall back to another provider.
 
-`POST /notivora/webhooks/telegram` checks header `X-Telegram-Bot-Api-Secret-Token` against the install webhook secret, then the environment. `POST /notivora/webhooks/telegram/:tenantId` checks only that workspace's webhook secret. A mismatch is 401 and writes nothing. A workspace webhook secret does not validate the install path.
+`POST /notivora/webhooks/telegram` and `POST /notivora/webhooks/telegram/:tenantId` check header `X-Telegram-Bot-Api-Secret-Token` against the install webhook secret, then the environment. A mismatch is 401 and writes nothing.
 
 On `/start <code>`, NotiVora hashes the code, finds an unconsumed unexpired row, sets `consumed_at`, and inserts a subject-scoped `telegram` endpoint whose address is the chat id from the update. The chat id is read from `message.chat` in the raw JSON so a large integer keeps every digit and a nested `reply_to_message.chat` is ignored. A second `/start` with the same code does not create a second endpoint. A later `/start` with a new code revokes the previous chat for that subject. `/start` does not create an inbound reply.
 
@@ -41,7 +41,7 @@ Tests pass a fake `fetch` to `createNotivora`. They never open a socket. Preset 
 - Env keys: `NOTIVORA_TELEGRAM_BOT_TOKEN`, `NOTIVORA_TELEGRAM_WEBHOOK_SECRET`, `NOTIVORA_TELEGRAM_BOT_USERNAME`
 - Secret field names: `NOTIVORA_TELEGRAM_BOT_TOKEN`, `NOTIVORA_TELEGRAM_WEBHOOK_SECRET`, `NOTIVORA_TELEGRAM_BOT_USERNAME`
 - Enable with `NOTIVORA_FEATURES`.
-- Enable for one workspace with `config.setFeatures`.
+- Enable for the install with `config.setFeatures`.
 - Webhook path: `POST /notivora/webhooks/telegram`
 - Workspace webhook path: `POST /notivora/webhooks/telegram/:tenantId`
 - Do not add a second client for this provider.

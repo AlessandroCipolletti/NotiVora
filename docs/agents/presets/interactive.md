@@ -163,4 +163,4 @@ A host that already uses Payvora may map an owner notice with `payvoraOwnerNotic
 
 ## Configure
 
-`interactive` is enabled by `NOTIVORA_FEATURES=interactive`. An admin may later change a workspace through the runtime config API. Set `NOTIVORA_ACTION_SECRET` and `NOTIVORA_PUBLIC_BASE_URL`. Pass `onAction` and `onReply` on `createNotivora`.
+`interactive` is enabled by `NOTIVORA_FEATURES=interactive`. An admin may later change the install through the runtime config API. Set `NOTIVORA_ACTION_SECRET` and `NOTIVORA_PUBLIC_BASE_URL`. Pass `onAction` and `onReply` on `createNotivora`.

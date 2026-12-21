@@ -256,7 +256,7 @@ export async function replyToInbox(options: {
       throw new NotivoraError('FEATURE_NOT_ENABLED', 'Feature "replies" is not enabled.')
     }
     const outcome = await driver.transaction(async (tx) => {
-      const tenantSql = options.tenantId ? ' AND (n.tenant_id = ? OR n.tenant_id IS NULL)' : ''
+      const tenantSql = options.tenantId ? ' AND n.tenant_id = ?' : ''
       const tenantParams = options.tenantId ? [options.tenantId] : []
       const delivery = await tx.get<{
         id: string

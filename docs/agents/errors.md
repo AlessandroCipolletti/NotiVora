@@ -10,14 +10,14 @@ Every code the package throws or returns is listed here. Doctor and `config.get`
 | `ADDRESS_MISSING` | The recipient has no address for that channel. The channel is skipped. |
 | `AUDIENCE_AND_TO` | `send` received both `to` and `audience`. |
 | `AUDIENCE_TOO_LARGE` | The audience is larger than `maxRecipients`. |
-| `CHANNEL_NOT_ENABLED` | An explicit channel is not enabled for that workspace. |
+| `CHANNEL_NOT_ENABLED` | An explicit channel is not enabled for the install. |
 | `CONFIG_SECRET_INVALID` | A stored provider secret could not be read. |
 | `CONFIG_SECRET_MISSING` | `setSecret` ran without `NOTIVORA_CONFIG_SECRET`. |
 | `DATABASE_URL_MISSING` | `NOTIVORA_DATABASE_URL` is missing. |
 | `DISABLE_APPLY_REJECTED` | `features disable --apply` is rejected. Disable does not drop tables. |
 | `FEATURE_DEPENDENCY_MISSING` | A selected feature is missing a required feature. |
-| `FEATURE_NOT_AVAILABLE` | The feature is outside the stored install catalog. |
-| `FEATURE_NOT_ENABLED` | The feature is not enabled for that workspace. |
+| `FEATURE_NOT_AVAILABLE` | Unused. Feature selection is install-wide. |
+| `FEATURE_NOT_ENABLED` | The feature is not enabled for the install. |
 | `FEATURES_NOT_CONFIGURED` | No feature selection was provided. |
 | `FORBIDDEN` | The caller lacks the required `configureScope`, names another workspace, or is not an owner. |
 | `GONE` | A Web Push endpoint is gone. The subscription is revoked. |
@@ -36,8 +36,8 @@ Every code the package throws or returns is listed here. Doctor and `config.get`
 | `NO_ROUTE` | No channel is available for the send. |
 | `PEER_MISSING` | An optional peer is not installed. |
 | `PREFERENCE_LOCKED` | Category `security` cannot be opted out. |
-| `PROVIDER_GROUP_CONFLICT` | One workspace selected two email providers or two SMS providers. |
-| `PROVIDER_NOT_CONFIGURED` | The provider keys for that workspace are missing. |
+| `PROVIDER_GROUP_CONFLICT` | The install selected two email providers or two SMS providers. |
+| `PROVIDER_NOT_CONFIGURED` | The install provider keys are missing. |
 | `PROVIDER_REJECTED` | The provider rejected the send. |
 | `RECIPIENT_RESOLVER_MISSING` | `audience.roles` needs `resolveTenantRecipients`. |
 | `REPLY_AMBIGUOUS` | Informational on an inbound payload whose correlation is `ambiguous`. It is not thrown. |

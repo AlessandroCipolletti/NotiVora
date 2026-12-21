@@ -299,7 +299,7 @@ test('HTTP 4xx fails and HTTP 5xx retries', async () => {
   assert.equal(queued.deliveries.some((delivery) => delivery.channel === 'discord' && delivery.status === 'queued'), true)
 })
 
-test('a send without tenantId skips Discord and does not fetch', async () => {
+test('a send without tenantId skips Discord when only a workspace webhook is registered', async () => {
   const { handler, notifications, discord } = await createNotivoraForTests({
     features: [...FEATURES],
   })
@@ -319,6 +319,23 @@ test('a send without tenantId skips Discord and does not fetch', async () => {
     true,
   )
   assert.equal(discord.requests.length, 0)
+})
+
+test('a personal send uses the install Discord webhook', async () => {
+  const { notifications, discord } = await createNotivoraForTests({
+    features: [...FEATURES],
+  })
+  await notifications.endpoints.register({ channel: 'discord', url: DISCORD_URL })
+  const sent = await notifications.send({
+    idempotencyKey: 'discord-personal',
+    to: { subjectId: 'admin-1' },
+    category: 'transactional',
+    channels: ['discord'],
+    inline: { body: 'Personal notice.' },
+  })
+  assert.equal(sent.status, 'sent')
+  assert.equal(discord.requests.length, 1)
+  assert.equal(discord.requests[0]?.url, `${DISCORD_URL}?wait=true`)
 })
 
 test('the Discord webhook rejects a missing signature', async () => {
@@ -538,7 +555,6 @@ test('a workspace that disables discord does not post', async () => {
   })
   await registerOwner(handler)
   await notifications.config.setFeatures({
-    tenantId: 'acme',
     features: ['in-app'],
     actorSubjectId: 'admin-1',
   })

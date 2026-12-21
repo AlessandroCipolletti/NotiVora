@@ -1,23 +1,3 @@
-import type { FeatureId } from '../features/ids.js'
-import type { ProviderId } from '../runtime/providers.js'
-import { resolveProviderCredentials } from '../runtime/secrets.js'
-
-export async function readTenantOnlySecrets(options: {
-  databaseUrl: string
-  tenantId: string
-  provider: ProviderId
-  installFeatures?: FeatureId[]
-}): Promise<Record<string, string>> {
-  return resolveProviderCredentials({
-    databaseUrl: options.databaseUrl,
-    installFeatures: options.installFeatures ?? [],
-    tenantId: options.tenantId,
-    provider: options.provider,
-    includeEnv: false,
-    tenantOnly: true,
-  })
-}
-
 export function tenantNotificationSql(notificationExpr: string, tenantId?: string): { sql: string; params: string[] } {
   if (!tenantId) return { sql: '', params: [] }
   return {

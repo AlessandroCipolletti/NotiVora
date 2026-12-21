@@ -30,7 +30,7 @@ export function renderFeatureConfigure(featureId) {
 - Env keys: ${listOrNone(feature.env)}
 - Secret field names: ${listOrNone(feature.secretKeys)}
 - Enable with \`NOTIVORA_FEATURES\`.
-- Enable for one workspace with \`config.setFeatures\`.
+- Enable for the install with \`config.setFeatures\`.
 - Webhook path: ${pathOrNone(feature.webhookPath)}
 - Workspace webhook path: ${pathOrNone(feature.tenantWebhookPath)}
 - Do not add a second client for this provider.

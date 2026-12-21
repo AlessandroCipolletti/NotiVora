@@ -8,10 +8,10 @@ Read [host integration](host-integration.md) and [runtime config](runtime-config
 
 | Owner | Responsibility |
 |-------|----------------|
-| Host | Users, admins, workspace membership, which event fires, recipient, title, body, template data, settings UI |
-| NotiVora | Feature selection, provider credentials, send, inbox, preferences, inbound webhooks, delivery retries |
+| Host | Users, admins, workspace membership, event ids, which events a workspace has enabled, recipient, title, body, template data, settings UI |
+| NotiVora | Install feature selection, env provider keys, send, inbox, preferences, inbound webhooks, delivery retries, tenant isolation for delivery |
 
-NotiVora does not subscribe to host events. The host calls `send` when its own code decides a notice is due.
+NotiVora does not subscribe to host events. The host calls `send` when its own code decides a notice is due. Workspace notification on or off per event lives in host code.
 
 `authenticate` maps the host session onto `{ subjectId, tenantId?, role?, configureScope? }`. NotiVora does not decide who is an admin.
 
@@ -20,9 +20,10 @@ NotiVora does not subscribe to host events. The host calls `send` when its own c
 One operator. Notifications go to that one subject.
 
 1. Select features with `NOTIVORA_FEATURES` or constructor `features`.
-2. Store provider keys in the environment or with `config.setSecret` and `configureScope: 'install'`.
+2. Set one environment key set per selected provider. `config.setSecret` with `configureScope: 'install'` is an optional encrypted override of those env keys.
 3. Call `send` with `to.subjectId` set to that admin. Omit `tenantId`.
 4. Mount the inbox. The same subject reads it.
+5. Slack and Discord: an install owner with no `tenantId` registers the install destination webhook. Personal `send` with no `tenantId` uses that webhook. See [connections](connections.md).
 
 ```ts
 await notifications.send({
@@ -34,40 +35,35 @@ await notifications.send({
 })
 ```
 
-Slack and Discord send only with a `tenantId`. A personal host that wants those channels picks one constant tenant id, returns it from `authenticate`, and passes it on `send` and `endpoints.register`.
-
-A personal install does not need `config.setAvailableFeatures`. The selected features are the install.
+The host decides which of its own events notify that admin.
 
 ## Multi-workspace platform
 
-Several customer workspaces. A platform admin runs the install. A workspace admin runs one tenant.
+Several customer workspaces. The parent project uses the same env keys for the whole install. Workspace admins never set a provider API key.
 
 ### Platform admin
 
 `authenticate` returns `configureScope: 'install'`.
 
-1. `config.setAvailableFeatures` lists every feature and provider the platform offers. The catalog may include `resend` and `smtp` together, or `twilio-sms` and `vonage-sms` together.
-2. `config.setFeatures` sets the default selection for workspaces with no override. That default still has at most one email provider and at most one SMS provider.
-3. `config.setSecret` stores the platform provider keys.
-4. Shared provider accounts use the install webhook paths in [runtime config](runtime-config.md).
+1. `config.setFeatures` selects the install channels and providers once.
+2. Set one environment key set per selected provider for the whole parent project.
+3. Shared provider accounts use the install webhook paths, or a workspace path when the host wants tenant correlation. Both paths verify with the install secret, then the environment. See [runtime config](runtime-config.md).
 
-`configureScope: 'install'` may also read and write `/notivora/config/tenants/:tenantId`. Use that when the platform admin repairs one workspace.
+`configureScope: 'install'` may also read `/notivora/config/tenants/:tenantId` for that workspace's `webhookUrls`.
 
 ### Workspace admin
 
 `authenticate` returns `configureScope: 'tenant'` and that workspace `tenantId`.
 
-1. `config.get({ tenantId })` returns `features`, `availableFeatures`, `providers`, and `webhookUrls`.
-2. `config.setFeatures({ tenantId, features })` chooses a subset of `availableFeatures`. The workspace still picks at most one email provider and at most one SMS provider.
-3. `config.setSecret({ tenantId, provider, values })` stores a workspace key when that workspace brings its own provider account. Otherwise send uses the workspace secret, then the install secret, then the environment.
-4. A workspace-owned provider account pastes `webhookUrls` into that provider. The workspace path uses only that workspace secret.
-5. Slack and Discord webhooks are registered by an owner for that `tenantId`. See [connections](connections.md).
-
-A workspace admin cannot change the catalog, install secrets, or another workspace.
+1. `config.get({ tenantId })` returns `features`, `providers`, and `webhookUrls`.
+2. Slack and Discord destination webhooks are registered by an owner for that `tenantId`. See [connections](connections.md).
+3. The workspace admin does not set a provider API key, does not change the install feature set, and does not change another workspace.
 
 ### Send inside a workspace
 
-Pass `tenantId` on every workspace send. Inbox HTTP uses the callback `tenantId`. A send that omits `tenantId` is an install send and can appear in that subject's inbox beside workspace rows.
+Pass `tenantId` on every workspace send. Inbox HTTP uses the callback `tenantId` and lists only that tenant. A send that omits `tenantId` is an install send and does not appear in a workspace inbox.
+
+The host stores the event list and each workspace's on or off choices. The host calls `send` with `tenantId` only when that workspace has the event enabled.
 
 ```ts
 await notifications.send({
@@ -81,13 +77,13 @@ await notifications.send({
 })
 ```
 
-`workspaceChannelsFor` is host code. The host stores which events notify which channels for that workspace. NotiVora has no event table. Category preferences can still opt a subject out of `transactional` or `product` on a channel. `security` stays locked.
+`workspaceChannelsFor` is host code. The host stores which events notify which channels for that workspace. NotiVora has no event table. Constructor `routing` may stay as an install-wide default when the host omits `channels`. Per-event channel choice stays in the host. Category preferences can still opt a subject out of `transactional` or `product` on a channel. `security` stays locked.
 
 Fan-out to workspace members uses `audience`, not a host loop. See [audiences](audiences.md).
 
 ## What the host still builds
 
-- The settings pages that call the config routes
+- The settings pages for host events and workspace on or off choices
 - The event list and the mapping from event to `send`
 - Membership checks before `configureScope` is returned
-- Any constant tenant id used by a personal Slack or Discord install
+- The env keys for each selected provider

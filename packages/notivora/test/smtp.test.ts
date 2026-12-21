@@ -187,7 +187,7 @@ test('smtp is send-only and has no webhook route', () => {
   assert.equal(FEATURES.replies.inbound, false)
 })
 
-test('a missing workspace SMTP URL does not use another workspace URL', async () => {
+test('an install SMTP URL is used for every workspace send', async () => {
   const workspaceUrl = 'smtp://workspace-b:workspace-b-secret@smtp.example.test:587'
   await withEnv(
     {
@@ -206,27 +206,23 @@ test('a missing workspace SMTP URL does not use another workspace URL', async ()
       await client.migrate()
       await client.config.setSecret({
         provider: 'smtp',
-        tenantId: 'ten_b',
         values: {
           NOTIVORA_SMTP_URL: workspaceUrl,
           NOTIVORA_EMAIL_FROM: 'b@example.com',
         },
         actorSubjectId: 'admin-1',
       })
-      await assert.rejects(
-        () =>
-          client.send({
-            idempotencyKey: 'smtp-tenant-a',
-            tenantId: 'ten_a',
-            to: { subjectId: 'user-1', email: 'a@example.com' },
-            category: 'transactional',
-            channels: ['email'],
-            template: 'invoice-paid',
-            data: { invoiceId: 'inv_1' },
-          }),
-        (error: unknown) => error instanceof Error && 'code' in error && error.code === 'PROVIDER_NOT_CONFIGURED',
-      )
-      assert.equal(fake.capture.messages.length, 0)
+      const first = await client.send({
+        idempotencyKey: 'smtp-tenant-a',
+        tenantId: 'ten_a',
+        to: { subjectId: 'user-1', email: 'a@example.com' },
+        category: 'transactional',
+        channels: ['email'],
+        template: 'invoice-paid',
+        data: { invoiceId: 'inv_1' },
+      })
+      assert.equal(first.status, 'sent')
+      assert.equal(fake.capture.messages.length, 1)
 
       const sent = await client.send({
         idempotencyKey: 'smtp-tenant-b',
@@ -238,7 +234,7 @@ test('a missing workspace SMTP URL does not use another workspace URL', async ()
         data: { invoiceId: 'inv_1' },
       })
       assert.equal(sent.status, 'sent')
-      assert.equal(fake.capture.messages.length, 1)
+      assert.equal(fake.capture.messages.length, 2)
       assert.equal(fake.capture.messages[0]?.from, 'b@example.com')
     },
   )
@@ -481,7 +477,6 @@ test('a workspace SMTP secret wins over the environment URL', async () => {
       await client.migrate()
       await client.config.setSecret({
         provider: 'smtp',
-        tenantId: 'ten_a',
         values: {
           NOTIVORA_SMTP_URL: 'smtp://workspace-a:workspace-a-secret@smtp.example.test:587',
           NOTIVORA_EMAIL_FROM: 'workspace@example.com',

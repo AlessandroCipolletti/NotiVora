@@ -1,7 +1,6 @@
 import { NotivoraError } from '../errors.js'
 import type { FeatureId } from '../features/ids.js'
 import { resolveEffectiveFeatures, resolveProviderCredentials } from '../runtime/secrets.js'
-import { readTenantOnlySecrets } from './tenant-webhook.js'
 import { withDriver } from '../runtime/config-store.js'
 import { tableExists } from '../storage/migrate.js'
 import type { TransportAdapter, TransportMessage, TransportResult } from '../send/types.js'
@@ -50,20 +49,10 @@ export async function resolveTelegramInstallWebhookSecret(options: {
   databaseUrl: string
   installFeatures: FeatureId[]
   tenantId?: string
-  tenantOnly?: boolean
   fallback?: string
   includeEnv?: boolean
 }): Promise<string | null> {
-  if (options.tenantOnly) {
-    if (!options.tenantId) return null
-    const stored = await readTenantOnlySecrets({
-      databaseUrl: options.databaseUrl,
-      tenantId: options.tenantId,
-      provider: 'telegram',
-    })
-    const secret = trim(stored.NOTIVORA_TELEGRAM_WEBHOOK_SECRET)
-    return secret || null
-  }
+  void options.tenantId
   const stored = await resolveProviderCredentials({
     databaseUrl: options.databaseUrl,
     installFeatures: options.installFeatures,
@@ -83,7 +72,7 @@ export async function requireTelegramCredentials(options: {
 }): Promise<TelegramCredentials> {
   const credentials = await resolveTelegramCredentials(options)
   if (!credentials) {
-    throw new NotivoraError('PROVIDER_NOT_CONFIGURED', 'Telegram is not configured for this workspace.')
+    throw new NotivoraError('PROVIDER_NOT_CONFIGURED', 'Telegram is not configured for this install.')
   }
   return credentials
 }

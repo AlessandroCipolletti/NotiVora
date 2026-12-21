@@ -328,7 +328,7 @@ test('a Vonage status other than 0 fails the delivery and dispatch does not retr
   }
 })
 
-test('a missing workspace secret does not use another workspace secret', async () => {
+test('an install Vonage secret is used for every workspace send', async () => {
   const workspaceSecret = 'vonage_workspace_b_only_secret'
   await withEnv(
     {
@@ -347,7 +347,6 @@ test('a missing workspace secret does not use another workspace secret', async (
       await client.migrate()
       await client.config.setSecret({
         provider: 'vonage-sms',
-        tenantId: 'ten_b',
         values: {
           NOTIVORA_VONAGE_API_KEY: 'workspaceb',
           NOTIVORA_VONAGE_API_SECRET: workspaceSecret,
@@ -355,19 +354,16 @@ test('a missing workspace secret does not use another workspace secret', async (
         },
         actorSubjectId: 'admin-1',
       })
-      await assert.rejects(
-        () =>
-          client.send({
-            idempotencyKey: 'vonage-tenant-a',
-            tenantId: 'ten_a',
-            to: { subjectId: 'user-1', phone: '+15555550199' },
-            category: 'transactional',
-            channels: ['sms'],
-            inline: { body: 'Hello' },
-          }),
-        (error: unknown) => error instanceof Error && 'code' in error && error.code === 'PROVIDER_NOT_CONFIGURED',
-      )
-      assert.equal(fake.requests.length, 0)
+      const first = await client.send({
+        idempotencyKey: 'vonage-tenant-a',
+        tenantId: 'ten_a',
+        to: { subjectId: 'user-1', phone: '+15555550199' },
+        category: 'transactional',
+        channels: ['sms'],
+        inline: { body: 'Hello' },
+      })
+      assert.equal(first.status, 'sent')
+      assert.equal(fake.requests.length, 1)
 
       const sent = await client.send({
         idempotencyKey: 'vonage-tenant-b',
@@ -378,7 +374,7 @@ test('a missing workspace secret does not use another workspace secret', async (
         inline: { body: 'Hello' },
       })
       assert.equal(sent.status, 'sent')
-      assert.equal(fake.requests.length, 1)
+      assert.equal(fake.requests.length, 2)
       assert.equal(
         fake.requests[0]?.authorization,
         `Basic ${Buffer.from(`workspaceb:${workspaceSecret}`).toString('base64')}`,

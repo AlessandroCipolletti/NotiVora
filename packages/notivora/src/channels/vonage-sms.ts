@@ -77,7 +77,7 @@ export async function requireVonageSmsCredentials(options: {
 }): Promise<VonageSmsCredentials> {
   const credentials = await resolveVonageSmsCredentials(options)
   if (!credentials) {
-    throw new NotivoraError('PROVIDER_NOT_CONFIGURED', 'Vonage SMS is not configured for this workspace.')
+    throw new NotivoraError('PROVIDER_NOT_CONFIGURED', 'Vonage SMS is not configured for this install.')
   }
   return credentials
 }

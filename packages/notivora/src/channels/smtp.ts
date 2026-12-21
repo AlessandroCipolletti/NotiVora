@@ -58,16 +58,16 @@ export function parseSmtpUrl(url: string): ParsedSmtpUrl {
   try {
     parsed = new URL(url)
   } catch {
-    throw new NotivoraError('PROVIDER_NOT_CONFIGURED', 'SMTP is not configured for this workspace.')
+    throw new NotivoraError('PROVIDER_NOT_CONFIGURED', 'SMTP is not configured for this install.')
   }
   const protocol = parsed.protocol.replace(':', '').toLowerCase()
   if (protocol !== 'smtp' && protocol !== 'smtps') {
-    throw new NotivoraError('PROVIDER_NOT_CONFIGURED', 'SMTP is not configured for this workspace.')
+    throw new NotivoraError('PROVIDER_NOT_CONFIGURED', 'SMTP is not configured for this install.')
   }
   const secure = protocol === 'smtps'
   const port = parsed.port ? Number(parsed.port) : secure ? 465 : 587
   if (!parsed.hostname || !Number.isInteger(port) || port <= 0) {
-    throw new NotivoraError('PROVIDER_NOT_CONFIGURED', 'SMTP is not configured for this workspace.')
+    throw new NotivoraError('PROVIDER_NOT_CONFIGURED', 'SMTP is not configured for this install.')
   }
   return {
     host: parsed.hostname,
@@ -107,7 +107,7 @@ export async function requireSmtpCredentials(options: {
 }): Promise<SmtpCredentials> {
   const credentials = await resolveSmtpCredentials(options)
   if (!credentials) {
-    throw new NotivoraError('PROVIDER_NOT_CONFIGURED', 'SMTP is not configured for this workspace.')
+    throw new NotivoraError('PROVIDER_NOT_CONFIGURED', 'SMTP is not configured for this install.')
   }
   return credentials
 }

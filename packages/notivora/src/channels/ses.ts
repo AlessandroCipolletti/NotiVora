@@ -104,7 +104,7 @@ export async function requireSesCredentials(options: {
 }): Promise<SesCredentials> {
   const credentials = await resolveSesCredentials(options)
   if (!credentials) {
-    throw new NotivoraError('PROVIDER_NOT_CONFIGURED', 'SES is not configured for this workspace.')
+    throw new NotivoraError('PROVIDER_NOT_CONFIGURED', 'SES is not configured for this install.')
   }
   return credentials
 }

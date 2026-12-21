@@ -380,7 +380,6 @@ test('a workspace that enables actions can consume a tenant token', async () => 
     features: 'inbox',
   })
   await notifications.config.setFeatures({
-    tenantId: 'acme',
     features: ['in-app', 'actions'],
     actorSubjectId: 'admin-1',
   })
@@ -416,7 +415,6 @@ test('a workspace that disables actions rejects send and consume', async () => {
   const inbox = await notifications.inbox.list({ subjectId: 'user-1', tenantId: 'acme' })
   const token = tokenFrom(inbox.items[0]?.body)
   await notifications.config.setFeatures({
-    tenantId: 'acme',
     features: ['in-app'],
     actorSubjectId: 'admin-1',
   })
@@ -502,7 +500,7 @@ test('config.get reports actions configured and never returns the secret', async
   }
 })
 
-test('a workspace without an action secret does not use another workspace secret', async () => {
+test('an install action secret is used for a workspace send', async () => {
   const previous = process.env.NOTIVORA_CONFIG_SECRET
   process.env.NOTIVORA_CONFIG_SECRET = 'notivora-config-secret-for-tests'
   try {
@@ -515,24 +513,20 @@ test('a workspace without an action secret does not use another workspace secret
     })
     await client.migrate()
     await client.config.setSecret({
-      tenantId: 'acme',
       provider: 'actions',
       values: { NOTIVORA_ACTION_SECRET: 'acme-action-secret' },
       actorSubjectId: 'admin-1',
     })
-    await assert.rejects(
-      () =>
-        client.send({
-          idempotencyKey: 'actions-other-workspace',
-          tenantId: 'other',
-          to: { subjectId: 'user-1' },
-          category: 'transactional',
-          channels: ['in_app'],
-          inline: { body: 'Please approve.' },
-          actions: [{ id: 'approve', label: 'Approve' }],
-        }),
-      (error: unknown) => error instanceof Error && 'code' in error && error.code === 'PROVIDER_NOT_CONFIGURED',
-    )
+    const sent = await client.send({
+      idempotencyKey: 'actions-other-workspace',
+      tenantId: 'other',
+      to: { subjectId: 'user-1' },
+      category: 'transactional',
+      channels: ['in_app'],
+      inline: { body: 'Please approve.' },
+      actions: [{ id: 'approve', label: 'Approve' }],
+    })
+    assert.equal(sent.status, 'sent')
   } finally {
     if (previous === undefined) delete process.env.NOTIVORA_CONFIG_SECRET
     else process.env.NOTIVORA_CONFIG_SECRET = previous

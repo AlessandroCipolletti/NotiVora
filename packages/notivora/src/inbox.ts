@@ -57,7 +57,7 @@ function readInline(dataJson: string): { title: string | null; body: string | nu
 
 function tenantClause(tenantId?: string): { sql: string; params: string[] } {
   if (!tenantId) return { sql: '', params: [] }
-  return { sql: ' AND (n.tenant_id = ? OR n.tenant_id IS NULL)', params: [tenantId] }
+  return { sql: ' AND n.tenant_id = ?', params: [tenantId] }
 }
 
 export function createInbox(options: { databaseUrl: string; clock?: Clock }): InboxApi {

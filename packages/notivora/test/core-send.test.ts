@@ -212,10 +212,9 @@ test('sendAt is stored on next_attempt_at and a future row stays queued', async 
   }
 })
 
-test('tenant runtime features decide CHANNEL_NOT_ENABLED', async () => {
+test('install runtime features decide CHANNEL_NOT_ENABLED', async () => {
   const { client } = await createNotivoraForTests({ features: 'inbox' })
   await client.config.setFeatures({
-    tenantId: 'acme',
     features: ['in-app', 'resend'],
     actorSubjectId: 'admin-1',
   })
@@ -228,6 +227,10 @@ test('tenant runtime features decide CHANNEL_NOT_ENABLED', async () => {
     inline: { title: 'Mail', body: 'Hi' },
   })
   assert.equal(sent.deliveries[0]?.channel, 'email')
+  await client.config.setFeatures({
+    features: ['in-app'],
+    actorSubjectId: 'admin-1',
+  })
   await assert.rejects(
     () =>
       client.send({
@@ -250,7 +253,6 @@ test('replay returns the original notification after the channel is disabled', a
     inline: { title: 'Keep' },
   })
   await client.config.setFeatures({
-    tenantId: 'acme',
     features: ['telegram'],
     actorSubjectId: 'admin-1',
   })

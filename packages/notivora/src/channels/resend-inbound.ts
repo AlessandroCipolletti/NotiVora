@@ -141,9 +141,8 @@ export async function enrichResendInboundPayload(options: {
     databaseUrl: options.databaseUrl,
     installFeatures: options.installFeatures,
     tenantId: options.tenantId,
-    tenantOnly: options.tenantId !== undefined,
-    fallback: options.tenantId !== undefined ? undefined : options.fallback?.apiKey,
-    includeEnv: options.tenantId !== undefined ? false : options.includeEnv,
+    fallback: options.fallback?.apiKey,
+    includeEnv: options.includeEnv,
   })
   if (!apiKey) return options.payload
   const fetchImpl = options.fetch ?? fetch

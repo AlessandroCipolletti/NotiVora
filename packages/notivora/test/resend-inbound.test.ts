@@ -547,7 +547,7 @@ test('a missing reply domain throws PROVIDER_NOT_CONFIGURED and does not send', 
   )
 })
 
-test('a workspace without a reply domain does not use another workspace domain', async () => {
+test('an install reply domain is used for every workspace send', async () => {
   await withEnv(
     {
       NOTIVORA_CONFIG_SECRET: 'notivora-config-secret-for-tests',
@@ -566,7 +566,6 @@ test('a workspace without a reply domain does not use another workspace domain',
       await client.migrate()
       await client.config.setSecret({
         provider: 'resend',
-        tenantId: 'ten_b',
         values: {
           NOTIVORA_RESEND_API_KEY: 're_workspace_b_only_key',
           NOTIVORA_EMAIL_FROM: 'b@example.com',
@@ -574,19 +573,16 @@ test('a workspace without a reply domain does not use another workspace domain',
         },
         actorSubjectId: 'admin-1',
       })
-      await assert.rejects(
-        () =>
-          client.send({
-            idempotencyKey: 'reply-domain-tenant-a',
-            tenantId: 'ten_a',
-            to: { subjectId: 'user-1', email: 'a@example.com' },
-            category: 'transactional',
-            channels: ['email'],
-            inline: { title: 'Confirm', body: 'Can you confirm?' },
-            expectsReply: true,
-          }),
-        (error: unknown) => error instanceof Error && 'code' in error && error.code === 'PROVIDER_NOT_CONFIGURED',
-      )
+      const first = await client.send({
+        idempotencyKey: 'reply-domain-tenant-a',
+        tenantId: 'ten_a',
+        to: { subjectId: 'user-1', email: 'a@example.com' },
+        category: 'transactional',
+        channels: ['email'],
+        inline: { title: 'Confirm', body: 'Can you confirm?' },
+        expectsReply: true,
+      })
+      assert.equal(first.status, 'sent')
       const sent = await client.send({
         idempotencyKey: 'reply-domain-tenant-b',
         tenantId: 'ten_b',

@@ -5,7 +5,6 @@ import {
   FEATURE_IDS,
   FEATURE_PRESETS,
   FeatureSelectionError,
-  resolveAvailableSelection,
   resolveFeatureSelection,
 } from '../dist/features/registry.js'
 
@@ -34,12 +33,6 @@ test("'resend,smtp' throws PROVIDER_GROUP_CONFLICT", () => {
     assert.equal(codeOf(error), 'PROVIDER_GROUP_CONFLICT')
     return true
   })
-})
-
-test('available catalog may list two email providers', () => {
-  const available = resolveAvailableSelection(['in-app', 'resend', 'smtp'])
-  assert.equal(available.includes('resend'), true)
-  assert.equal(available.includes('smtp'), true)
 })
 
 test("'transactional-email,brevo' throws PROVIDER_GROUP_CONFLICT", () => {

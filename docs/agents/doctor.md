@@ -10,6 +10,7 @@ Useful fields:
 
 - `databaseConfigured`
 - `features`
+- `providers` (`id`, `configured`, `source`: `install`, `env`, or `null`)
 - `resendConfigured`, `smtpConfigured`, `sesConfigured`, `brevoConfigured`
 - `twilioConfigured`, `vonageConfigured`, `whatsappConfigured`
 - `telegramConfigured`, `vapidConfigured`

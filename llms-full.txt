@@ -6,6 +6,8 @@ AuthVora is identity. Payvora is money. Filevora is files. GenVora is generation
 
 Start at [llms.txt](llms.txt), then [skills/notivora/SKILL.md](skills/notivora/SKILL.md).
 
+The parent project sets one environment API key per provider. Feature selection is install-wide. The host owns events and each workspace's on or off choice, then calls `send`. A personal install may omit `tenantId`. A workspace inbox callback sees only that tenant.
+
 ## Agent pages
 
 - [Host integration](docs/agents/host-integration.md)

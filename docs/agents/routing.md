@@ -39,7 +39,7 @@ When `routing` is not selected, omitted channels still default to `in_app` when 
 - Env keys: none
 - Secret field names: none
 - Enable with `NOTIVORA_FEATURES`.
-- Enable for one workspace with `config.setFeatures`.
+- Enable for the install with `config.setFeatures`.
 - Webhook path: none
 - Workspace webhook path: none
 - Do not add a second client for this provider.

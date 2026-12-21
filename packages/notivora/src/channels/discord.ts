@@ -27,15 +27,20 @@ export async function lookupDiscordWebhook(options: {
   tenantId?: string
 }): Promise<string | null> {
   const tenantId = options.tenantId?.trim()
-  if (!tenantId) return null
   return withDriver(options.databaseUrl, async (driver) => {
     if (!(await tableExists(driver, 'notivora_endpoints'))) return null
-    const row = await driver.get<{ address: string }>(
-      `SELECT address FROM notivora_endpoints
-       WHERE scope = 'tenant' AND tenant_id = ? AND channel = 'discord' AND revoked_at IS NULL
-       ORDER BY id DESC`,
-      [tenantId],
-    )
+    const row = tenantId
+      ? await driver.get<{ address: string }>(
+          `SELECT address FROM notivora_endpoints
+           WHERE scope = 'tenant' AND tenant_id = ? AND channel = 'discord' AND revoked_at IS NULL
+           ORDER BY id DESC`,
+          [tenantId],
+        )
+      : await driver.get<{ address: string }>(
+          `SELECT address FROM notivora_endpoints
+           WHERE scope = 'install' AND channel = 'discord' AND revoked_at IS NULL
+           ORDER BY id DESC`,
+        )
     const url = row?.address?.trim()
     if (!url || !url.startsWith('https://')) return null
     return url

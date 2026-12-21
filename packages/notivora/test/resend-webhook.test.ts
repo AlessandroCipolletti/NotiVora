@@ -458,7 +458,6 @@ test('a workspace that enables resend keeps the install webhook mounted', async 
     })
     await client.migrate()
     await client.config.setFeatures({
-      tenantId: 'acme',
       features: [...FEATURES],
       actorSubjectId: 'admin-1',
     })
@@ -537,7 +536,6 @@ test('an install webhook secret validates the install path and config.get never 
       actorSubjectId: 'admin-1',
     })
     await client.config.setSecret({
-      tenantId: 'acme',
       provider: 'resend',
       values: { NOTIVORA_RESEND_WEBHOOK_SECRET: workspaceSecret },
       actorSubjectId: 'admin-1',
@@ -573,8 +571,8 @@ test('an install webhook secret validates the install path and config.get never 
         body,
       }),
     )
-    assert.equal(workspaceSigned.status, 401)
-    assert.equal(await eventCount(databaseUrl), 0)
+    assert.equal(workspaceSigned.status, 200)
+    assert.equal((await deliveryByNotification(databaseUrl, sent.notificationId))?.status, 'delivered')
 
     const installSigned = await handler(
       new Request('http://notivora.local/notivora/webhooks/resend', {
@@ -588,8 +586,7 @@ test('an install webhook secret validates the install path and config.get never 
         body,
       }),
     )
-    assert.equal(installSigned.status, 200)
-    assert.equal((await deliveryByNotification(databaseUrl, sent.notificationId))?.status, 'delivered')
+    assert.equal(installSigned.status, 401)
   } finally {
     if (previous.config === undefined) delete process.env.NOTIVORA_CONFIG_SECRET
     else process.env.NOTIVORA_CONFIG_SECRET = previous.config

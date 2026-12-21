@@ -37,6 +37,7 @@ const REQUIRED_ADRS = [
   'adr/0011-agent-surface.md',
   'adr/0012-runtime-config.md',
   'adr/0013-deployment-modes.md',
+  'adr/0014-install-env-keys.md',
 ]
 
 const REQUIRED_LLMS_PHRASES = [
@@ -53,7 +54,7 @@ const REQUIRED_LLMS_PHRASES = [
   'NotiVora is delivery.',
   'Presets inbox, transactional-email, product, workspace, and interactive are tested',
   '`all` is not the suggested install.',
-  'At most one email provider and at most one SMS provider per workspace.',
+  'At most one email provider and at most one SMS provider for the install.',
   'Zero of either is valid.',
   'docs/agents/runtime-config.md',
   'docs/agents/deployment-modes.md',
@@ -774,6 +775,12 @@ if (!integrationRoot.recipes.includes('workspace-preset')) {
 if (!integrationRoot.recipes.includes('interactive-preset')) {
   fail('integration recipes must include interactive-preset.')
 }
+if (!integrationRoot.recipes.includes('personal-send')) {
+  fail('integration recipes must include personal-send.')
+}
+if (!integrationRoot.recipes.includes('platform-workspace-send')) {
+  fail('integration recipes must include platform-workspace-send.')
+}
 
 const llmsPath = path.join(root, 'llms.txt')
 if (!existsSync(llmsPath)) fail('llms.txt is missing.')
@@ -815,7 +822,6 @@ for (const phrase of [
   'does not import AuthVora',
   'docs/agents/runtime-config.md',
   'docs/agents/deployment-modes.md',
-  'config.setAvailableFeatures',
   'Do not build that page inside NotiVora.',
 ]) {
   if (!skill.includes(phrase)) fail(`the skill Configure section must contain: ${phrase}`)
@@ -928,9 +934,7 @@ for (const phrase of [
   'config.setSecret',
   'configured: true',
   'configureScope',
-  'config.setAvailableFeatures',
-  'PUT /notivora/config/available',
-  'availableFeatures',
+  'install secret, then the environment',
   'POST /notivora/webhooks/resend/:tenantId',
   'POST /notivora/webhooks/ses/:tenantId',
   'POST /notivora/webhooks/twilio/:tenantId',

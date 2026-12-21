@@ -369,7 +369,7 @@ test('createNotivora features brevo,ses throws PROVIDER_GROUP_CONFLICT', () => {
   )
 })
 
-test('a missing workspace key does not use another workspace key', async () => {
+test('an install Brevo key is used for every workspace send', async () => {
   const workspaceKey = 'xkeysib-workspace-b-only-key'
   await withEnv(
     {
@@ -388,27 +388,23 @@ test('a missing workspace key does not use another workspace key', async () => {
       await client.migrate()
       await client.config.setSecret({
         provider: 'brevo',
-        tenantId: 'ten_b',
         values: {
           NOTIVORA_BREVO_API_KEY: workspaceKey,
           NOTIVORA_EMAIL_FROM: 'b@example.com',
         },
         actorSubjectId: 'admin-1',
       })
-      await assert.rejects(
-        () =>
-          client.send({
-            idempotencyKey: 'brevo-tenant-a',
-            tenantId: 'ten_a',
-            to: { subjectId: 'user-1', email: 'a@example.com' },
-            category: 'transactional',
-            channels: ['email'],
-            template: 'invoice-paid',
-            data: { invoiceId: 'inv_1' },
-          }),
-        (error: unknown) => error instanceof Error && 'code' in error && error.code === 'PROVIDER_NOT_CONFIGURED',
-      )
-      assert.equal(fake.requests.length, 0)
+      const first = await client.send({
+        idempotencyKey: 'brevo-tenant-a',
+        tenantId: 'ten_a',
+        to: { subjectId: 'user-1', email: 'a@example.com' },
+        category: 'transactional',
+        channels: ['email'],
+        template: 'invoice-paid',
+        data: { invoiceId: 'inv_1' },
+      })
+      assert.equal(first.status, 'sent')
+      assert.equal(fake.requests.length, 1)
 
       const sent = await client.send({
         idempotencyKey: 'brevo-tenant-b',
@@ -420,7 +416,7 @@ test('a missing workspace key does not use another workspace key', async () => {
         data: { invoiceId: 'inv_1' },
       })
       assert.equal(sent.status, 'sent')
-      assert.equal(fake.requests.length, 1)
+      assert.equal(fake.requests.length, 2)
       assert.equal(fake.requests[0]?.apiKey, workspaceKey)
       assert.deepEqual(fake.requests[0]?.body.sender, { email: 'b@example.com' })
     },
@@ -508,7 +504,6 @@ test('a workspace Brevo secret wins over the environment key', async () => {
       await client.migrate()
       await client.config.setSecret({
         provider: 'brevo',
-        tenantId: 'ten_a',
         values: {
           NOTIVORA_BREVO_API_KEY: workspaceKey,
           NOTIVORA_EMAIL_FROM: 'workspace@example.com',

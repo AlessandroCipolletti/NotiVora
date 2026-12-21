@@ -1,11 +1,10 @@
 import { NotivoraError } from '../errors.js'
-import { resolveAvailableSelection, resolveFeatureSelection, type FeatureId } from '../features/registry.js'
-import { migrate, migrateResolved } from '../storage/migrate.js'
+import { resolveFeatureSelection, type FeatureId } from '../features/registry.js'
+import { migrate } from '../storage/migrate.js'
 import { removedChannels } from './channels.js'
 import {
   cancelQueuedDeliveries,
   INSTALL_TENANT,
-  listTenantOverrides,
   withDriver,
   writeFeatureConfig,
   type ConfigSource,
@@ -15,8 +14,6 @@ import { assertSecretValues } from './secret-store.js'
 import {
   clearProviderSecret,
   listProviderStatus,
-  readAvailableFeatures,
-  resolveAvailableFeatures,
   resolveEffectiveFeatures,
   setProviderSecret,
   type ProviderStatus,
@@ -25,7 +22,6 @@ import { workspaceWebhookUrl } from '../channels/tenant-webhook.js'
 
 export interface ConfigGetResult {
   features: FeatureId[]
-  availableFeatures: FeatureId[]
   source: ConfigSource
   providers: ProviderStatus[]
   webhookUrls?: Record<string, string>
@@ -34,7 +30,6 @@ export interface ConfigGetResult {
 export interface RuntimeConfigApi {
   get(input?: { tenantId?: string }): Promise<ConfigGetResult>
   setFeatures(input: { tenantId?: string; features: string | readonly string[]; actorSubjectId: string }): Promise<ConfigGetResult>
-  setAvailableFeatures(input: { features: string | readonly string[]; actorSubjectId: string }): Promise<ConfigGetResult>
   setSecret(input: {
     tenantId?: string
     provider: string
@@ -51,13 +46,11 @@ function requireProvider(provider: string): ProviderId {
   return provider
 }
 
-function assertSubset(features: readonly FeatureId[], catalog: readonly FeatureId[] | null): void {
-  if (!catalog) return
-  const blocked = features.filter((id) => !catalog.includes(id))
-  if (blocked.length === 0) return
+function rejectWorkspaceScope(tenantId?: string): void {
+  if (!tenantId) return
   throw new NotivoraError(
-    'FEATURE_NOT_AVAILABLE',
-    `Feature "${blocked[0]}" is not available on this install. The platform catalog is the allowlist.`,
+    'INVALID_INPUT',
+    'Provider keys and feature selection are install-wide. Set them on the install, not on a workspace.',
   )
 }
 
@@ -98,7 +91,6 @@ export function createRuntimeConfig(options: {
     })
     return {
       ...resolved,
-      availableFeatures: await resolveAvailableFeatures({ databaseUrl: options.databaseUrl }),
       providers: await listProviderStatus({
         databaseUrl: options.databaseUrl,
         installFeatures: options.installFeatures,
@@ -113,58 +105,39 @@ export function createRuntimeConfig(options: {
     get(input) {
       return resolve(input?.tenantId)
     },
-    async setAvailableFeatures(input) {
-      const next = resolveAvailableSelection(input.features)
-      const current = await resolve()
-      assertSubset(current.features, next)
-      await migrateResolved(options.databaseUrl, next)
+    async setFeatures(input) {
+      rejectWorkspaceScope(input.tenantId)
+      const next = resolveFeatureSelection(input.features)
+      const previous = await resolve()
+      await migrate({ databaseUrl: options.databaseUrl, features: next })
       await withDriver(options.databaseUrl, async (driver) => {
-        await writeFeatureConfig(driver, 'available', INSTALL_TENANT, next, input.actorSubjectId)
+        await writeFeatureConfig(driver, 'install', INSTALL_TENANT, next, input.actorSubjectId)
+        await cancelQueuedDeliveries(driver, removedChannels(previous.features, next), null, null)
       })
       return resolve()
     },
-    async setFeatures(input) {
-      const next = resolveFeatureSelection(input.features)
-      const catalog = await readAvailableFeatures({ databaseUrl: options.databaseUrl })
-      assertSubset(next, catalog)
-      const previous = await resolve(input.tenantId)
-      await migrate({ databaseUrl: options.databaseUrl, features: next })
-      await withDriver(options.databaseUrl, async (driver) => {
-        if (input.tenantId) {
-          await writeFeatureConfig(driver, 'tenant', input.tenantId, next, input.actorSubjectId)
-          await cancelQueuedDeliveries(driver, removedChannels(previous.features, next), input.tenantId, null)
-          return
-        }
-        await writeFeatureConfig(driver, 'install', INSTALL_TENANT, next, input.actorSubjectId)
-        const overrides = await listTenantOverrides(driver)
-        await cancelQueuedDeliveries(driver, removedChannels(previous.features, next), null, overrides)
-      })
-      return resolve(input.tenantId)
-    },
     async setSecret(input) {
+      rejectWorkspaceScope(input.tenantId)
       const provider = requireProvider(input.provider)
       assertSecretValues(provider, input.values)
-      const catalog = await readAvailableFeatures({ databaseUrl: options.databaseUrl })
-      assertSubset([provider], catalog)
       void input.actorSubjectId
       await setProviderSecret({
         databaseUrl: options.databaseUrl,
         installFeatures: options.installFeatures,
-        tenantId: input.tenantId,
         provider,
         values: input.values,
       })
-      return resolve(input.tenantId)
+      return resolve()
     },
     async clearSecret(input) {
+      rejectWorkspaceScope(input.tenantId)
       const provider = requireProvider(input.provider)
       void input.actorSubjectId
       await clearProviderSecret({
         databaseUrl: options.databaseUrl,
-        tenantId: input.tenantId,
         provider,
       })
-      return resolve(input.tenantId)
+      return resolve()
     },
   }
 }

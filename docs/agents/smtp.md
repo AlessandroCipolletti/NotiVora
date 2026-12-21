@@ -2,7 +2,7 @@
 
 Feature `smtp` sends email through a host mail server. It is send-only. SMTP cannot receive mail. Replies on email require `resend` or `ses`. There is no SMTP webhook route.
 
-`from` is `NOTIVORA_EMAIL_FROM`. The server URL is `NOTIVORA_SMTP_URL`, for example `smtp://user:password@host:587`. Read each value from the workspace secret, then the install secret, then the environment. Never log the URL. Doctor reports `smtpConfigured` and never includes the URL.
+`from` is `NOTIVORA_EMAIL_FROM`. The server URL is `NOTIVORA_SMTP_URL`, for example `smtp://user:password@host:587`. Read each value from the install secret, then the environment. Never log the URL. Doctor reports `smtpConfigured` and never includes the URL.
 
 If `smtp` is selected and the URL or `NOTIVORA_EMAIL_FROM` is empty, doctor `ok` is false. `send` to email throws `PROVIDER_NOT_CONFIGURED`. Construction does not throw.
 
@@ -32,7 +32,7 @@ Tests pass a fake socket factory to `createNotivora`. They never connect to a re
 - Env keys: `NOTIVORA_SMTP_URL`, `NOTIVORA_EMAIL_FROM`
 - Secret field names: `NOTIVORA_SMTP_URL`, `NOTIVORA_EMAIL_FROM`
 - Enable with `NOTIVORA_FEATURES`.
-- Enable for one workspace with `config.setFeatures`.
+- Enable for the install with `config.setFeatures`.
 - Webhook path: none
 - Workspace webhook path: none
 - Do not add a second client for this provider.

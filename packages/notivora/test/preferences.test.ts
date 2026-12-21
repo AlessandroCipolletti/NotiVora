@@ -472,7 +472,6 @@ test('PUT preferences requires auth and tenantScoped without a tenant is rejecte
 test('a workspace that enables preferences can still accept an unsubscribe token', async () => {
   const { notifications, handler, databaseUrl } = await createNotivoraForTests({ features: 'inbox' })
   await notifications.config.setFeatures({
-    tenantId: 'ten_1',
     features: ['in-app', 'resend', 'preferences'],
     actorSubjectId: 'admin-1',
   })

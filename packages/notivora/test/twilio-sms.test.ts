@@ -296,7 +296,7 @@ test('a fake 400 fails the delivery and dispatch does not retry', async () => {
   }
 })
 
-test('a missing workspace token does not use another workspace token', async () => {
+test('an install token is used for every workspace send', async () => {
   const workspaceToken = 'twilio_workspace_b_only_token'
   await withEnv(
     {
@@ -315,7 +315,6 @@ test('a missing workspace token does not use another workspace token', async () 
       await client.migrate()
       await client.config.setSecret({
         provider: 'twilio-sms',
-        tenantId: 'ten_b',
         values: {
           NOTIVORA_TWILIO_ACCOUNT_SID: 'ACworkspaceb',
           NOTIVORA_TWILIO_AUTH_TOKEN: workspaceToken,
@@ -323,19 +322,16 @@ test('a missing workspace token does not use another workspace token', async () 
         },
         actorSubjectId: 'admin-1',
       })
-      await assert.rejects(
-        () =>
-          client.send({
-            idempotencyKey: 'twilio-tenant-a',
-            tenantId: 'ten_a',
-            to: { subjectId: 'user-1', phone: '+15555550199' },
-            category: 'transactional',
-            channels: ['sms'],
-            inline: { body: 'Hello' },
-          }),
-        (error: unknown) => error instanceof Error && 'code' in error && error.code === 'PROVIDER_NOT_CONFIGURED',
-      )
-      assert.equal(fake.requests.length, 0)
+      const first = await client.send({
+        idempotencyKey: 'twilio-tenant-a',
+        tenantId: 'ten_a',
+        to: { subjectId: 'user-1', phone: '+15555550199' },
+        category: 'transactional',
+        channels: ['sms'],
+        inline: { body: 'Hello' },
+      })
+      assert.equal(first.status, 'sent')
+      assert.equal(fake.requests.length, 1)
 
       const sent = await client.send({
         idempotencyKey: 'twilio-tenant-b',
@@ -346,7 +342,7 @@ test('a missing workspace token does not use another workspace token', async () 
         inline: { body: 'Hello' },
       })
       assert.equal(sent.status, 'sent')
-      assert.equal(fake.requests.length, 1)
+      assert.equal(fake.requests.length, 2)
       assert.equal(
         fake.requests[0]?.authorization,
         `Basic ${Buffer.from(`ACworkspaceb:${workspaceToken}`).toString('base64')}`,

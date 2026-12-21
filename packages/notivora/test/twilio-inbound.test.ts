@@ -478,7 +478,7 @@ test('an expired window stores ambiguous and does not call onReply', async () =>
   }
 })
 
-test('a workspace auth token does not validate the install webhook path', async () => {
+test('the stored install auth token validates the install webhook path', async () => {
   const previous = process.env.NOTIVORA_CONFIG_SECRET
   process.env.NOTIVORA_CONFIG_SECRET = 'notivora-config-secret-for-tests'
   const installToken = 'twilio_install_token_do_not_leak'
@@ -499,7 +499,6 @@ test('a workspace auth token does not validate the install webhook path', async 
     await client.migrate()
     await client.config.setSecret({
       provider: 'twilio-sms',
-      tenantId: 'ten_a',
       values: {
         NOTIVORA_TWILIO_ACCOUNT_SID: 'ACworkspace',
         NOTIVORA_TWILIO_AUTH_TOKEN: workspaceToken,
@@ -520,7 +519,7 @@ test('a workspace auth token does not validate the install webhook path', async 
       url: WEBHOOK_URL,
       rawBody: formBody(fields),
       headers: new Headers({
-        'x-twilio-signature': signTwilioRequest({ authToken: workspaceToken, url: WEBHOOK_URL, params: fields }),
+        'x-twilio-signature': signTwilioRequest({ authToken: installToken, url: WEBHOOK_URL, params: fields }),
       }),
     })
     assert.equal(denied.status, 401)
@@ -528,7 +527,7 @@ test('a workspace auth token does not validate the install webhook path', async 
       url: WEBHOOK_URL,
       rawBody: formBody(fields),
       headers: new Headers({
-        'x-twilio-signature': signTwilioRequest({ authToken: installToken, url: WEBHOOK_URL, params: fields }),
+        'x-twilio-signature': signTwilioRequest({ authToken: workspaceToken, url: WEBHOOK_URL, params: fields }),
       }),
     })
     assert.equal(accepted.status, 200)

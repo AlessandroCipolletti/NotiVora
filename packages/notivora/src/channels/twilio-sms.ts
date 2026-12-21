@@ -48,7 +48,7 @@ export async function requireTwilioSmsCredentials(options: {
 }): Promise<TwilioSmsCredentials> {
   const credentials = await resolveTwilioSmsCredentials(options)
   if (!credentials) {
-    throw new NotivoraError('PROVIDER_NOT_CONFIGURED', 'Twilio SMS is not configured for this workspace.')
+    throw new NotivoraError('PROVIDER_NOT_CONFIGURED', 'Twilio SMS is not configured for this install.')
   }
   return credentials
 }

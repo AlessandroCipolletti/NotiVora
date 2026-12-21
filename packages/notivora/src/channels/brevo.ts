@@ -56,7 +56,7 @@ export async function requireBrevoCredentials(options: {
 }): Promise<BrevoCredentials> {
   const credentials = await resolveBrevoCredentials(options)
   if (!credentials) {
-    throw new NotivoraError('PROVIDER_NOT_CONFIGURED', 'Brevo is not configured for this workspace.')
+    throw new NotivoraError('PROVIDER_NOT_CONFIGURED', 'Brevo is not configured for this install.')
   }
   return credentials
 }

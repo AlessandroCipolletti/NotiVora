@@ -103,4 +103,4 @@ A host that already uses AuthVora may assign `sendMail` with `createAuthvoraSend
 
 ## Configure
 
-`transactional-email` is enabled by `NOTIVORA_FEATURES=transactional-email`. An admin may later change a workspace through the runtime config API.
+`transactional-email` is enabled by `NOTIVORA_FEATURES=transactional-email`. An admin may later change the install through the runtime config API.

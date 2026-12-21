@@ -58,6 +58,7 @@ test('setSecret then config.get returns configured true and never the planted ke
     const result = await notivora.config.get()
     const text = JSON.stringify(result)
     assert.equal(result.providers.some((provider) => provider.id === 'resend' && provider.configured), true)
+    assert.equal(result.providers.find((provider) => provider.id === 'resend')?.source, 'install')
     assert.equal(text.includes(PLANTED), false)
     assert.equal(text.includes('ciphertext'), false)
     assert.equal(text.includes(PLANTED.slice(0, 8)), false)
@@ -76,7 +77,7 @@ test('setSecret then config.get returns configured true and never the planted ke
   })
 })
 
-test('workspace secret wins, then install, then environment', async () => {
+test('install secret wins, then environment', async () => {
   await withEnv(
     {
       NOTIVORA_CONFIG_SECRET: CONFIG_SECRET,
@@ -93,15 +94,19 @@ test('workspace secret wins, then install, then environment', async () => {
         },
         actorSubjectId: 'admin-1',
       })
-      await notivora.config.setSecret({
-        tenantId: 'acme',
-        provider: 'resend',
-        values: {
-          NOTIVORA_RESEND_API_KEY: 'workspace-resend-key',
-          NOTIVORA_EMAIL_FROM: 'workspace@example.com',
-        },
-        actorSubjectId: 'admin-1',
-      })
+      await assert.rejects(
+        () =>
+          notivora.config.setSecret({
+            tenantId: 'acme',
+            provider: 'resend',
+            values: {
+              NOTIVORA_RESEND_API_KEY: 'workspace-resend-key',
+              NOTIVORA_EMAIL_FROM: 'workspace@example.com',
+            },
+            actorSubjectId: 'admin-1',
+          }),
+        (error: unknown) => error instanceof Error && 'code' in error && error.code === 'INVALID_INPUT',
+      )
 
       const workspace = await resolveProviderCredentials({
         databaseUrl,
@@ -109,27 +114,18 @@ test('workspace secret wins, then install, then environment', async () => {
         tenantId: 'acme',
         provider: 'resend',
       })
-      assert.equal(workspace.NOTIVORA_RESEND_API_KEY, 'workspace-resend-key')
-
-      await notivora.config.clearSecret({ tenantId: 'acme', provider: 'resend', actorSubjectId: 'admin-1' })
-      const install = await resolveProviderCredentials({
-        databaseUrl,
-        installFeatures: ['resend'],
-        tenantId: 'acme',
-        provider: 'resend',
-      })
-      assert.equal(install.NOTIVORA_RESEND_API_KEY, 'install-resend-key')
+      assert.equal(workspace.NOTIVORA_RESEND_API_KEY, 'install-resend-key')
 
       await notivora.config.clearSecret({ provider: 'resend', actorSubjectId: 'admin-1' })
       const env = await resolveProviderCredentials({
         databaseUrl,
         installFeatures: ['resend'],
-        tenantId: 'acme',
         provider: 'resend',
       })
       assert.equal(env.NOTIVORA_RESEND_API_KEY, 'env-resend-key')
       const afterClear = await notivora.config.get({ tenantId: 'acme' })
       assert.equal(afterClear.providers.some((provider) => provider.id === 'resend' && provider.configured), true)
+      assert.equal(afterClear.providers.find((provider) => provider.id === 'resend')?.source, 'env')
     },
   )
 })
@@ -158,7 +154,7 @@ test('missing NOTIVORA_CONFIG_SECRET stores no row', async () => {
   })
 })
 
-test('member receives 403 and a tenant admin cannot write another tenant secret', async () => {
+test('member receives 403 and a tenant admin cannot write a provider secret', async () => {
   await withEnv(
     {
       NOTIVORA_CONFIG_SECRET: CONFIG_SECRET,
@@ -210,7 +206,7 @@ test('member receives 403 and a tenant admin cannot write another tenant secret'
         }),
       }),
     )
-    assert.equal(other.status, 403)
+    assert.equal(other.status, 404)
 
     const otherDelete = await handler(
       new Request('http://notivora.local/notivora/config/tenants/globex/secrets/resend', {
@@ -218,7 +214,7 @@ test('member receives 403 and a tenant admin cannot write another tenant secret'
         headers: { 'x-role': 'tenant' },
       }),
     )
-    assert.equal(otherDelete.status, 403)
+    assert.equal(otherDelete.status, 404)
 
     const renamed = await handler(
       new Request('http://notivora.local/notivora/config/tenants/acme/secrets/resend', {
@@ -230,7 +226,18 @@ test('member receives 403 and a tenant admin cannot write another tenant secret'
         }),
       }),
     )
-    assert.equal(renamed.status, 403)
+    assert.equal(renamed.status, 404)
+
+    const tenantInstall = await handler(
+      new Request('http://notivora.local/notivora/config/secrets/resend', {
+        method: 'PUT',
+        headers: { 'x-role': 'tenant', 'content-type': 'application/json' },
+        body: JSON.stringify({
+          values: { NOTIVORA_RESEND_API_KEY: PLANTED, NOTIVORA_EMAIL_FROM: 'noreply@example.com' },
+        }),
+      }),
+    )
+    assert.equal(tenantInstall.status, 403)
 
     const result = await notivora.config.get({ tenantId: 'globex' })
     assert.equal(JSON.stringify(result).includes(PLANTED), false)
@@ -262,6 +269,7 @@ test('doctor JSON does not contain the planted key', async () => {
     assert.equal(json.includes('whsec_planted_webhook_secret_do_not_leak'), false)
     assert.equal(json.includes('api_key'), false)
     assert.equal(report.providers.some((provider) => provider.id === 'resend' && provider.configured), true)
+    assert.equal(report.providers.find((provider) => provider.id === 'resend')?.source, 'install')
     assert.equal(report.ok, true)
   })
 })
@@ -364,7 +372,7 @@ test('partial setSecret keeps the other stored keys', async () => {
   })
 })
 
-test('HTTP tenant secret routes write and clear only that workspace', async () => {
+test('HTTP tenant secret routes are not mounted', async () => {
   await withEnv(
     {
       NOTIVORA_CONFIG_SECRET: CONFIG_SECRET,
@@ -386,19 +394,9 @@ test('HTTP tenant secret routes write and clear only that workspace', async () =
           }),
         }),
       )
-      assert.equal(put.status, 200)
-      assert.equal(JSON.stringify(await put.json()).includes(PLANTED), false)
+      assert.equal(put.status, 404)
       const acme = await notivora.config.get({ tenantId: 'acme' })
-      const other = await notivora.config.get({ tenantId: 'globex' })
-      assert.equal(acme.providers.find((provider) => provider.id === 'resend')?.configured, true)
-      assert.equal(other.providers.find((provider) => provider.id === 'resend')?.configured, false)
-
-      const cleared = await handler(
-        new Request('http://notivora.local/notivora/config/tenants/acme/secrets/resend', { method: 'DELETE' }),
-      )
-      assert.equal(cleared.status, 200)
-      const after = await notivora.config.get({ tenantId: 'acme' })
-      assert.equal(after.providers.find((provider) => provider.id === 'resend')?.configured, false)
+      assert.equal(acme.providers.find((provider) => provider.id === 'resend')?.configured, false)
     },
   )
 })
@@ -507,7 +505,7 @@ test('blank secret values are rejected and write nothing', async () => {
   })
 })
 
-test('a copied ciphertext cannot be read as another workspace secret', async () => {
+test('a copied tenant ciphertext is ignored and the install secret still resolves', async () => {
   await withEnv({ NOTIVORA_CONFIG_SECRET: CONFIG_SECRET }, async () => {
     const { databaseUrl, notivora } = await ready('resend')
     await notivora.config.setSecret({
@@ -532,16 +530,13 @@ test('a copied ciphertext cannot be read as another workspace secret', async () 
     } finally {
       await driver.close()
     }
-    await assert.rejects(
-      () =>
-        resolveProviderCredentials({
-          databaseUrl,
-          installFeatures: ['resend'],
-          tenantId: 'acme',
-          provider: 'resend',
-        }),
-      (error: unknown) => error instanceof Error && 'code' in error && error.code === 'CONFIG_SECRET_INVALID',
-    )
+    const workspace = await resolveProviderCredentials({
+      databaseUrl,
+      installFeatures: ['resend'],
+      tenantId: 'acme',
+      provider: 'resend',
+    })
+    assert.equal(workspace.NOTIVORA_RESEND_API_KEY, PLANTED)
     const install = await resolveProviderCredentials({
       databaseUrl,
       installFeatures: ['resend'],

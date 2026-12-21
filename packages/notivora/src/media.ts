@@ -1,6 +1,6 @@
 import { NotivoraError } from './errors.js'
 import type { FeatureId } from './features/ids.js'
-import { listTenantOverrides, withDriver } from './runtime/config-store.js'
+import { withDriver } from './runtime/config-store.js'
 import { resolveEffectiveFeatures } from './runtime/secrets.js'
 import { tableExists } from './storage/migrate.js'
 import type { FetchLike } from './channels/resend.js'
@@ -32,34 +32,12 @@ async function mediaFetchEnabled(options: {
   installFeatures: FeatureId[]
   tenantId?: string
 }): Promise<boolean> {
-  const enabled = (features: readonly FeatureId[]) =>
-    features.includes('twilio-whatsapp') && features.includes('replies')
-  if (options.tenantId) {
-    const resolved = await resolveEffectiveFeatures({
-      databaseUrl: options.databaseUrl,
-      installFeatures: options.installFeatures,
-      tenantId: options.tenantId,
-    })
-    return enabled(resolved.features)
-  }
-  const install = await resolveEffectiveFeatures({
+  void options.tenantId
+  const resolved = await resolveEffectiveFeatures({
     databaseUrl: options.databaseUrl,
     installFeatures: options.installFeatures,
   })
-  if (enabled(install.features)) return true
-  return withDriver(options.databaseUrl, async (driver) => {
-    if (!(await tableExists(driver, 'notivora_feature_config'))) return false
-    const tenants = await listTenantOverrides(driver)
-    for (const tenantId of tenants) {
-      const resolved = await resolveEffectiveFeatures({
-        databaseUrl: options.databaseUrl,
-        installFeatures: options.installFeatures,
-        tenantId,
-      })
-      if (enabled(resolved.features)) return true
-    }
-    return false
-  })
+  return resolved.features.includes('twilio-whatsapp') && resolved.features.includes('replies')
 }
 
 function isTwilioMediaUrl(value: string): boolean {
@@ -131,7 +109,7 @@ export async function fetchInboundMedia(options: {
     includeEnv: options.includeEnv,
   })
   if (!credentials) {
-    throw new NotivoraError('PROVIDER_NOT_CONFIGURED', 'Twilio WhatsApp is not configured for this workspace.')
+    throw new NotivoraError('PROVIDER_NOT_CONFIGURED', 'Twilio WhatsApp is not configured for this install.')
   }
   const fetchImpl = options.fetch ?? fetch
   const response = await fetchImpl(media.providerMediaId, {

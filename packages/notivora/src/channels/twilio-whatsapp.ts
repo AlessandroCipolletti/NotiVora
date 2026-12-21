@@ -60,7 +60,7 @@ export async function requireTwilioWhatsAppCredentials(options: {
 }): Promise<TwilioWhatsAppCredentials> {
   const credentials = await resolveTwilioWhatsAppCredentials(options)
   if (!credentials) {
-    throw new NotivoraError('PROVIDER_NOT_CONFIGURED', 'Twilio WhatsApp is not configured for this workspace.')
+    throw new NotivoraError('PROVIDER_NOT_CONFIGURED', 'Twilio WhatsApp is not configured for this install.')
   }
   return credentials
 }
