@@ -30,6 +30,39 @@ export function resendPollRetryable(status: number): boolean {
   return status === 404 || status === 429 || status >= 500
 }
 
+export function assertResendEmailPost(
+  url: string,
+  init: RequestInit | undefined,
+  event: ResendLiveEvent,
+  destination: string,
+): void {
+  if (url !== RESEND_EMAILS_URL) {
+    throw new Error('refusing a Resend request that is not the emails API')
+  }
+  if ((init?.method ?? 'GET').toUpperCase() !== 'POST') {
+    throw new Error('refusing a Resend request that is not an emails POST')
+  }
+  const contentType = new Headers(init?.headers).get('content-type') ?? ''
+  if (!contentType.toLowerCase().includes('application/json')) {
+    throw new Error('Resend send did not post application/json')
+  }
+  if (typeof init?.body !== 'string' || init.body.trim() === '') {
+    throw new Error('Resend send did not post JSON')
+  }
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(init.body) as unknown
+  } catch {
+    throw new Error('Resend send did not post JSON')
+  }
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('Resend send did not post JSON')
+  }
+  const to = typeof (parsed as { to?: unknown }).to === 'string' ? (parsed as { to: string }).to : ''
+  assertResendLiveDestination(to, event)
+  assertAllowlistedDestination(to, [destination])
+}
+
 export async function runResendFakeSend(event: ResendLiveEvent, runId = 'offline'): Promise<{ providerMessageId: string }> {
   const destination = resendLiveRecipient(event, runId)
   assertResendLiveDestination(destination, event)
@@ -75,7 +108,7 @@ export async function runResendOutbound(
         createNotivora({
           databaseUrl,
           features: 'resend',
-          fetch: allowlistedFetch(allowlist, event),
+          fetch: allowlistedFetch(event, destination),
         }),
     })
     requestIds = [live.providerMessageId]
@@ -121,10 +154,13 @@ async function sendAndAssert(options: {
   }
   const driver = await openDriver(options.databaseUrl)
   try {
-    const row = await driver.get<{ provider_message_id: string | null; status: string }>(
-      'SELECT provider_message_id, status FROM notivora_deliveries WHERE notification_id = ?',
+    const row = await driver.get<{ provider_message_id: string | null; status: string; address: string | null }>(
+      'SELECT provider_message_id, status, address FROM notivora_deliveries WHERE notification_id = ?',
       [sent.notificationId],
     )
+    if (row?.address !== options.destination) {
+      throw new Error('stored Resend destination is not on the scenario allowlist')
+    }
     if (row?.status !== 'sent' || !row.provider_message_id) {
       throw new Error('stored provider_message_id is missing')
     }
@@ -134,18 +170,13 @@ async function sendAndAssert(options: {
   }
 }
 
-function allowlistedFetch(allowlist: readonly string[], event: ResendLiveEvent) {
+function allowlistedFetch(event: ResendLiveEvent, destination: string) {
   return async (url: string, init?: RequestInit): Promise<Response> => {
     if (!url.startsWith('https://api.resend.com/')) {
       throw new Error('refusing a Resend request that is not on api.resend.com')
     }
-    if ((init?.method ?? 'GET').toUpperCase() === 'POST' && url === RESEND_EMAILS_URL) {
-      const body = init?.body ? (JSON.parse(String(init.body)) as { to?: unknown }) : {}
-      const to = typeof body.to === 'string' ? body.to : ''
-      assertResendLiveDestination(to, event)
-      assertAllowlistedDestination(to, allowlist)
-    }
-    return fetch(url, init)
+    assertResendEmailPost(url, init, event, destination)
+    return fetch(url, { ...init, redirect: 'error' })
   }
 }
 
@@ -166,6 +197,7 @@ export async function pollLastEvent(
   while (Date.now() < deadline) {
     const response = await fetchImpl(url, {
       headers: { authorization: `Bearer ${apiKey}` },
+      redirect: 'error',
     })
     if (resendPollRetryable(response.status)) {
       await sleep(retryDelayMs(response, deadline))

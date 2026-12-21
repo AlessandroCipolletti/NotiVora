@@ -10,13 +10,15 @@ import { writeReport } from '../test-providers-dist/report.js'
 import { parseFlags, runSuite } from '../test-providers-dist/run.js'
 import { assertAllowlistedDestination, assertBrevoLiveDestination, assertResendLiveDestination, assertSesLiveDestination, assertSlackLiveWebhook, assertTwilioMagicDestination, assertTwilioMagicFrom, invalidSecretReason, redact } from '../test-providers-dist/safety.js'
 import {
+  assertResendEmailPost,
   pollLastEvent,
   resendLastEventMatches,
+  resendLiveAllowlist,
   resendLiveRecipient,
   resendPollRetryable,
   runResendFakeSend,
 } from '../test-providers-dist/scenarios/resend.js'
-import { assertSesSendDestination, runSesFakeSend, sesSimulatorRecipient } from '../test-providers-dist/scenarios/ses.js'
+import { assertSesSendDestination, runSesFakeSend, sesSimulatorAllowlist, sesSimulatorRecipient } from '../test-providers-dist/scenarios/ses.js'
 import { assertTwilioSmsPost, runTwilioSmsFakeSend, twilioSmsLiveAllowlist, twilioSmsLiveRecipient } from '../test-providers-dist/scenarios/twilio-sms.js'
 import {
   FAKE_MESSAGE_ID,
@@ -102,6 +104,18 @@ test('provider live catalog keeps unlanded paths skipped and does not call a pro
         assert.equal(scenario.claimSkipReason, 'live run not recorded yet')
         assert.equal(scenario.liveRecorded, undefined)
         assert.equal(typeof scenario.run, 'function')
+        if (RESEND_OUTBOUND.has(scenario.id)) {
+          const event = scenario.id.endsWith('bounced') ? 'bounced' : scenario.id.endsWith('complained') ? 'complained' : 'delivered'
+          assert.deepEqual(scenario.allowlist, resendLiveAllowlist(event))
+          assert.equal(scenario.requires.includes('NOTIVORA_RESEND_API_KEY'), true)
+          assert.equal(scenario.requires.includes('NOTIVORA_EMAIL_FROM'), true)
+        }
+        if (SES_SIMULATOR.has(scenario.id)) {
+          const kind = scenario.id.endsWith('bounce') ? 'bounce' : 'success'
+          assert.deepEqual(scenario.allowlist, sesSimulatorAllowlist(kind))
+          assert.equal(scenario.requires.includes('NOTIVORA_SES_ACCESS_KEY_ID'), true)
+          assert.equal(scenario.requires.includes('NOTIVORA_SES_SECRET_ACCESS_KEY'), true)
+        }
         if (TWILIO_SMS.has(scenario.id)) {
           const kind = scenario.id.endsWith('invalid-to') ? 'invalid-to' : 'success'
           assert.deepEqual(scenario.allowlist, twilioSmsLiveAllowlist(kind))
@@ -571,6 +585,53 @@ test('provider live safety helpers refuse bad destinations and redact secrets', 
   assert.throws(() => assertResendLiveDestination('user@example.com', 'delivered'))
   assert.throws(() => assertResendLiveDestination('bounced+abc@resend.dev', 'delivered'))
   assertResendLiveDestination(resendLiveRecipient('delivered', 'abc123'), 'delivered')
+  const resendPost = {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ to: resendLiveRecipient('delivered', 'abc123'), subject: 'check', text: 'check' }),
+  }
+  assert.throws(() =>
+    assertResendEmailPost(
+      'https://api.resend.com/emails',
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ to: 'user@example.com', subject: 'check', text: 'check' }),
+      },
+      'delivered',
+      resendLiveRecipient('delivered', 'abc123'),
+    ),
+  )
+  assert.throws(() =>
+    assertResendEmailPost(
+      'https://example.com/emails',
+      resendPost,
+      'delivered',
+      resendLiveRecipient('delivered', 'abc123'),
+    ),
+  )
+  assert.throws(() =>
+    assertResendEmailPost(
+      'https://api.resend.com/emails',
+      { method: 'GET', headers: resendPost.headers, body: resendPost.body },
+      'delivered',
+      resendLiveRecipient('delivered', 'abc123'),
+    ),
+  )
+  assert.throws(() =>
+    assertResendEmailPost(
+      'https://api.resend.com/emails',
+      { method: 'POST', body: resendPost.body },
+      'delivered',
+      resendLiveRecipient('delivered', 'abc123'),
+    ),
+  )
+  assertResendEmailPost(
+    'https://api.resend.com/emails',
+    resendPost,
+    'delivered',
+    resendLiveRecipient('delivered', 'abc123'),
+  )
   assert.throws(() => assertAllowlistedDestination('user@example.com', ['success@simulator.amazonses.com']))
   assert.throws(() => assertSesLiveDestination('user@example.com', 'success'))
   assert.throws(() => assertSesLiveDestination('bounce@simulator.amazonses.com', 'success'))
