@@ -862,12 +862,15 @@ export async function sendNotification(options: {
       })
     }
   } else if (!stored.replay) {
-    await dispatchDue({
-      databaseUrl: options.databaseUrl,
-      transport: options.transport,
-      clock,
-      notificationId: stored.notificationId,
-    })
+    for (;;) {
+      const page = await dispatchDue({
+        databaseUrl: options.databaseUrl,
+        transport: options.transport,
+        clock,
+        notificationId: stored.notificationId,
+      })
+      if (page.claimed === 0) break
+    }
   }
 
   return withDriver(options.databaseUrl, (driver) => loadResult(driver, stored.notificationId))

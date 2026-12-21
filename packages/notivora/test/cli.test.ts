@@ -35,6 +35,12 @@ test('CLI help describes inspect as a preset and helper suggestion', () => {
   assert.equal(result.stdout.includes('Inspect the host package.json'), false)
 })
 
+test('CLI help describes dispatch as one batch of 100', () => {
+  const result = run(['--help'])
+  assert.equal(result.status, 0)
+  assert.match(result.stdout, /Claim at most 100 due deliveries and exit/)
+})
+
 test('inspect on any package.json suggests inbox and returns the generic helper list', () => {
   const cwd = mkdtempSync(path.join(tmpdir(), 'notivora-inspect-'))
   writeFileSync(path.join(cwd, 'package.json'), JSON.stringify({ dependencies: { 'host-identity': '1.0.0' } }))

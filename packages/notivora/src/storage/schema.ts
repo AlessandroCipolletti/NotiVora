@@ -48,6 +48,7 @@ export const TABLE_SQL: Record<string, string> = {
     read_at TEXT,
     sent_at TEXT,
     created_at TEXT NOT NULL,
+    claimed_at TEXT,
     UNIQUE (notification_id, subject_id, channel)
   )`,
   notivora_preferences: `CREATE TABLE IF NOT EXISTS notivora_preferences (

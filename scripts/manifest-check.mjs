@@ -42,6 +42,7 @@ const REQUIRED_ADRS = [
   'adr/0017-shared-database-driver.md',
   'adr/0018-sqlite-shared-connection.md',
   'adr/0019-standalone-host-hooks.md',
+  'adr/0020-bounded-cluster-dispatch.md',
 ]
 
 const REQUIRED_LLMS_PHRASES = [

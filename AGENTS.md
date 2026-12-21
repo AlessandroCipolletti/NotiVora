@@ -30,7 +30,7 @@ GitHub Actions: **`.github/workflows/ci.yml`** runs `pnpm run ci` on push/PR to 
 
 - `packages/notivora` is the publishable package (`notivora`). Public imports are `notivora/server`, `notivora/http`, `notivora/types`, `notivora/testing`, `notivora/manifest`, and `notivora/mcp`.
 - Env prefix is `NOTIVORA_`. Table prefix is `notivora_`.
-- Architecture choices are accepted in `adr/` (0000–0019). Change a decision with a new ADR. Do not silently edit an accepted decision.
+- Architecture choices are accepted in `adr/` (0000–0020). Change a decision with a new ADR. Do not silently edit an accepted decision.
 - Postgres and MySQL reuse one pool per database URL. A SQLite file and a named in-memory URL reuse one connection. `createNotivora().close()` releases that driver. Anonymous `sqlite::memory:` still opens and closes a connection per operation.
 - `tested` is the fake suite. `providerLive` is the real API path. `pnpm run test:providers` is the maintainer live suite. See `docs/agents/provider-live-suite.md`. WhatsApp live send, Twilio live SMS delivery, and production inboxes or phones stay skipped.
 - A personal install may omit `tenantId`. The parent project sets one environment API key per provider. Feature selection is install-wide. The host owns events, workspace on or off choices, and `send` content. See `docs/agents/deployment-modes.md`.
@@ -62,7 +62,7 @@ GitHub Actions: **`.github/workflows/ci.yml`** runs `pnpm run ci` on push/PR to 
 - Feature `actions` stores the SHA-256 of a random token and puts the raw token only in `https://<host>/notivora/actions/<token>`. The first successful consume calls `onAction` once. Sibling tokens for the same action close too. SMS says `reply 1` when `replies` is also on. `NOTIVORA_ACTION_SECRET` is required when the feature is on. Never log the token.
 - Feature `web-push` stores a subject subscription from `PUT /notivora/push-subscriptions` and sends `{ title, body }` with in-tree VAPID. A second PUT revokes the previous row. A missing subscription skips with `ADDRESS_MISSING`. List JSON omits the endpoint and keys. Never log the VAPID private key.
 - Feature `replies` opens a window when `send` includes `expectsReply`. `POST /notivora/inbox/:deliveryId/reply` stores text for that subject's sent delivery and calls `onReply`. Policy `first` closes the window before the callback. Resend inbound uses the existing webhook. Twilio SMS inbound uses `POST /notivora/webhooks/twilio`. Telegram replies use `POST /notivora/webhooks/telegram`. WhatsApp replies use `POST /notivora/webhooks/twilio`. SES inbound uses `POST /notivora/webhooks/ses`. Vonage SMS inbound uses `POST /notivora/webhooks/vonage`. Slack replies use `POST /notivora/webhooks/slack`. Discord replies use `POST /notivora/webhooks/discord`. Audio bytes are not stored.
-- `dispatch` claims due queued rows with SQL, retries on a fixed backoff, and `notivora dispatch` runs one batch.
+- `dispatch` claims at most 100 due queued rows with SQL, retries on a fixed backoff, and `notivora dispatch` runs one batch. Host cron runs the command again. Overlapping workers are safe. A stale `sending` row returns to `queued` after 15 minutes. A hung send times out after 60 seconds.
 - `docs/agents/capabilities.json` must match `packages/notivora/capabilities.json` (`pnpm manifest:check`).
 - `scripts/release-lib.ts` holds `VERSION_FILES`, `NPM_PACKAGE_NAME`, and tarball rules.
 - `scripts/check-branding.js` fails if a leftover boilerplate package name appears in tracked files.

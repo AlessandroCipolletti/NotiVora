@@ -2,6 +2,7 @@ import { NotivoraError } from '../errors.js'
 import type { FeatureId } from '../features/ids.js'
 import { resolveEffectiveFeatures, resolveProviderCredentials } from '../runtime/secrets.js'
 import type { TransportAdapter, TransportMessage, TransportResult } from '../send/types.js'
+import { SEND_TIMEOUT_MS, withSendTimeout } from '../send/timeout.js'
 
 export const SES_PEER_PACKAGE = '@aws-sdk/client-sesv2'
 
@@ -250,7 +251,10 @@ export async function postSesEmail(options: {
   }
   const client = options.client ?? (await clientFromPeer(options.credentials))
   try {
-    const result = await client.send(sesSendEmailInput(options.credentials, options.message))
+    const result = await withSendTimeout(
+      client.send(sesSendEmailInput(options.credentials, options.message)),
+      SEND_TIMEOUT_MS,
+    )
     const id = typeof result.MessageId === 'string' ? result.MessageId : undefined
     const safeId = id && leaksSecret(id, options.credentials) ? undefined : id
     return { retry: false, ...(safeId ? { providerMessageId: safeId } : {}) }

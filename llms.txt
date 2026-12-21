@@ -73,3 +73,4 @@ Decisions below are accepted. Code that contradicts them needs a new ADR. ADR 00
 - [0017 Shared database driver](adr/0017-shared-database-driver.md)
 - [0018 Shared SQLite connection](adr/0018-sqlite-shared-connection.md)
 - [0019 Standalone host hooks](adr/0019-standalone-host-hooks.md)
+- [0020 Bounded cluster dispatch](adr/0020-bounded-cluster-dispatch.md)

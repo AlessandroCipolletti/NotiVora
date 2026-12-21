@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Bound each `dispatch()` and `notivora dispatch` call to 100 due rows, add due-row indexes and `claimed_at` reclaim after 15 minutes, and time out a hung send after 60 seconds. Run `migrate()` after upgrade so existing databases get the new column and indexes.
 - Align remaining agent copy, preset pages, README, and integration hints with the host boundary so a host may keep its own tables, routes, UI, and unrelated provider SDKs.
 - Rewrite agent stop lists as a host boundary so a host may add its own tables, routes, and UI beside NotiVora delivery.
 - Replace library-specific host helpers with generic identity-mail and notice hooks, and describe NotiVora as a standalone delivery library.

@@ -1,4 +1,5 @@
 import type { FeatureId } from '../features/ids.js'
+import { fetchWithTimeout } from '../send/timeout.js'
 import type { TransportAdapter, TransportResult } from '../send/types.js'
 import { createEmailTransport } from './email.js'
 import type { BrevoCredentials } from './brevo.js'
@@ -43,10 +44,11 @@ export function createDeliveryTransport(options: {
   vapidFallback?: Partial<VapidCredentials>
   vapidIncludeEnv?: boolean
 }): TransportAdapter {
+  const fetchImpl = fetchWithTimeout(options.fetch ?? fetch)
   const email = createEmailTransport({
     databaseUrl: options.databaseUrl,
     installFeatures: options.installFeatures,
-    fetch: options.fetch,
+    fetch: fetchImpl,
     resendFallback: options.resendFallback,
     resendIncludeEnv: options.resendIncludeEnv,
     smtpConnect: options.smtpConnect,
@@ -61,14 +63,14 @@ export function createDeliveryTransport(options: {
   const twilio = createTwilioSmsTransport({
     databaseUrl: options.databaseUrl,
     installFeatures: options.installFeatures,
-    fetch: options.fetch,
+    fetch: fetchImpl,
     fallback: options.twilioFallback,
     includeEnv: options.twilioIncludeEnv,
   })
   const whatsapp = createTwilioWhatsAppTransport({
     databaseUrl: options.databaseUrl,
     installFeatures: options.installFeatures,
-    fetch: options.fetch,
+    fetch: fetchImpl,
     fallback: options.whatsappFallback,
     includeEnv: options.whatsappIncludeEnv,
     now: options.now,
@@ -76,31 +78,31 @@ export function createDeliveryTransport(options: {
   const vonage = createVonageSmsTransport({
     databaseUrl: options.databaseUrl,
     installFeatures: options.installFeatures,
-    fetch: options.fetch,
+    fetch: fetchImpl,
     fallback: options.vonageFallback,
     includeEnv: options.vonageIncludeEnv,
   })
   const telegram = createTelegramTransport({
     databaseUrl: options.databaseUrl,
     installFeatures: options.installFeatures,
-    fetch: options.fetch,
+    fetch: fetchImpl,
     fallback: options.telegramFallback,
     includeEnv: options.telegramIncludeEnv,
   })
   const slack = createSlackTransport({
     databaseUrl: options.databaseUrl,
     installFeatures: options.installFeatures,
-    fetch: options.fetch,
+    fetch: fetchImpl,
   })
   const discord = createDiscordTransport({
     databaseUrl: options.databaseUrl,
     installFeatures: options.installFeatures,
-    fetch: options.fetch,
+    fetch: fetchImpl,
   })
   const webPush = createWebPushTransport({
     databaseUrl: options.databaseUrl,
     installFeatures: options.installFeatures,
-    fetch: options.fetch,
+    fetch: fetchImpl,
     fallback: options.vapidFallback,
     includeEnv: options.vapidIncludeEnv,
   })

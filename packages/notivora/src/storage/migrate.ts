@@ -71,6 +71,61 @@ async function applyTables(driver: SqlDriver, tables: readonly string[]): Promis
   }
 }
 
+async function columnExists(driver: SqlDriver, table: string, column: string): Promise<boolean> {
+  if (driver.dialect === 'sqlite') {
+    const rows = await driver.all<{ name: string }>(`PRAGMA table_info(${table})`)
+    return rows.some((row) => row.name === column)
+  }
+  const row = await driver.get<{ name: string }>(
+    'SELECT column_name AS name FROM information_schema.columns WHERE table_name = ? AND column_name = ?',
+    [table, column],
+  )
+  return Boolean(row)
+}
+
+async function indexExists(driver: SqlDriver, table: string, name: string): Promise<boolean> {
+  if (driver.dialect === 'sqlite') {
+    const row = await driver.get<{ name: string }>(
+      "SELECT name FROM sqlite_master WHERE type = 'index' AND name = ?",
+      [name],
+    )
+    return Boolean(row)
+  }
+  if (driver.dialect === 'postgres') {
+    const row = await driver.get<{ name: string }>('SELECT indexname AS name FROM pg_indexes WHERE indexname = ?', [name])
+    return Boolean(row)
+  }
+  const row = await driver.get<{ name: string }>(
+    'SELECT index_name AS name FROM information_schema.statistics WHERE table_name = ? AND index_name = ?',
+    [table, name],
+  )
+  return Boolean(row)
+}
+
+async function applyDeliveryDispatchSchema(driver: SqlDriver): Promise<void> {
+  if (!(await tableExists(driver, 'notivora_deliveries'))) return
+  if (!(await columnExists(driver, 'notivora_deliveries', 'claimed_at'))) {
+    await driver.exec('ALTER TABLE notivora_deliveries ADD COLUMN claimed_at TEXT')
+  }
+  if (driver.dialect === 'mysql') {
+    if (!(await indexExists(driver, 'notivora_deliveries', 'notivora_deliveries_due'))) {
+      await driver.exec(
+        'CREATE INDEX notivora_deliveries_due ON notivora_deliveries (status(32), next_attempt_at(40), id(64))',
+      )
+    }
+    if (!(await indexExists(driver, 'notivora_deliveries', 'notivora_deliveries_sending'))) {
+      await driver.exec('CREATE INDEX notivora_deliveries_sending ON notivora_deliveries (status(32), claimed_at(40))')
+    }
+    return
+  }
+  await driver.exec(
+    'CREATE INDEX IF NOT EXISTS notivora_deliveries_due ON notivora_deliveries (status, next_attempt_at, id)',
+  )
+  await driver.exec(
+    'CREATE INDEX IF NOT EXISTS notivora_deliveries_sending ON notivora_deliveries (status, claimed_at)',
+  )
+}
+
 async function recordFeature(driver: SqlDriver, featureId: string): Promise<void> {
   const existing = await driver.get<{ feature_id: string }>(
     'SELECT feature_id FROM notivora_features WHERE feature_id = ?',
@@ -92,6 +147,7 @@ async function recordFeature(driver: SqlDriver, featureId: string): Promise<void
 export async function migrateResolved(databaseUrl: string, selected: readonly FeatureId[]): Promise<void> {
   await withDatabaseDriver(databaseUrl, async (driver) => {
     await applyTables(driver, tablesFor(selected))
+    await applyDeliveryDispatchSchema(driver)
     await recordFeature(driver, 'core')
     for (const id of selected) await recordFeature(driver, id)
   })
@@ -101,6 +157,7 @@ export async function migrate(options: MigrateOptions): Promise<MigrateStatus> {
   const selected = resolveFeatureSelection(options.features)
   return withDatabaseDriver(options.databaseUrl, async (driver) => {
     await applyTables(driver, tablesFor(selected))
+    await applyDeliveryDispatchSchema(driver)
     await recordFeature(driver, 'core')
     for (const id of selected) await recordFeature(driver, id)
     return migrateStatusOn(driver, selected)

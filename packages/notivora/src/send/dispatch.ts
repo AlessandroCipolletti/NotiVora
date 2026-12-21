@@ -7,9 +7,13 @@ import type { SendChannel, SendRecipient, TransportAdapter, TransportResult } fr
 import { redactSlackWebhookUrl } from '../channels/slack.js'
 import { redactDiscordWebhookUrl } from '../channels/discord.js'
 import { appendActionLinks, appendActionLinksHtml, appendSmsActionReplies, readActionLinks } from '../actions.js'
+import { SEND_TIMEOUT_MS, withSendTimeout } from './timeout.js'
 
 const MAX_ATTEMPTS = 5
 const BACKOFF_MS = [60_000, 5 * 60_000, 30 * 60_000, 2 * 60 * 60_000] as const
+export const DISPATCH_PAGE_SIZE = 100
+export const STALE_CLAIM_MS = 15 * 60_000
+export { SEND_TIMEOUT_MS }
 
 interface DueDeliveryRow {
   id: string
@@ -139,7 +143,7 @@ function classify(
 async function markSuccess(driver: SqlDriver, id: string, sentAt: string, providerMessageId?: string): Promise<void> {
   await driver.run(
     `UPDATE notivora_deliveries
-     SET status = 'sent', sent_at = ?, last_error_code = NULL, attempts = attempts + 1, provider_message_id = COALESCE(?, provider_message_id)
+     SET status = 'sent', sent_at = ?, last_error_code = NULL, attempts = attempts + 1, provider_message_id = COALESCE(?, provider_message_id), claimed_at = NULL
      WHERE id = ? AND status = 'sending'`,
     [sentAt, providerMessageId ?? null, id],
   )
@@ -150,7 +154,7 @@ async function markRetryable(driver: SqlDriver, row: DueDeliveryRow, now: string
   if (attempts >= MAX_ATTEMPTS) {
     await driver.run(
       `UPDATE notivora_deliveries
-       SET status = 'failed', attempts = ?, last_error_code = ?
+       SET status = 'failed', attempts = ?, last_error_code = ?, claimed_at = NULL
        WHERE id = ? AND status = 'sending'`,
       [attempts, errorCode, row.id],
     )
@@ -160,7 +164,7 @@ async function markRetryable(driver: SqlDriver, row: DueDeliveryRow, now: string
   const nextAttemptAt = new Date(Date.parse(now) + delay).toISOString()
   await driver.run(
     `UPDATE notivora_deliveries
-     SET status = 'queued', attempts = ?, last_error_code = ?, next_attempt_at = ?
+     SET status = 'queued', attempts = ?, last_error_code = ?, next_attempt_at = ?, claimed_at = NULL
      WHERE id = ? AND status = 'sending'`,
     [attempts, errorCode, nextAttemptAt, row.id],
   )
@@ -170,9 +174,19 @@ async function markRetryable(driver: SqlDriver, row: DueDeliveryRow, now: string
 async function markFailed(driver: SqlDriver, row: DueDeliveryRow, errorCode: string): Promise<void> {
   await driver.run(
     `UPDATE notivora_deliveries
-     SET status = 'failed', attempts = attempts + 1, last_error_code = ?
+     SET status = 'failed', attempts = attempts + 1, last_error_code = ?, claimed_at = NULL
      WHERE id = ? AND status = 'sending'`,
     [errorCode, row.id],
+  )
+}
+
+async function reclaimStaleSending(driver: SqlDriver, clock: Clock): Promise<void> {
+  const staleBefore = new Date(clock.now().getTime() - STALE_CLAIM_MS).toISOString()
+  await driver.run(
+    `UPDATE notivora_deliveries
+     SET status = 'queued', claimed_at = NULL
+     WHERE status = 'sending' AND (claimed_at IS NULL OR claimed_at <= ?)`,
+    [staleBefore],
   )
 }
 
@@ -182,12 +196,15 @@ export async function dispatchDue(options: {
   clock?: Clock
   notificationId?: string
   deliveryId?: string
+  sendTimeoutMs?: number
 }): Promise<DispatchResult> {
   const clock = options.clock ?? systemClock
+  const sendTimeoutMs = options.sendTimeoutMs ?? SEND_TIMEOUT_MS
   const result: DispatchResult = { claimed: 0, sent: 0, retried: 0, failed: 0 }
 
   return withDriver(options.databaseUrl, async (driver) => {
     const now = isoNow(clock)
+    await reclaimStaleSending(driver, clock)
     const due = options.deliveryId
       ? await driver.all<DueDeliveryRow>(
           `SELECT id, notification_id, subject_id, channel, address, status, attempts, next_attempt_at
@@ -201,24 +218,27 @@ export async function dispatchDue(options: {
           `SELECT id, notification_id, subject_id, channel, address, status, attempts, next_attempt_at
            FROM notivora_deliveries
            WHERE notification_id = ? AND status = 'queued' AND next_attempt_at <= ?
-           ORDER BY next_attempt_at, id`,
-          [options.notificationId, now],
+           ORDER BY next_attempt_at, id
+           LIMIT ?`,
+          [options.notificationId, now, DISPATCH_PAGE_SIZE],
         )
       : await driver.all<DueDeliveryRow>(
           `SELECT id, notification_id, subject_id, channel, address, status, attempts, next_attempt_at
            FROM notivora_deliveries
            WHERE status = 'queued' AND next_attempt_at <= ?
-           ORDER BY next_attempt_at, id`,
-          [now],
+           ORDER BY next_attempt_at, id
+           LIMIT ?`,
+          [now, DISPATCH_PAGE_SIZE],
         )
 
     for (const row of due) {
       if (row.channel !== 'in_app' && !options.transport) continue
+      const claimedAt = isoNow(clock)
       const claimed = await driver.run(
         `UPDATE notivora_deliveries
-         SET status = 'sending'
+         SET status = 'sending', claimed_at = ?
          WHERE id = ? AND status = 'queued' AND next_attempt_at <= ?`,
-        [row.id, now],
+        [claimedAt, row.id, claimedAt],
       )
       if (claimed.changes === 0) continue
       result.claimed += 1
@@ -252,21 +272,26 @@ export async function dispatchDue(options: {
       let outcome: { ok: true; providerMessageId?: string } | { ok: false; retry: boolean; errorCode: string }
       try {
         outcome = classify(
-          await options.transport?.send({
-            channel: current.channel as SendChannel,
-            to: recipientFrom(current, storedRecipient(payload, current.subject_id)),
-            title: copy.title,
-            body,
-            ...(html ? { html } : {}),
-            ...(copy.providerTemplateId ? { providerTemplateId: copy.providerTemplateId } : {}),
-            ...(copy.language ? { language: copy.language } : {}),
-            ...(payload.data ? { data: payload.data } : {}),
-            ...(current.channel === 'email' && storedHeaders(payload, current.subject_id)
-              ? { headers: storedHeaders(payload, current.subject_id) }
-              : {}),
-            ...(notification?.tenant_id ? { tenantId: notification.tenant_id } : {}),
-            ...(actionLinks.length > 0 ? { actionLinks } : {}),
-          }),
+          await withSendTimeout(
+            Promise.resolve(
+              options.transport?.send({
+                channel: current.channel as SendChannel,
+                to: recipientFrom(current, storedRecipient(payload, current.subject_id)),
+                title: copy.title,
+                body,
+                ...(html ? { html } : {}),
+                ...(copy.providerTemplateId ? { providerTemplateId: copy.providerTemplateId } : {}),
+                ...(copy.language ? { language: copy.language } : {}),
+                ...(payload.data ? { data: payload.data } : {}),
+                ...(current.channel === 'email' && storedHeaders(payload, current.subject_id)
+                  ? { headers: storedHeaders(payload, current.subject_id) }
+                  : {}),
+                ...(notification?.tenant_id ? { tenantId: notification.tenant_id } : {}),
+                ...(actionLinks.length > 0 ? { actionLinks } : {}),
+              }),
+            ),
+            sendTimeoutMs,
+          ),
         )
       } catch (error) {
         if (isNotivoraError(error) && error.code === 'TEMPLATE_DATA_INVALID') {
@@ -284,7 +309,7 @@ export async function dispatchDue(options: {
       }
       if (outcome.errorCode === 'NO_ADAPTER') {
         await driver.run(
-          `UPDATE notivora_deliveries SET status = 'queued' WHERE id = ? AND status = 'sending'`,
+          `UPDATE notivora_deliveries SET status = 'queued', claimed_at = NULL WHERE id = ? AND status = 'sending'`,
           [row.id],
         )
         result.claimed -= 1

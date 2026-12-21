@@ -22,7 +22,7 @@ Commands:
   manifest    Print the capability manifest
   features    List, plan, or apply a feature change
   migrate     Create tables for the selected features
-  dispatch    Send due deliveries
+  dispatch    Claim at most 100 due deliveries and exit
   mcp         Diagnostic tools only. Does not send a notification
 
 Options:

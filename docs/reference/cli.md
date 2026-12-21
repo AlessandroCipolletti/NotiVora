@@ -14,7 +14,7 @@
 | `features disable <id> --plan` | Reports live state and that disable does not drop tables. `--apply` is rejected. |
 | `migrate` | Creates core tables plus tables for the selected features. |
 | `migrate status` | Reports each feature baseline. |
-| `dispatch` | Sends one batch of due deliveries and exits. |
+| `dispatch` | Claims at most 100 due deliveries, sends that batch, and exits. Host cron runs it again for the rest. |
 | `mcp` | Diagnostic tools only. Does not send. |
 
 `--json` prints JSON. `--features` replaces `NOTIVORA_FEATURES` for that command.

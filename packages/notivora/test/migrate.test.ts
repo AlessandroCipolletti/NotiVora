@@ -140,7 +140,19 @@ test('core notification and delivery columns match the migrate plan', async () =
     'read_at',
     'sent_at',
     'created_at',
+    'claimed_at',
   ])
+  const driver = await openDriver(databaseUrl)
+  try {
+    const indexes = await driver.all<{ name: string }>(
+      "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'notivora_deliveries'",
+    )
+    const names = indexes.map((row) => row.name)
+    assert.equal(names.includes('notivora_deliveries_due'), true)
+    assert.equal(names.includes('notivora_deliveries_sending'), true)
+  } finally {
+    await driver.close()
+  }
   assert.deepEqual([...DELIVERY_STATUSES], [
     'queued',
     'sending',
@@ -279,6 +291,56 @@ test('migrate status reports the selected set', async () => {
   assert.equal(after.migrated, true)
   assert.deepEqual(after.features, ['core', 'in-app'])
   assert.deepEqual(after.pending, [])
+})
+
+test('migrate on an existing database adds claimed_at and the dispatch indexes', async () => {
+  const databaseUrl = sqliteUrl()
+  const driver = await openDriver(databaseUrl)
+  try {
+    await driver.exec(`CREATE TABLE notivora_notifications (
+      id TEXT PRIMARY KEY,
+      idempotency_key TEXT NOT NULL UNIQUE,
+      category TEXT NOT NULL,
+      template_id TEXT,
+      data_json TEXT NOT NULL,
+      actor_subject_id TEXT,
+      tenant_id TEXT,
+      created_at TEXT NOT NULL
+    )`)
+    await driver.exec(`CREATE TABLE notivora_deliveries (
+      id TEXT PRIMARY KEY,
+      notification_id TEXT NOT NULL,
+      subject_id TEXT NOT NULL,
+      channel TEXT NOT NULL,
+      address TEXT,
+      status TEXT NOT NULL,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      next_attempt_at TEXT NOT NULL,
+      provider_message_id TEXT,
+      last_error_code TEXT,
+      read_at TEXT,
+      sent_at TEXT,
+      created_at TEXT NOT NULL,
+      UNIQUE (notification_id, subject_id, channel)
+    )`)
+  } finally {
+    await driver.close()
+  }
+
+  await migrate({ databaseUrl, features: 'inbox' })
+  assert.equal((await columnsOf(databaseUrl, 'notivora_deliveries')).includes('claimed_at'), true)
+
+  const after = await openDriver(databaseUrl)
+  try {
+    const indexes = await after.all<{ name: string }>(
+      "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'notivora_deliveries'",
+    )
+    const names = indexes.map((row) => row.name)
+    assert.equal(names.includes('notivora_deliveries_due'), true)
+    assert.equal(names.includes('notivora_deliveries_sending'), true)
+  } finally {
+    await after.close()
+  }
 })
 
 test('file SQLite uses WAL', async () => {
