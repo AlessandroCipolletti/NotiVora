@@ -9,6 +9,7 @@ import { FeatureSelectionError, resolveFeatureSelection } from '../dist/features
 import { createNotivora, defineTemplates } from '../dist/server/index.js'
 import { createNotivoraWithOptions } from '../dist/server/create.js'
 import { createNotivoraForTests, createVonageFakeFetch } from '../dist/testing/index.js'
+import { signVonageRequest } from '../dist/channels/vonage-signature.js'
 import { openDriver, sqliteMemoryUrl } from '../dist/storage/driver.js'
 import { listNotivoraTables, migrate } from '../dist/storage/migrate.js'
 
@@ -222,8 +223,19 @@ test('CLI doctor JSON reports vonageConfigured and never prints the env secret',
   assert.equal(report.vonageConfigured, true)
 })
 
-test('the Vonage webhook is not mounted and returns 404', async () => {
+test('the Vonage webhook rejects a missing signature', async () => {
   const { handler } = await createNotivoraForTests({ features: [...FEATURES] })
+  const response = await handler(
+    new Request('http://notivora.local/notivora/webhooks/vonage', {
+      method: 'POST',
+      body: 'text=hi',
+    }),
+  )
+  assert.equal(response.status, 401)
+})
+
+test('inbox does not mount the Vonage webhook', async () => {
+  const { handler } = await createNotivoraForTests({ features: 'inbox' })
   const response = await handler(
     new Request('http://notivora.local/notivora/webhooks/vonage', {
       method: 'POST',
@@ -1049,4 +1061,38 @@ test('createNotivoraWithOptions posts through the injected fetch', async () => {
   assert.equal(sent.status, 'sent')
   assert.equal(fake.requests.length, 1)
   assert.equal(fake.requests[0]?.from, FROM)
+})
+
+test('a signed Vonage inbound SMS correlates to the open reply window', async () => {
+  const { notifications, handler, replies } = await createNotivoraForTests({
+    features: ['in-app', 'vonage-sms', 'replies'],
+  })
+  const sent = await notifications.send({
+    idempotencyKey: 'vonage-reply-one',
+    to: { subjectId: 'user-1', phone: '+15555550199' },
+    category: 'transactional',
+    channels: ['sms'],
+    inline: { body: 'Can you confirm?' },
+    expectsReply: true,
+  })
+  const rawBody = new URLSearchParams({
+    messageId: 'vonage_reply_1',
+    msisdn: '15555550199',
+    to: 'NotiVora',
+    text: 'Confirmed.',
+  }).toString()
+  const response = await handler(
+    new Request('http://notivora.local/notivora/webhooks/vonage', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        authorization: `Bearer ${signVonageRequest({ apiSecret: 'vonage_test_helper_secret', rawBody })}`,
+      },
+      body: rawBody,
+    }),
+  )
+  assert.equal(response.status, 200)
+  assert.equal(replies.calls.length, 1)
+  assert.equal(replies.calls[0]?.correlation, 'latest_open_window')
+  assert.equal(replies.calls[0]?.notificationId, sent.notificationId)
 })

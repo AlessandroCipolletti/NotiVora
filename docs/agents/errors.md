@@ -31,7 +31,6 @@ Every code the package throws or returns is listed here. Doctor and `config.get`
 | `INVALID_RECIPE` | `init --recipe` must be `node`, `express`, or `next`. |
 | `MCP_PEER_MISSING` | `notivora mcp` ran without the optional `@modelcontextprotocol/server` peer. |
 | `NOT_FOUND` | The row, route, or feature is not available. |
-| `NOT_IMPLEMENTED` | `features enable --apply` is not implemented. |
 | `NO_ADAPTER` | No adapter is registered for that channel. |
 | `NO_ROUTE` | No channel is available for the send. |
 | `PEER_MISSING` | An optional peer is not installed. |

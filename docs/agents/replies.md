@@ -1,6 +1,6 @@
 # Replies
 
-Feature `replies` opens a reply window when `send` includes `expectsReply`. The in-app inbox accepts text. A Resend `email.received` event, a verified SES SNS notification, a signed Twilio SMS, a signed Twilio WhatsApp message, or a Telegram message can attach to that window. The host receives `onReply` once per stored inbound row. Slack or Discord thread replies wait for later steps.
+Feature `replies` opens a reply window when `send` includes `expectsReply`. The in-app inbox accepts text. A Resend `email.received` event, a verified SES SNS notification, a signed Twilio SMS, a signed Vonage SMS, a signed Twilio WhatsApp message, a Telegram message, a signed Slack message, or a signed Discord payload can attach to that window. The host receives `onReply` once per stored inbound row.
 
 Selecting `replies` migrates `notivora_reply_windows` and `notivora_inbound_messages`. Audio bytes are not stored. `media` is the pointer `{ kind, contentType, providerMediaId, byteLength }` only.
 
@@ -78,7 +78,7 @@ A voice or audio message stores the `file_id` pointer and does not store bytes. 
 
 ## Doctor
 
-When `replies` is selected, `in-app` is not selected, and no inbound channel (`resend`, `ses`, `twilio-sms`, `telegram`, `whatsapp`) is selected, doctor adds `INBOUND_CHANNEL_MISSING` and `ok` is false. Inbox plus replies does not warn.
+When `replies` is selected, `in-app` is not selected, and no inbound channel (`resend`, `ses`, `twilio-sms`, `vonage-sms`, `telegram`, `twilio-whatsapp`, `slack`, `discord`) is selected, doctor adds `INBOUND_CHANNEL_MISSING` and `ok` is false. Inbox plus replies does not warn.
 
 When `resend` or `ses` and `replies` are on and `NOTIVORA_REPLY_DOMAIN` is empty, doctor `ok` is false. Doctor may print the domain. It does not print the webhook secret.
 

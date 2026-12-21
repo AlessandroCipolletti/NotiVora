@@ -68,7 +68,13 @@ function webhookPaths(id: FeatureId, inbound: boolean): { webhookPath: string | 
           ? 'POST /notivora/webhooks/twilio'
           : id === 'telegram'
             ? 'POST /notivora/webhooks/telegram'
-            : null
+            : id === 'vonage-sms'
+              ? 'POST /notivora/webhooks/vonage'
+              : id === 'slack'
+                ? 'POST /notivora/webhooks/slack'
+                : id === 'discord'
+                  ? 'POST /notivora/webhooks/discord'
+                  : null
   if (!install) return { webhookPath: null, tenantWebhookPath: null }
   return { webhookPath: install, tenantWebhookPath: `${install}/:tenantId` }
 }

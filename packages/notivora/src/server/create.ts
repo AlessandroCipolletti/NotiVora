@@ -39,6 +39,9 @@ import type { TwilioSmsCredentials } from '../channels/twilio-sms.js'
 import type { TwilioWhatsAppCredentials } from '../channels/twilio-whatsapp.js'
 import { fetchInboundMedia, type MediaFetchResult } from '../media.js'
 import type { VonageSmsCredentials } from '../channels/vonage-sms.js'
+import { handleVonageWebhook, isVonageWebhookEnabled, type VonageWebhookResult } from '../channels/vonage-webhook.js'
+import { handleSlackWebhook, isSlackWebhookEnabled, type SlackWebhookResult } from '../channels/slack-webhook.js'
+import { handleDiscordWebhook, isDiscordWebhookEnabled, type DiscordWebhookResult } from '../channels/discord-webhook.js'
 import type { TelegramCredentials } from '../channels/telegram.js'
 import type { VapidCredentials } from '../channels/web-push.js'
 import {
@@ -103,6 +106,10 @@ export interface CreateNotivoraInternalConfig<
   whatsappIncludeEnv?: boolean
   vonageFallback?: Partial<VonageSmsCredentials>
   vonageIncludeEnv?: boolean
+  slackSigningSecret?: string
+  slackIncludeEnv?: boolean
+  discordPublicKey?: string
+  discordIncludeEnv?: boolean
   telegramFallback?: Partial<TelegramCredentials>
   telegramIncludeEnv?: boolean
   vapidFallback?: Partial<VapidCredentials>
@@ -135,6 +142,12 @@ export interface NotivoraClient {
   handleSesWebhook(input: { rawBody: string; headers: Headers; tenantId?: string }): Promise<SesWebhookResult>
   twilioWebhookEnabled(): Promise<boolean>
   handleTwilioWebhook(input: { url: string; rawBody: string; headers: Headers; tenantId?: string }): Promise<TwilioWebhookResult>
+  vonageWebhookEnabled(): Promise<boolean>
+  handleVonageWebhook(input: { rawBody: string; headers: Headers; tenantId?: string }): Promise<VonageWebhookResult>
+  slackWebhookEnabled(): Promise<boolean>
+  handleSlackWebhook(input: { rawBody: string; headers: Headers; tenantId?: string }): Promise<SlackWebhookResult>
+  discordWebhookEnabled(): Promise<boolean>
+  handleDiscordWebhook(input: { rawBody: string; headers: Headers; tenantId?: string }): Promise<DiscordWebhookResult>
   links: LinksApi
   telegramWebhookEnabled(): Promise<boolean>
   handleTelegramWebhook(input: { rawBody: string; headers: Headers; tenantId?: string }): Promise<TelegramWebhookResult>
@@ -436,6 +449,66 @@ export function createNotivoraWithOptions<
         fallback: config.twilioFallback,
         whatsappFallback: config.whatsappFallback,
         includeEnv: config.twilioIncludeEnv ?? config.whatsappIncludeEnv,
+        onReply: config.onReply,
+        tenantId: input.tenantId,
+      })
+    },
+    async vonageWebhookEnabled() {
+      return isVonageWebhookEnabled({
+        databaseUrl: config.databaseUrl,
+        installFeatures: features,
+      })
+    },
+    async handleVonageWebhook(input) {
+      if (autoMigrate) await migrate({ databaseUrl: config.databaseUrl, features })
+      return handleVonageWebhook({
+        databaseUrl: config.databaseUrl,
+        installFeatures: features,
+        rawBody: input.rawBody,
+        headers: input.headers,
+        clock: config.clock,
+        fallback: config.vonageFallback,
+        includeEnv: config.vonageIncludeEnv,
+        onReply: config.onReply,
+        tenantId: input.tenantId,
+      })
+    },
+    async slackWebhookEnabled() {
+      return isSlackWebhookEnabled({
+        databaseUrl: config.databaseUrl,
+        installFeatures: features,
+      })
+    },
+    async handleSlackWebhook(input) {
+      if (autoMigrate) await migrate({ databaseUrl: config.databaseUrl, features })
+      return handleSlackWebhook({
+        databaseUrl: config.databaseUrl,
+        installFeatures: features,
+        rawBody: input.rawBody,
+        headers: input.headers,
+        clock: config.clock,
+        fallback: config.slackSigningSecret,
+        includeEnv: config.slackIncludeEnv,
+        onReply: config.onReply,
+        tenantId: input.tenantId,
+      })
+    },
+    async discordWebhookEnabled() {
+      return isDiscordWebhookEnabled({
+        databaseUrl: config.databaseUrl,
+        installFeatures: features,
+      })
+    },
+    async handleDiscordWebhook(input) {
+      if (autoMigrate) await migrate({ databaseUrl: config.databaseUrl, features })
+      return handleDiscordWebhook({
+        databaseUrl: config.databaseUrl,
+        installFeatures: features,
+        rawBody: input.rawBody,
+        headers: input.headers,
+        clock: config.clock,
+        fallback: config.discordPublicKey,
+        includeEnv: config.discordIncludeEnv,
         onReply: config.onReply,
         tenantId: input.tenantId,
       })

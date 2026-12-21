@@ -48,7 +48,16 @@ export interface ReplyWindowRow {
   expires_at: string
 }
 
-const INBOUND_CHANNELS: FeatureId[] = ['resend', 'ses', 'twilio-sms', 'telegram', 'twilio-whatsapp']
+const INBOUND_CHANNELS: FeatureId[] = [
+  'resend',
+  'ses',
+  'twilio-sms',
+  'vonage-sms',
+  'telegram',
+  'twilio-whatsapp',
+  'slack',
+  'discord',
+]
 
 export function inboundChannelMissing(features: readonly FeatureId[]): boolean {
   if (!features.includes('replies')) return false

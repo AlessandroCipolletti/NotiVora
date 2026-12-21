@@ -260,6 +260,19 @@ const { notifications, handler } = await createNotivoraForTests({
 Host tests use this helper. Do not mock a live Resend socket. The helper uses a fake \`fetch\`.`
 }
 
+function bridgesText(preset) {
+  if (preset === 'inbox') {
+    return 'This preset needs no sibling bridge. A host may still call `send` from its own code.'
+  }
+  if (preset === 'transactional-email') {
+    return 'A host that already uses AuthVora may assign `sendMail` with `createAuthvoraSendMail`. AuthVora works without NotiVora. See [AuthVora coexistence](../coexistence-authvora.md).'
+  }
+  if (preset === 'workspace' || preset === 'interactive') {
+    return 'A host that already uses Payvora may map an owner notice with `payvoraOwnerNotice`. A host that already uses Filevora or GenVora may map a finished job with `actorNotice`. Those libraries work without NotiVora. See [coexistence](../coexistence.md).'
+  }
+  return 'A host that already uses a sibling library may pass a notice helper from `notivora/types`. Sibling libraries work without NotiVora. See [coexistence](../coexistence.md).'
+}
+
 function stopList(preset) {
   if (preset === 'inbox') return [...STOP_LIST, 'Do not add an email provider for this preset.']
   if (preset === 'transactional-email') return [...STOP_LIST, 'Do not import `authvora` from NotiVora.']
@@ -333,6 +346,10 @@ ${sendExample(preset)}
 ## Tests
 
 ${helperExample(preset)}
+
+## Bridges
+
+${bridgesText(preset)}
 
 ## Stop list
 

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Close the remaining master-plan gaps: ship `llms.txt`, implement `features enable --apply`, and mount signed Vonage, Slack, and Discord inbound webhooks.
 - Scaffold the NotiVora repository, package exports, CLI help, and agent pages. Nothing is tested yet.
 - Accept ADRs 0000 through 0012 for package layout, presets, channels, and the agent surface.
 - Add the feature registry, presets, and selection errors. No tables yet.

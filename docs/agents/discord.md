@@ -1,6 +1,6 @@
 # Discord
 
-Feature `discord` posts to the incoming webhook an owner registered for that tenant. There is no bot token and no per-member channel list. Interaction payloads and replies are not in this step. The Discord inbound webhook is not mounted yet. This package still has no settings UI.
+Feature `discord` posts to the incoming webhook an owner registered for that tenant. There is no bot token and no per-member channel list. `POST /notivora/webhooks/discord` is mounted when `discord` is selected. `POST /notivora/webhooks/discord/:tenantId` is the workspace path. The routes do not use `authenticate`. The signature uses `NOTIVORA_DISCORD_PUBLIC_KEY`. A missing or invalid signature is 401 `INBOUND_SIGNATURE_INVALID` and writes nothing. A Discord PING returns `{ type: 1 }`. When `replies` is also selected, a signed Discord payload correlates to the single open Discord reply window for that workspace. This package still has no settings UI.
 
 An owner registers the URL with `POST /notivora/endpoints` or `notifications.endpoints.register`. Members get 403 `FORBIDDEN`. See [connections](connections.md). List JSON omits the URL. Do not log the URL.
 
@@ -39,6 +39,6 @@ Tests pass a fake `fetch` to `createNotivora`. They never open a socket. Preset 
 - Secret field names: `NOTIVORA_DISCORD_PUBLIC_KEY`
 - Enable with `NOTIVORA_FEATURES`.
 - Enable for one workspace with `config.setFeatures`.
-- Webhook path: none
-- Workspace webhook path: none
+- Webhook path: `POST /notivora/webhooks/discord`
+- Workspace webhook path: `POST /notivora/webhooks/discord/:tenantId`
 - Do not add a second client for this provider.

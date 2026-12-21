@@ -96,6 +96,9 @@ Install callback paths stay unchanged:
 - `POST /notivora/webhooks/ses`
 - `POST /notivora/webhooks/twilio`
 - `POST /notivora/webhooks/telegram`
+- `POST /notivora/webhooks/vonage`
+- `POST /notivora/webhooks/slack`
+- `POST /notivora/webhooks/discord`
 
 Workspace callback paths add the tenant id:
 
@@ -103,12 +106,15 @@ Workspace callback paths add the tenant id:
 - `POST /notivora/webhooks/ses/:tenantId`
 - `POST /notivora/webhooks/twilio/:tenantId`
 - `POST /notivora/webhooks/telegram/:tenantId`
+- `POST /notivora/webhooks/vonage/:tenantId`
+- `POST /notivora/webhooks/slack/:tenantId`
+- `POST /notivora/webhooks/discord/:tenantId`
 
 A workspace path uses only that workspace's secret. It does not fall back to the install secret or the environment. A missing workspace secret is 401 `INBOUND_SIGNATURE_INVALID` and writes nothing. The install path still reads the install secret, then the environment.
 
 A valid workspace event applies only to that workspace's deliveries and reply windows. An event whose provider message id belongs to another workspace is stored as unmatched and does not change the other workspace.
 
-`config.get({ tenantId })` returns `webhookUrls` and no secret. Those URLs use `publicBaseUrl` and `httpPrefix`. The host pastes those URLs into the provider dashboard. NotiVora does not open the provider dashboard. Slack, Discord, and Vonage have no inbound check yet, so this step does not add those paths.
+`config.get({ tenantId })` returns `webhookUrls` and no secret. Those URLs use `publicBaseUrl` and `httpPrefix`. The host pastes those URLs into the provider dashboard. NotiVora does not open the provider dashboard.
 
 ## Errors
 

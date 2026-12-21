@@ -294,6 +294,30 @@ test('manifest --json prints capabilities.json', () => {
   assert.equal(manifest.hostedControlPlane, 'unsupported')
 })
 
+test('features enable resend --apply migrates new tables and prints the env line', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'notivora-enable-apply-'))
+  const databaseUrl = `sqlite:${path.join(dir, 'enable.db')}`
+  const migrated = run(['migrate'], { NOTIVORA_DATABASE_URL: databaseUrl, NOTIVORA_FEATURES: 'inbox' })
+  assert.equal(migrated.status, 0)
+  const result = run(['features', 'enable', 'resend', '--apply', '--json'], {
+    NOTIVORA_DATABASE_URL: databaseUrl,
+    NOTIVORA_FEATURES: 'inbox',
+  })
+  assert.equal(result.status, 0)
+  const report = JSON.parse(result.stdout) as {
+    applied: boolean
+    envLine: string
+    dropsTables: boolean
+    features: string[]
+    tables: string[]
+  }
+  assert.equal(report.applied, true)
+  assert.equal(report.dropsTables, false)
+  assert.equal(report.envLine, 'NOTIVORA_FEATURES=in-app,resend')
+  assert.equal(report.features.includes('resend'), true)
+  assert.equal(report.tables.includes('notivora_suppressions'), true)
+})
+
 test('features disable --plan says tables are not dropped', () => {
   const result = run(['features', 'disable', 'in-app', '--plan', '--json'])
   assert.equal(result.status, 0)

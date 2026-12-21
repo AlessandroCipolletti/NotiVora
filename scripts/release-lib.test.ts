@@ -39,6 +39,7 @@ test('verifyPackFiles requires the NotiVora tarball layout', () => {
   const ok = [
     'LICENSE',
     'README.md',
+    'llms.txt',
     'package.json',
     'capabilities.json',
     INTEGRATION_BASENAME,

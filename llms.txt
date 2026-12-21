@@ -4,6 +4,8 @@ Self-hosted notifications. No NotiVora account and no hosted control plane.
 
 Subject id is the host user id. Tenant id is the host tenant id. Payvora `accountId` is that tenant id when the host uses that mapping. No package imports the others.
 
+AuthVora is identity. Payvora is money. Filevora is files. GenVora is generation. NotiVora is delivery. A host may use one library without the others. See [llms-full.txt](llms-full.txt).
+
 Presets inbox, transactional-email, product, workspace, and interactive are tested. `all` is not the suggested install. At most one email provider and at most one SMS provider per workspace. Zero of either is valid. Features and provider keys can come from environment variables or from an admin runtime call. The host page calls that API. NotiVora does not ship the page.
 
 ## Commands
@@ -34,6 +36,8 @@ Admin runtime config is documented at `docs/agents/runtime-config.md`.
 - [GenVora coexistence](docs/agents/coexistence-genvora.md)
 - [Runtime config](docs/agents/runtime-config.md)
 - [Errors](docs/agents/errors.md)
+- [Doctor](docs/agents/doctor.md)
+- [CLI](docs/reference/cli.md)
 
 ## Stop list
 

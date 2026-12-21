@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { generateKeyPairSync, randomUUID, sign } from 'node:crypto'
 import type { Clock } from '../clock.js'
 import { PACKAGE_VERSION } from '../version.js'
 import { createNotivoraHandler } from '../http/index.js'
@@ -17,6 +17,14 @@ import type { AudiencesConfig, ResolveRecipient, ResolveTenantRecipients } from 
 import type { ActionEvent, OnAction } from '../actions.js'
 import type { OnReply, ReplyEvent } from '../replies.js'
 import { createSmtpFakeSocket, type SmtpCapture } from './smtp-fake.js'
+
+const discordKeys = generateKeyPairSync('ed25519')
+const discordSpki = discordKeys.publicKey.export({ type: 'spki', format: 'der' })
+export const DISCORD_TEST_PUBLIC_KEY = Buffer.from(discordSpki).subarray(-32).toString('hex')
+
+export function signDiscordTestRequest(timestamp: string, rawBody: string): string {
+  return sign(null, Buffer.from(`${timestamp}${rawBody}`), discordKeys.privateKey).toString('hex')
+}
 
 export { createSmtpFakeSocket }
 export type { SmtpCapture }
@@ -573,6 +581,10 @@ export async function createNotivoraForTests(options?: {
     whatsappIncludeEnv: false,
     vonageFallback,
     vonageIncludeEnv: false,
+    slackSigningSecret: 'slack_test_helper_signing_secret',
+    slackIncludeEnv: false,
+    discordPublicKey: DISCORD_TEST_PUBLIC_KEY,
+    discordIncludeEnv: false,
     telegramFallback,
     telegramIncludeEnv: false,
     vapidFallback,

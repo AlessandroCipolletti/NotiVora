@@ -20,7 +20,8 @@
     "capabilities.json",
     "notivora.integration.json",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "llms.txt"
   ],
   "exports": {
     "./server": {
@@ -55,7 +56,7 @@
     }
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && cp ../../README.md ./README.md && cp ../../LICENSE ./LICENSE && cp ../../notivora.integration.json ./notivora.integration.json",
+    "build": "tsc -p tsconfig.json && cp ../../README.md ./README.md && cp ../../LICENSE ./LICENSE && cp ../../notivora.integration.json ./notivora.integration.json && cp ../../llms.txt ./llms.txt",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "pnpm build && node --experimental-strip-types --disable-warning=ExperimentalWarning --test --test-reporter=spec test/*.test.ts"
   },

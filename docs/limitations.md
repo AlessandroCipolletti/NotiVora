@@ -22,9 +22,7 @@ NotiVora is a library inside the host application. These are non-goals:
 - Continuing fallback after a later dispatch. The first attempt walks the list once.
 - A Web Push permission page or service worker. The host obtains the subscription.
 - Telegram file download. Reply correlation stores a `file_id` pointer. The host fetches bytes from Telegram if needed.
-- Slack buttons, thread replies, and inbound signature verification. Outbound send is in place.
-- Discord interaction payloads, replies, and inbound verification. Outbound send is in place.
-- Slack interactive payload verification. Action tokens and in-app free-text replies are in place.
-- External reply correlation beyond Resend, SES, Twilio SMS, Twilio WhatsApp, and Telegram. In-app, Resend inbound, SES inbound, Twilio SMS inbound, Twilio WhatsApp inbound, and Telegram replies are in place. Vonage SMS, Slack, and Discord replies wait for later steps.
+- Slack buttons. Action tokens and signed Slack message replies are in place.
+- Discord buttons as a first-class action type. Signed Discord payloads can store a reply.
 
 Classic inbox is in scope and is the `inbox` preset.

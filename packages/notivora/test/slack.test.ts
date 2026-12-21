@@ -7,6 +7,7 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { createNotivora } from '../dist/server/index.js'
 import { createNotivoraForTests } from '../dist/testing/index.js'
+import { signSlackRequest } from '../dist/channels/slack-signature.js'
 import { openDriver, sqliteMemoryUrl } from '../dist/storage/driver.js'
 
 const FEATURES = ['in-app', 'slack'] as const
@@ -424,7 +425,7 @@ test('a thrown fetch retries and does not store the webhook URL', async () => {
   }
 })
 
-test('the Slack webhook is not mounted and returns 404', async () => {
+test('the Slack webhook rejects a missing signature', async () => {
   const { handler } = await createNotivoraForTests({ features: [...FEATURES] })
   const response = await handler(
     new Request('http://notivora.local/notivora/webhooks/slack', {
@@ -432,7 +433,7 @@ test('the Slack webhook is not mounted and returns 404', async () => {
       body: '{}',
     }),
   )
-  assert.equal(response.status, 404)
+  assert.equal(response.status, 401)
 })
 
 test('CLI doctor JSON does not contain the webhook secret path', async () => {
@@ -559,6 +560,47 @@ test('a workspace that disables slack does not post', async () => {
     (error: unknown) => error instanceof Error && 'code' in error && error.code === 'CHANNEL_NOT_ENABLED',
   )
   assert.equal(slack.requests.length, 0)
+})
+
+test('a signed Slack message correlates to the open reply window', async () => {
+  const { handler, notifications, replies } = await createNotivoraForTests({
+    features: ['in-app', 'slack', 'replies'],
+  })
+  await registerOwner(handler)
+  const sent = await notifications.send({
+    idempotencyKey: 'slack-reply-one',
+    tenantId: 'acme',
+    to: { subjectId: 'user-1' },
+    category: 'transactional',
+    channels: ['slack'],
+    inline: { body: 'Can you confirm?' },
+    expectsReply: true,
+  })
+  const rawBody = JSON.stringify({
+    type: 'event_callback',
+    event_id: 'Ev_slack_reply_1',
+    event: { type: 'message', text: 'Confirmed.' },
+  })
+  const timestamp = String(Math.floor(Date.now() / 1000))
+  const response = await handler(
+    new Request('http://notivora.local/notivora/webhooks/slack', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-slack-request-timestamp': timestamp,
+        'x-slack-signature': signSlackRequest({
+          signingSecret: 'slack_test_helper_signing_secret',
+          timestamp,
+          rawBody,
+        }),
+      },
+      body: rawBody,
+    }),
+  )
+  assert.equal(response.status, 200)
+  assert.equal(replies.calls.length, 1)
+  assert.equal(replies.calls[0]?.correlation, 'latest_open_window')
+  assert.equal(replies.calls[0]?.notificationId, sent.notificationId)
 })
 
 test('send-only Slack still posts when the signing secret is unset', async () => {

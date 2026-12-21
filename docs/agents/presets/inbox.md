@@ -72,6 +72,10 @@ const { notifications, handler, capture } = await createNotivoraForTests({ featu
 
 Host tests use this helper. Do not mock `fetch`. The helper uses in-memory SQLite, calls `migrate()`, and needs no network and no env secrets. The handler reads `x-subject-id`.
 
+## Bridges
+
+This preset needs no sibling bridge. A host may still call `send` from its own code.
+
 ## Stop list
 
 - Do not add a host table for notifications, deliveries, inbox items, device tokens, or push subscriptions.

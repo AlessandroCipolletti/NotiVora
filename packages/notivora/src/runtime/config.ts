@@ -64,6 +64,9 @@ function webhookUrlsFor(features: readonly FeatureId[], tenantId: string, option
   if (features.includes('ses')) add('ses')
   if (features.includes('twilio-sms') || features.includes('twilio-whatsapp')) add('twilio')
   if (features.includes('telegram')) add('telegram')
+  if (features.includes('vonage-sms')) add('vonage')
+  if (features.includes('slack')) add('slack')
+  if (features.includes('discord')) add('discord')
   return urls
 }
 

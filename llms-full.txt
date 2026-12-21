@@ -1,0 +1,60 @@
+# NotiVora full index
+
+Self-hosted notifications. No NotiVora account and no hosted control plane.
+
+AuthVora is identity. Payvora is money. Filevora is files. GenVora is generation. NotiVora is delivery. A host may use one library without the others.
+
+Start at [llms.txt](llms.txt), then [skills/notivora/SKILL.md](skills/notivora/SKILL.md).
+
+## Agent pages
+
+- [Host integration](docs/agents/host-integration.md)
+- [Doctor](docs/agents/doctor.md)
+- [Runtime config](docs/agents/runtime-config.md)
+- [Limitations](docs/limitations.md)
+- [Errors](docs/agents/errors.md)
+- [CLI](docs/reference/cli.md)
+- [Error reference](docs/reference/errors.md)
+- [Coexistence](docs/agents/coexistence.md)
+- [AuthVora coexistence](docs/agents/coexistence-authvora.md)
+- [Payvora coexistence](docs/agents/coexistence-payvora.md)
+- [Filevora coexistence](docs/agents/coexistence-filevora.md)
+- [GenVora coexistence](docs/agents/coexistence-genvora.md)
+- [Templates](docs/agents/templates.md)
+- [Preferences](docs/agents/preferences.md)
+- [Routing](docs/agents/routing.md)
+- [Audiences](docs/agents/audiences.md)
+- [SMTP](docs/agents/smtp.md)
+- [Resend](docs/agents/resend.md)
+- [Brevo](docs/agents/brevo.md)
+- [SES](docs/agents/ses.md)
+- [Twilio SMS](docs/agents/twilio-sms.md)
+- [Vonage SMS](docs/agents/vonage-sms.md)
+- [WhatsApp](docs/agents/whatsapp.md)
+- [Telegram](docs/agents/telegram.md)
+- [Slack](docs/agents/slack.md)
+- [Discord](docs/agents/discord.md)
+- [Web Push](docs/agents/web-push.md)
+- [Connections](docs/agents/connections.md)
+- [Actions](docs/agents/actions.md)
+- [Replies](docs/agents/replies.md)
+
+## Presets
+
+- [Preset index](docs/agents/presets/README.md)
+- [inbox](docs/agents/presets/inbox.md)
+- [transactional-email](docs/agents/presets/transactional-email.md)
+- [product](docs/agents/presets/product.md)
+- [workspace](docs/agents/presets/workspace.md)
+- [interactive](docs/agents/presets/interactive.md)
+- [all](docs/agents/presets/all.md)
+
+## Commands
+
+- `notivora features list --json`
+- `notivora inspect --json`
+- `notivora init --preset <name> --dry-run`
+- `notivora doctor --json`
+- `notivora migrate`
+- `notivora features enable <id> --plan`
+- `notivora features enable <id> --apply`

@@ -6,7 +6,7 @@ import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { createNotivora } from '../dist/server/index.js'
-import { createNotivoraForTests } from '../dist/testing/index.js'
+import { createNotivoraForTests, signDiscordTestRequest } from '../dist/testing/index.js'
 import { openDriver, sqliteMemoryUrl } from '../dist/storage/driver.js'
 
 const FEATURES = ['in-app', 'discord'] as const
@@ -321,7 +321,7 @@ test('a send without tenantId skips Discord and does not fetch', async () => {
   assert.equal(discord.requests.length, 0)
 })
 
-test('the Discord webhook is not mounted and returns 404', async () => {
+test('the Discord webhook rejects a missing signature', async () => {
   const { handler } = await createNotivoraForTests({ features: [...FEATURES] })
   const response = await handler(
     new Request('http://notivora.local/notivora/webhooks/discord', {
@@ -329,7 +329,7 @@ test('the Discord webhook is not mounted and returns 404', async () => {
       body: '{}',
     }),
   )
-  assert.equal(response.status, 404)
+  assert.equal(response.status, 401)
 })
 
 test('CLI doctor JSON does not contain the webhook path secret', async () => {
@@ -646,6 +646,39 @@ test('send-only Discord still posts when the public key is unset', async () => {
     assert.equal(sent.status, 'sent')
     assert.equal(discord.requests.length, 1)
   })
+})
+
+test('a signed Discord payload correlates to the open reply window', async () => {
+  const { handler, notifications, replies } = await createNotivoraForTests({
+    features: ['in-app', 'discord', 'replies'],
+  })
+  await registerOwner(handler)
+  const sent = await notifications.send({
+    idempotencyKey: 'discord-reply-one',
+    tenantId: 'acme',
+    to: { subjectId: 'user-1' },
+    category: 'transactional',
+    channels: ['discord'],
+    inline: { body: 'Can you confirm?' },
+    expectsReply: true,
+  })
+  const rawBody = JSON.stringify({ id: 'discord_reply_1', type: 0, content: 'Confirmed.' })
+  const timestamp = String(Math.floor(Date.now() / 1000))
+  const response = await handler(
+    new Request('http://notivora.local/notivora/webhooks/discord', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-signature-timestamp': timestamp,
+        'x-signature-ed25519': signDiscordTestRequest(timestamp, rawBody),
+      },
+      body: rawBody,
+    }),
+  )
+  assert.equal(response.status, 200)
+  assert.equal(replies.calls.length, 1)
+  assert.equal(replies.calls[0]?.correlation, 'latest_open_window')
+  assert.equal(replies.calls[0]?.notificationId, sent.notificationId)
 })
 
 test('Discord content includes the action link', async () => {

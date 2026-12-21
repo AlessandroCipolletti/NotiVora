@@ -25,6 +25,30 @@
       ],
       "env": ["NOTIVORA_DATABASE_URL", "NOTIVORA_FEATURES"]
     },
+    "transactional-email": {
+      "features": ["in-app", "resend", "templates", "preferences"],
+      "routes": [
+        "GET /notivora/health",
+        "GET /notivora/inbox",
+        "POST /notivora/inbox/:deliveryId/read",
+        "POST /notivora/inbox/read-all",
+        "POST /notivora/webhooks/resend",
+        "GET /notivora/preferences",
+        "PUT /notivora/preferences",
+        "GET /notivora/unsubscribe/:token",
+        "POST /notivora/unsubscribe/:token"
+      ],
+      "env": [
+        "NOTIVORA_DATABASE_URL",
+        "NOTIVORA_FEATURES",
+        "NOTIVORA_RESEND_API_KEY",
+        "NOTIVORA_EMAIL_FROM",
+        "NOTIVORA_RESEND_WEBHOOK_SECRET",
+        "NOTIVORA_REPLY_DOMAIN",
+        "NOTIVORA_UNSUBSCRIBE_SECRET",
+        "NOTIVORA_UNSUBSCRIBE_BASE_URL"
+      ]
+    },
     "product": {
       "features": ["in-app", "resend", "templates", "preferences", "web-push", "routing"],
       "routes": [
@@ -135,5 +159,25 @@
     "device_tokens",
     "push_subscriptions"
   ],
-  "recipes": ["core-send", "inbox-send", "resend-send", "resend-bounce", "authvora-send-mail", "smtp-send", "brevo-template-send", "ses-send", "workspace-fanout", "payvora-owner-notice", "actor-notice", "twilio-sms-send", "vonage-sms-send", "telegram-bind", "slack-send", "discord-send", "action-link", "web-push-send", "reply-in-app", "reply-resend-fake", "reply-twilio-fake", "reply-telegram-fake", "whatsapp-session", "ses-inbound-fake", "product-send", "workspace-preset", "interactive-preset"]
+  "replaces_by_feature": {
+    "in-app": ["inbox_items"],
+    "templates": ["notification_templates"],
+    "preferences": ["unsubscribe_tokens"],
+    "resend": ["nodemailer", "resend"],
+    "smtp": ["nodemailer"],
+    "brevo": ["nodemailer"],
+    "ses": ["@aws-sdk/client-ses", "@aws-sdk/client-sesv2"],
+    "routing": ["channel_fallback"],
+    "audiences": ["member_send_loop"],
+    "twilio-sms": ["twilio"],
+    "twilio-whatsapp": ["twilio"],
+    "vonage-sms": ["vonage"],
+    "telegram": ["telegram_bot"],
+    "slack": ["slack_webhook"],
+    "discord": ["discord_webhook"],
+    "actions": ["action_tokens"],
+    "web-push": ["web-push", "device_tokens", "push_subscriptions"],
+    "replies": ["inbound_webhooks"]
+  },
+  "recipes": ["core-send", "inbox-send", "transactional-email", "resend-send", "resend-bounce", "authvora-send-mail", "preference-opt-out", "fallback-route", "smtp-send", "brevo-template-send", "ses-send", "workspace-fanout", "payvora-owner-notice", "actor-notice", "twilio-sms-send", "vonage-sms-send", "telegram-bind", "slack-send", "discord-send", "action-link", "web-push-send", "reply-in-app", "reply-resend-fake", "reply-twilio-fake", "reply-vonage-fake", "reply-telegram-fake", "whatsapp-session", "ses-inbound-fake", "product-send", "workspace-preset", "interactive-preset"]
 }

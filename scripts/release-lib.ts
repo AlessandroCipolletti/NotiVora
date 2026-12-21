@@ -345,6 +345,7 @@ const PUBLIC_ENTRIES = ['server', 'http', 'types', 'testing', 'manifest', 'mcp']
 export const REQUIRED_PACK_FILES = [
   'LICENSE',
   'README.md',
+  'llms.txt',
   'package.json',
   'capabilities.json',
   INTEGRATION_BASENAME,
@@ -355,6 +356,7 @@ export const REQUIRED_PACK_FILES = [
 const ALLOWED_TOP_LEVEL = new Set([
   'LICENSE',
   'README.md',
+  'llms.txt',
   'package.json',
   'capabilities.json',
   INTEGRATION_BASENAME,

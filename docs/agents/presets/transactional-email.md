@@ -88,6 +88,10 @@ const { notifications, handler, capture, resend } = await createNotivoraForTests
 
 Host tests use this helper. Do not mock a live Resend socket. The helper uses a fake `fetch`.
 
+## Bridges
+
+A host that already uses AuthVora may assign `sendMail` with `createAuthvoraSendMail`. AuthVora works without NotiVora. See [AuthVora coexistence](../coexistence-authvora.md).
+
 ## Stop list
 
 - Do not add a host table for notifications, deliveries, inbox items, device tokens, or push subscriptions.

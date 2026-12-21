@@ -134,6 +134,33 @@ export function createNotivoraHandler(options: NotivoraHandlerOptions): (request
         return json(result.status, result.body)
       }
 
+      if (request.method === 'POST' && path === `${prefix}/webhooks/vonage`) {
+        if (!(await notifications.vonageWebhookEnabled())) {
+          return json(404, { code: 'NOT_FOUND' })
+        }
+        const rawBody = await request.text()
+        const result = await notifications.handleVonageWebhook({ rawBody, headers: request.headers })
+        return json(result.status, result.body)
+      }
+
+      if (request.method === 'POST' && path === `${prefix}/webhooks/slack`) {
+        if (!(await notifications.slackWebhookEnabled())) {
+          return json(404, { code: 'NOT_FOUND' })
+        }
+        const rawBody = await request.text()
+        const result = await notifications.handleSlackWebhook({ rawBody, headers: request.headers })
+        return json(result.status, result.body)
+      }
+
+      if (request.method === 'POST' && path === `${prefix}/webhooks/discord`) {
+        if (!(await notifications.discordWebhookEnabled())) {
+          return json(404, { code: 'NOT_FOUND' })
+        }
+        const rawBody = await request.text()
+        const result = await notifications.handleDiscordWebhook({ rawBody, headers: request.headers })
+        return json(result.status, result.body)
+      }
+
       if (request.method === 'POST' && path === `${prefix}/webhooks/telegram`) {
         if (!(await notifications.telegramWebhookEnabled())) {
           return json(404, { code: 'NOT_FOUND' })
@@ -185,6 +212,54 @@ export function createNotivoraHandler(options: NotivoraHandlerOptions): (request
         const rawBody = await request.text()
         const result = await notifications.handleTwilioWebhook({
           url: request.url,
+          rawBody,
+          headers: request.headers,
+          tenantId,
+        })
+        return json(result.status, result.body)
+      }
+
+      const vonageTenantMatch = path.match(new RegExp(`^${prefixPattern}/webhooks/vonage/([^/]+)$`))
+      if (request.method === 'POST' && vonageTenantMatch) {
+        if (!(await notifications.vonageWebhookEnabled())) {
+          return json(404, { code: 'NOT_FOUND' })
+        }
+        const tenantId = decodePathSegment(vonageTenantMatch[1] ?? '')
+        if (!tenantId) return json(401, { code: 'INBOUND_SIGNATURE_INVALID' })
+        const rawBody = await request.text()
+        const result = await notifications.handleVonageWebhook({
+          rawBody,
+          headers: request.headers,
+          tenantId,
+        })
+        return json(result.status, result.body)
+      }
+
+      const slackTenantMatch = path.match(new RegExp(`^${prefixPattern}/webhooks/slack/([^/]+)$`))
+      if (request.method === 'POST' && slackTenantMatch) {
+        if (!(await notifications.slackWebhookEnabled())) {
+          return json(404, { code: 'NOT_FOUND' })
+        }
+        const tenantId = decodePathSegment(slackTenantMatch[1] ?? '')
+        if (!tenantId) return json(401, { code: 'INBOUND_SIGNATURE_INVALID' })
+        const rawBody = await request.text()
+        const result = await notifications.handleSlackWebhook({
+          rawBody,
+          headers: request.headers,
+          tenantId,
+        })
+        return json(result.status, result.body)
+      }
+
+      const discordTenantMatch = path.match(new RegExp(`^${prefixPattern}/webhooks/discord/([^/]+)$`))
+      if (request.method === 'POST' && discordTenantMatch) {
+        if (!(await notifications.discordWebhookEnabled())) {
+          return json(404, { code: 'NOT_FOUND' })
+        }
+        const tenantId = decodePathSegment(discordTenantMatch[1] ?? '')
+        if (!tenantId) return json(401, { code: 'INBOUND_SIGNATURE_INVALID' })
+        const rawBody = await request.text()
+        const result = await notifications.handleDiscordWebhook({
           rawBody,
           headers: request.headers,
           tenantId,

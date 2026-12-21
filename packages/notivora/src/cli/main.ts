@@ -19,7 +19,7 @@ Commands:
   init        Plan or write host files for a preset
   doctor      Check configuration
   manifest    Print the capability manifest
-  features    List or change selected features
+  features    List, plan, or apply a feature change
   migrate     Create tables for the selected features
   dispatch    Send due deliveries
   mcp         Diagnostic tools only. Does not send a notification
@@ -101,12 +101,27 @@ export async function main(argv: string[]): Promise<number> {
       return 0
     }
     if (command === 'features' && parsed.positionals[1] === 'enable') {
-      if (parsed.flags.has('--apply')) {
-        throw new NotivoraError('NOT_IMPLEMENTED', 'features enable --apply is not implemented in this step.')
-      }
       const id = parsed.positionals[2]
       if (!id) throw new Error('features enable requires a feature id.')
-      print(planEnable(currentFeatures(parsed), id), true)
+      const plan = planEnable(currentFeatures(parsed), id)
+      if (parsed.flags.has('--apply')) {
+        const databaseUrl = process.env.NOTIVORA_DATABASE_URL
+        if (!databaseUrl) {
+          throw new NotivoraError('DATABASE_URL_MISSING', 'NOTIVORA_DATABASE_URL is missing.')
+        }
+        await migrate({ databaseUrl, features: plan.features })
+        print(
+          {
+            ...plan,
+            applied: true,
+            envLine: `NOTIVORA_FEATURES=${plan.features.join(',')}`,
+            dropsTables: false,
+          },
+          true,
+        )
+        return 0
+      }
+      print(plan, true)
       return 0
     }
     if (command === 'features' && parsed.positionals[1] === 'disable') {

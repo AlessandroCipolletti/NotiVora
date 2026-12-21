@@ -147,6 +147,10 @@ const { notifications, handler } = await createNotivoraForTests({
 
 Host tests use this helper. Do not mock a live Resend socket. The helper uses a fake `fetch`.
 
+## Bridges
+
+A host that already uses Payvora may map an owner notice with `payvoraOwnerNotice`. A host that already uses Filevora or GenVora may map a finished job with `actorNotice`. Those libraries work without NotiVora. See [coexistence](../coexistence.md).
+
 ## Stop list
 
 - Do not add a host table for notifications, deliveries, inbox items, device tokens, or push subscriptions.

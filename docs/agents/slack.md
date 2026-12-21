@@ -1,6 +1,6 @@
 # Slack
 
-Feature `slack` posts to the incoming webhook an owner registered for that tenant. There is no per-user Slack OAuth and no channel picker API. Buttons and thread replies are not in this step. The Slack inbound webhook is not mounted yet. This package still has no settings UI.
+Feature `slack` posts to the incoming webhook an owner registered for that tenant. There is no per-user Slack OAuth and no channel picker API. `POST /notivora/webhooks/slack` is mounted when `slack` is selected. `POST /notivora/webhooks/slack/:tenantId` is the workspace path. The routes do not use `authenticate`. The signature uses `NOTIVORA_SLACK_SIGNING_SECRET`. A missing or invalid signature is 401 `INBOUND_SIGNATURE_INVALID` and writes nothing. When `replies` is also selected, a signed Slack message correlates to the single open Slack reply window for that workspace. Buttons are not in this package. This package still has no settings UI.
 
 An owner registers the URL with `POST /notivora/endpoints` or `notifications.endpoints.register`. Members get 403 `FORBIDDEN`. See [connections](connections.md). List JSON omits the URL. Do not log the URL.
 
@@ -37,6 +37,6 @@ Tests pass a fake `fetch` to `createNotivora`. They never open a socket. Preset 
 - Secret field names: `NOTIVORA_SLACK_SIGNING_SECRET`
 - Enable with `NOTIVORA_FEATURES`.
 - Enable for one workspace with `config.setFeatures`.
-- Webhook path: none
-- Workspace webhook path: none
+- Webhook path: `POST /notivora/webhooks/slack`
+- Workspace webhook path: `POST /notivora/webhooks/slack/:tenantId`
 - Do not add a second client for this provider.

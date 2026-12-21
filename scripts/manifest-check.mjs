@@ -45,6 +45,11 @@ const REQUIRED_LLMS_PHRASES = [
   'Tenant id is the host tenant id.',
   'Payvora `accountId` is that tenant id when the host uses that mapping.',
   'No package imports the others.',
+  'AuthVora is identity.',
+  'Payvora is money.',
+  'Filevora is files.',
+  'GenVora is generation.',
+  'NotiVora is delivery.',
   'Presets inbox, transactional-email, product, workspace, and interactive are tested',
   '`all` is not the suggested install.',
   'At most one email provider and at most one SMS provider per workspace.',
@@ -292,7 +297,8 @@ for (const phrase of [
   'vonageConfigured',
   'ADDRESS_MISSING',
   'sms/json',
-  'returns 404',
+  'INBOUND_SIGNATURE_INVALID',
+  'POST /notivora/webhooks/vonage',
   'PROVIDER_GROUP_CONFLICT',
   'Vonage WhatsApp is unsupported',
   'cannot override `From`',
@@ -335,7 +341,8 @@ for (const phrase of [
   'ADDRESS_MISSING',
   'NOTIVORA_SLACK_SIGNING_SECRET',
   'https://hooks.slack.com/...',
-  'Buttons and thread replies are not in this step',
+  'POST /notivora/webhooks/slack',
+  'INBOUND_SIGNATURE_INVALID',
   '{ text }',
 ]) {
   if (!slackPage.includes(phrase)) fail(`slack page must contain: ${phrase}`)
@@ -352,7 +359,8 @@ for (const phrase of [
   'ADDRESS_MISSING',
   'NOTIVORA_DISCORD_PUBLIC_KEY',
   'https://discord.com/api/webhooks/...',
-  'Interaction payloads and replies are not in this step',
+  'POST /notivora/webhooks/discord',
+  'INBOUND_SIGNATURE_INVALID',
   '{ content }',
   'no bot token',
 ]) {
@@ -789,8 +797,8 @@ if (!skill.includes('transactional-email') || !skill.includes('tested')) {
 if (!skill.includes('`product`') || !skill.includes('`workspace`') || !skill.includes('`interactive`')) {
   fail('the skill must name product, workspace, and interactive.')
 }
-if (!skill.includes('Other channels are not tested')) {
-  fail('the skill must say that other channels are not tested.')
+if (!skill.includes('Features marked tested in capabilities.json are tested')) {
+  fail('the skill must say that features marked tested in capabilities.json are tested.')
 }
 if (!skill.includes('## Present and not tested')) {
   fail('the skill must keep untested combinations under Present and not tested.')
@@ -920,6 +928,9 @@ for (const phrase of [
   'POST /notivora/webhooks/ses/:tenantId',
   'POST /notivora/webhooks/twilio/:tenantId',
   'POST /notivora/webhooks/telegram/:tenantId',
+  'POST /notivora/webhooks/vonage/:tenantId',
+  'POST /notivora/webhooks/slack/:tenantId',
+  'POST /notivora/webhooks/discord/:tenantId',
 ]) {
   if (!runtimeConfig.includes(phrase)) fail(`runtime-config.md must contain: ${phrase}`)
 }
@@ -993,4 +1004,24 @@ for (const relativePath of REQUIRED_ADRS) {
     fail(`${relativePath} must contain Context, Decision, and Consequences.`)
   }
   if (!llms.includes(relativePath)) fail(`llms.txt must link ${relativePath}.`)
+}
+
+if (!existsSync(path.join(root, 'llms-full.txt'))) fail('llms-full.txt is missing.')
+const llmsFull = readFileSync(path.join(root, 'llms-full.txt'), 'utf8')
+for (const relativePath of [
+  'docs/agents/doctor.md',
+  'docs/reference/cli.md',
+  'docs/reference/errors.md',
+  'docs/agents/host-integration.md',
+  'skills/notivora/SKILL.md',
+]) {
+  if (!existsSync(path.join(root, relativePath))) fail(`${relativePath} is missing.`)
+  if (!llmsFull.includes(relativePath)) fail(`llms-full.txt must link ${relativePath}.`)
+}
+for (const preset of TESTED_PRESETS) {
+  const page = readFileSync(path.join(root, 'docs/agents/presets', `${preset}.md`), 'utf8')
+  if (!page.includes('## Bridges')) fail(`${preset} preset page must contain a Bridges section.`)
+}
+if (!Array.isArray(pkgJson.files) || !pkgJson.files.includes('llms.txt')) {
+  fail('the npm package must ship llms.txt.')
 }
