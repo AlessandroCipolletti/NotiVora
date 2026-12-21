@@ -22,6 +22,8 @@
 - Tighten the Resend inbound live check so the public URL must reach this suite process, only a signed `email.received` webhook counts, and the stored trigger destination must stay on the receiving-domain allowlist.
 - Add the SES SNS signed-webhook live scenario. Keep that `providerLive` path skipped until a real run exists, and do not treat `snsVerifier: () => true` as a live claim.
 - Tighten the SES SNS live check so the bounce wait lasts 3 minutes, only a signed bounce for this send counts, and a missing SES peer skips the path.
+- Lock the live-suite catalog, `providerLive` map, and agent docs so WhatsApp, Twilio live SMS delivery, and production inboxes stay skipped with the catalog reason.
+- Tighten the closeout lock so Resend and SES pages keep outbound `providerLive` skipped, limitations lists stay split between verified and unverified, and a skipped catalog path has no live scenario.
 - Use one install-wide environment API key per provider, keep feature selection at install level, isolate workspace inbox rows, allow personal Slack and Discord destination webhooks, and verify workspace webhook paths with the same install credentials.
 - Add Slack and Discord action buttons, SMS `reply 1`, `expectsReply.ttl`, `onReply` media fetch, doctor inbound URL, and disable live state.
 - Close the remaining master-plan gaps: ship `llms.txt`, implement `features enable --apply`, and mount signed Vonage, Slack, and Discord inbound webhooks.

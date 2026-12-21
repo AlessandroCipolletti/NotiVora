@@ -8,7 +8,7 @@ AuthVora is identity. Payvora is money. Filevora is files. GenVora is generation
 
 Presets inbox, transactional-email, product, workspace, and interactive are tested. `all` is not the suggested install. At most one email provider and at most one SMS provider for the install. Zero of either is valid. The parent project sets one environment API key per provider. The host owns events and workspace on or off choices. NotiVora delivers.
 
-`tested` is the fake suite. `providerLive` is the real API path. A skipped live path is not a fake-suite failure.
+`tested` is the fake suite. `providerLive` is the real API path. A skipped live path is not a fake-suite failure. A skipped GitHub job is not a passed live call.
 
 ## Commands
 

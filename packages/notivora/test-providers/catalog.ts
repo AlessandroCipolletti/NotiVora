@@ -90,7 +90,7 @@ export const PHASE1_PATHS = [
 ] as const
 
 async function unusedRun(): Promise<ScenarioRunResult> {
-  throw new Error('live scenario run is not available in this step')
+  throw new Error('this path has no live scenario')
 }
 
 function skipped(row: Omit<Scenario, 'run' | 'skipReason'> & { skipReason: string }): Scenario {

@@ -46,7 +46,7 @@ None yet. `providerLiveSuite` is `tested`. Every `providerLive` path is skipped.
 - `vonage-sms-verified-send` until a real verified-number run exists. Verified-number send may become verified after that run. DLR and inbound stay unverified.
 - `telegram-getme-and-send` until a real known-chat run exists. Outbound to the known chat may become verified after that run. Inbound `/start` and replies stay unverified.
 - `web-push-stored-subscription` until a real stored-subscription run exists. Stored-subscription send may become verified after that run.
-- `twilio-whatsapp`
-- `twilio-sms-live-delivery`
-- `production-inbox-or-phone`
+- `twilio-whatsapp` — sandbox needs a phone join, a 3-day session, and approved templates. There is no WhatsApp live-send scenario.
+- `twilio-sms-live-delivery` — needs a real handset and a public webhook. Test credentials cannot stand in.
+- `production-inbox-or-phone` — never claimed.
 

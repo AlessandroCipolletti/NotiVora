@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import net from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -150,6 +150,9 @@ test('providerLive map is generated from the catalog and stays skipped', () => {
   assert.equal(expected['web-push-stored-subscription'], 'skipped: live run not recorded yet')
   assert.equal(expected['resend-inbound-signed'], 'skipped: live run not recorded yet')
   assert.equal(expected['ses-sns-signed'], 'skipped: live run not recorded yet')
+  assert.equal(expected['twilio-whatsapp'], 'skipped: sandbox needs a phone join, a 3-day session, and approved templates')
+  assert.equal(expected['twilio-sms-live-delivery'], 'skipped: needs a real handset and a public webhook')
+  assert.equal(expected['production-inbox-or-phone'], 'skipped: never claimed')
   assert.equal(docs.features.resend?.tested, true)
   assert.equal(docs.features.ses?.tested, true)
   assert.equal(docs.features['twilio-sms']?.tested, true)
@@ -167,7 +170,7 @@ test('providerLive map is generated from the catalog and stays skipped', () => {
   }
 })
 
-test('provider live catalog keeps unlanded paths skipped and does not call a provider', async () => {
+test('provider live catalog keeps permanent skips skipped and does not call a provider', async () => {
   const originalFetch = globalThis.fetch
   globalThis.fetch = (async () => {
     throw new Error('catalog test must not open a network socket')
@@ -249,8 +252,22 @@ test('provider live catalog keeps unlanded paths skipped and does not call a pro
       }
       assert.equal(typeof scenario.skipReason, 'string')
       assert.notEqual(scenario.skipReason?.trim(), '')
-      await assert.rejects(() => scenario.run(), /live scenario run is not available in this step/)
+      await assert.rejects(() => scenario.run(), /this path has no live scenario/)
     }
+    assert.equal(
+      scenarios.find((scenario) => scenario.id === 'twilio-whatsapp')?.skipReason,
+      'sandbox needs a phone join, a 3-day session, and approved templates',
+    )
+    assert.equal(
+      scenarios.find((scenario) => scenario.id === 'twilio-sms-live-delivery')?.skipReason,
+      'needs a real handset and a public webhook',
+    )
+    assert.equal(scenarios.find((scenario) => scenario.id === 'production-inbox-or-phone')?.skipReason, 'never claimed')
+    assert.equal(
+      scenarios.some((scenario) => scenario.id.includes('whatsapp') && !scenario.skipReason),
+      false,
+    )
+    assert.equal(existsSync(new URL('../test-providers/scenarios/whatsapp.ts', import.meta.url)), false)
   } finally {
     globalThis.fetch = originalFetch
   }

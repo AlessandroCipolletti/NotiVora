@@ -71,6 +71,7 @@ const REQUIRED_LLMS_PHRASES = [
   'Do not mark a feature tested in the host app.',
   '`tested` is the fake suite. `providerLive` is the real API path.',
   'A skipped live path is not a fake-suite failure.',
+  'A skipped GitHub job is not a passed live call.',
 ]
 
 const TESTED_ALLOWLIST = {
@@ -291,6 +292,8 @@ for (const phrase of [
   'media.fetch',
   'UNSUPPORTED_FEATURE',
   'ADDRESS_MISSING',
+  'There is no WhatsApp live-send scenario',
+  'sandbox needs a phone join, a 3-day session, and approved templates',
 ]) {
   if (!whatsappPage.includes(phrase)) fail(`whatsapp page must contain: ${phrase}`)
 }
@@ -1107,6 +1110,30 @@ for (const row of catalog.scenarios) {
     fail(`limitations.md must list unverified path ${id}.`)
   }
 }
+const limitationsVerified = limitations.split('## Still unverified')[0] ?? ''
+const limitationsUnverified = limitations.split('## Still unverified')[1] ?? ''
+if (!limitationsUnverified) {
+  fail('limitations.md must keep a Still unverified section.')
+}
+const allLiveSkipped = catalog.scenarios.every((row) => expectedLive[row.id] !== 'tested')
+if (allLiveSkipped && !limitationsVerified.includes('None yet')) {
+  fail('limitations.md must say no live provider API path is verified yet.')
+}
+for (const row of catalog.scenarios) {
+  const id = row.id
+  if (expectedLive[id] === 'tested') {
+    if (!limitationsVerified.includes(id) && !limitationsVerified.includes(`\`${id}\``)) {
+      fail(`limitations.md must list verified path ${id}.`)
+    }
+    continue
+  }
+  if (!limitationsUnverified.includes(id) && !limitationsUnverified.includes(`\`${id}\``)) {
+    fail(`limitations.md Still unverified must list ${id}.`)
+  }
+  if (limitationsVerified.includes(`\`${id}\``)) {
+    fail(`limitations.md must not list skipped path ${id} as verified.`)
+  }
+}
 if (
   capabilitiesPkg.providerLive['resend-inbound-signed'] === 'tested' &&
   !limitations.includes('Verified with a live provider API')
@@ -1121,9 +1148,19 @@ if (
 }
 if (
   capabilitiesPkg.providerLive['twilio-sms-live-delivery'] === 'tested' ||
-  capabilitiesPkg.providerLive['twilio-whatsapp'] === 'tested'
+  capabilitiesPkg.providerLive['twilio-whatsapp'] === 'tested' ||
+  capabilitiesPkg.providerLive['production-inbox-or-phone'] === 'tested'
 ) {
-  fail('Twilio live handset delivery and WhatsApp stay unclaimed.')
+  fail('Twilio live handset delivery, WhatsApp, and production inboxes stay unclaimed.')
+}
+if (!limitations.includes('sandbox needs a phone join, a 3-day session, and approved templates')) {
+  fail('limitations.md must keep the WhatsApp sandbox skip reason.')
+}
+if (!limitations.includes('needs a real handset and a public webhook')) {
+  fail('limitations.md must keep the Twilio live SMS delivery skip reason.')
+}
+if (!limitations.includes('never claimed')) {
+  fail('limitations.md must keep production inboxes unclaimed.')
 }
 const liveSuitePage = readFileSync(path.join(root, 'docs/agents/provider-live-suite.md'), 'utf8')
 if (!liveSuitePage.includes('providerLive') || !liveSuitePage.includes('tested')) {
@@ -1180,6 +1217,15 @@ if (!liveSuitePage.includes('fcm.googleapis.com') || !liveSuitePage.includes('an
 if (!liveSuitePage.includes('providerLiveSuite') || !liveSuitePage.includes('That suite claim is not a live call')) {
   fail('the live-suite page must say providerLiveSuite tested is not a live call.')
 }
+if (!liveSuitePage.includes('Phase 2 paths:')) {
+  fail('the live-suite page must list phase 2 paths separately from phase 1.')
+}
+if (!liveSuitePage.includes('There is no WhatsApp live-send scenario')) {
+  fail('the live-suite page must say there is no WhatsApp live-send scenario.')
+}
+if (!liveSuitePage.includes('Test credentials cannot stand in')) {
+  fail('the live-suite page must say Twilio test credentials cannot stand in for live handset delivery.')
+}
 if (!liveSuitePage.includes('Slack inbound stays unclaimed')) {
   fail('the live-suite page must leave Slack inbound unclaimed.')
 }
@@ -1188,6 +1234,9 @@ if (!llmsFull.includes('docs/agents/provider-live-suite.md')) {
 }
 if (!llmsFull.includes('`tested` is the fake suite')) {
   fail('llms-full.txt must say that tested is the fake suite.')
+}
+if (!llmsFull.includes('A skipped GitHub job is not a passed live call')) {
+  fail('llms-full.txt must say that a skipped GitHub job is not a passed live call.')
 }
 const providerPages = [
   'docs/agents/resend.md',
@@ -1217,8 +1266,11 @@ for (const relativePath of providerPages) {
     if (!page.includes('email.received') || !page.includes('locally signed fixture')) {
       fail('resend page must say the inbound live path verifies a real signed webhook.')
     }
-    if (capabilitiesPkg.providerLive['resend-send-delivered'] !== 'tested' && !page.includes('`skipped`')) {
-      fail('resend page must say providerLive stays skipped until a real run exists.')
+    if (
+      capabilitiesPkg.providerLive['resend-send-delivered'] !== 'tested' &&
+      !page.includes('Outbound `providerLive` stays `skipped`')
+    ) {
+      fail('resend page must say outbound providerLive stays skipped until a real run exists.')
     }
     if (capabilitiesPkg.providerLive['resend-inbound-signed'] !== 'tested' && !page.includes('Inbound `providerLive` stays `skipped`')) {
       fail('resend page must say inbound providerLive stays skipped until a real signed webhook run exists.')
@@ -1233,6 +1285,12 @@ for (const relativePath of providerPages) {
     }
     if (!page.includes('WhatsApp') || !page.includes('real SMS')) {
       fail('twilio-sms page must leave a real SMS and WhatsApp unclaimed.')
+    }
+    if (!page.includes('twilio-sms-live-delivery') || !page.includes('needs a real handset and a public webhook')) {
+      fail('twilio-sms page must keep live handset delivery skipped with the catalog reason.')
+    }
+    if (!page.includes('Test credentials cannot stand in')) {
+      fail('twilio-sms page must say test credentials cannot stand in for live handset delivery.')
     }
     if (capabilitiesPkg.providerLive['twilio-sms-test-credentials-success'] !== 'tested' && !page.includes('`skipped`')) {
       fail('twilio-sms page must say providerLive stays skipped until a real run exists.')
@@ -1359,8 +1417,11 @@ for (const relativePath of providerPages) {
     if (!page.includes('3 minutes')) {
       fail('ses page must say the SNS bounce wait can last 3 minutes.')
     }
-    if (capabilitiesPkg.providerLive['ses-simulator-success'] !== 'tested' && !page.includes('`skipped`')) {
-      fail('ses page must say providerLive stays skipped until a real run exists.')
+    if (
+      capabilitiesPkg.providerLive['ses-simulator-success'] !== 'tested' &&
+      !page.includes('Simulator `providerLive` stays `skipped`')
+    ) {
+      fail('ses page must say simulator providerLive stays skipped until a real run exists.')
     }
     if (capabilitiesPkg.providerLive['ses-sns-signed'] !== 'tested' && !page.includes('SNS `providerLive` stays `skipped`')) {
       fail('ses page must say SNS providerLive stays skipped until a real signed bounce run exists.')
@@ -1415,6 +1476,31 @@ if (!workflow.includes('web-push-stored-subscription')) fail('provider-live.yml 
 if (!workflow.includes('android\\.googleapis\\.com')) fail('provider-live.yml must refuse an Android Web Push endpoint in the job summary.')
 if (!workflow.includes('resend-inbound-signed')) fail('provider-live.yml must pin resend-inbound-signed.')
 if (!workflow.includes('ses-sns-signed')) fail('provider-live.yml must pin ses-sns-signed.')
-if (workflow.includes('twilio-sms-live-delivery')) {
+if (
+  workflow.includes('twilio-sms-live-delivery') ||
+  workflow.includes('twilio-whatsapp') ||
+  workflow.includes('production-inbox-or-phone')
+) {
   fail('provider-live.yml must not run never-claimed paths.')
+}
+const readme = readFileSync(path.join(root, 'README.md'), 'utf8')
+if (!readme.includes('A skipped job is not a live claim') || !readme.includes('providerLive')) {
+  fail('README.md must say a skipped job is not a live claim and tell the reader to read providerLive.')
+}
+if (/every provider was live-tested/i.test(readme) || /every provider was live-tested/i.test(skill) || /every provider was live-tested/i.test(llms)) {
+  fail('shared agent docs must not say every provider was live-tested.')
+}
+const hostIntegration = readFileSync(path.join(root, 'docs/agents/host-integration.md'), 'utf8')
+if (!hostIntegration.includes('createNotivoraForTests') || !hostIntegration.includes('not a host test requirement')) {
+  fail('host-integration.md must keep host tests on createNotivoraForTests and leave the live suite to the maintainer.')
+}
+if (!hostIntegration.includes('providerLive')) {
+  fail('host-integration.md must tell the host to read providerLive before claiming a live path.')
+}
+const agentsPage = readFileSync(path.join(root, 'AGENTS.md'), 'utf8')
+if (!agentsPage.includes('providerLive') || !agentsPage.includes('WhatsApp live send')) {
+  fail('AGENTS.md must distinguish providerLive and keep WhatsApp live send skipped.')
+}
+if (existsSync(path.join(root, 'packages/notivora/test-providers/scenarios/whatsapp.ts'))) {
+  fail('there must be no WhatsApp live-send scenario.')
 }

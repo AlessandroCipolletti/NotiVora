@@ -35,6 +35,9 @@ Phase 1 paths:
 - `brevo-sandbox-template-send` — scenario exists. It sends a template id and params on the Brevo fake and on live Brevo with `X-Sib-Sandbox: drop` on the request and in the JSON `headers` object to `notivora-live+<run>@example.com`. Success stores the returned `messageId`. The production adapter does not send that header. `providerLive` stays `skipped: live run not recorded yet` until a real run exists. After that run, set `liveRecorded: true` on that catalog row and move the path to the verified limitations list. Delivery and inbound stay unclaimed.
 - `slack-incoming-webhook-send` — scenario exists. It registers a dedicated test webhook on `https://hooks.slack.com/services/`, sends `{ text }` with no `tenantId` on the Slack fake and on live Slack, and asserts HTTP 200 `ok`. Incoming webhooks do not return a message timestamp. List JSON, doctor JSON, and reports omit the webhook URL. `providerLive` stays `skipped: live run not recorded yet` until a real run exists. After that run, set `liveRecorded: true` on that catalog row and move the path to the verified limitations list. Slack inbound stays unclaimed.
 - `discord-webhook-send` — scenario exists. It registers a dedicated test webhook on an `https` Discord webhook host, posts `{ content }` with `wait=true` and no `tenantId` on the Discord fake and on live Discord, and asserts HTTP 200 plus a stored message id. List JSON, doctor JSON, and reports omit the webhook URL. `providerLive` stays `skipped: live run not recorded yet` until a real run exists. After that run, set `liveRecorded: true` on that catalog row and move the path to the verified limitations list. Discord inbound stays unclaimed.
+
+Phase 2 paths:
+
 - `smtp-capture-send` — scenario exists. It sends on the SMTP fake and on a capture SMTP server with default sockets, proves STARTTLS or the `smtps` URL scheme, AUTH, and accept, and asserts delivery `sent`. A capture server on `smtp://` must advertise STARTTLS. The suite refuses a host or recipient that is not the configured capture destination. Doctor JSON and reports omit the SMTP URL. `providerLive` stays `skipped: live run not recorded yet` until a real run exists. After that run, set `liveRecorded: true` on that catalog row and move the path to the verified limitations list. SMTP inbound stays unclaimed because SMTP is send-only. Bounce handling stays unclaimed.
 - `vonage-sms-verified-send` — scenario exists. It posts to `https://rest.nexmo.com/sms/json` on the Vonage fake and on live Vonage to one verified E.164 number, and asserts delivery `sent` plus a stored provider message id. The suite refuses any other `To`. Doctor JSON and reports omit the API secret. `providerLive` stays `skipped: live run not recorded yet` until a real run exists. After that run, set `liveRecorded: true` on that catalog row and move the path to the verified limitations list. Delivery receipts and inbound SMS stay unclaimed.
 - `telegram-getme-and-send` — scenario exists. It calls Telegram `getMe` to prove the dedicated test bot token, stores the known chat id on a subject endpoint the same way a successful `/start` would, sends through NotiVora `sendMessage` on the Telegram fake and on live Telegram, and asserts delivery `sent`. The suite refuses any other chat id. List JSON omits the full chat id. Doctor JSON and reports omit the bot token. `providerLive` stays `skipped: live run not recorded yet` until a real run exists. After that run, set `liveRecorded: true` on that catalog row and move the path to the verified limitations list. That live path covers outbound only. Inbound `/start` and replies stay unclaimed.
@@ -44,8 +47,8 @@ Phase 1 paths:
 
 Never claimed:
 
-- `twilio-whatsapp` — sandbox needs a phone join, a 3-day session, and approved templates
-- `twilio-sms-live-delivery` — needs a real handset and a public webhook
+- `twilio-whatsapp` — sandbox needs a phone join, a 3-day session, and approved templates. There is no WhatsApp live-send scenario.
+- `twilio-sms-live-delivery` — needs a real handset and a public webhook. Test credentials cannot stand in.
 - `production-inbox-or-phone` — never claimed
 
 ## Env keys

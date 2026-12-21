@@ -8,7 +8,7 @@ Start at [llms.txt](llms.txt), then [skills/notivora/SKILL.md](skills/notivora/S
 
 The parent project sets one environment API key per provider. Feature selection is install-wide. The host owns events and each workspace's on or off choice, then calls `send`. A personal install may omit `tenantId`. A workspace inbox callback sees only that tenant.
 
-`tested` is the fake suite. `providerLive` is the real API path. Read both in `docs/agents/capabilities.json`. A skipped live path is not a fake-suite failure.
+`tested` is the fake suite. `providerLive` is the real API path. Read both in `docs/agents/capabilities.json`. A skipped live path is not a fake-suite failure. A skipped GitHub job is not a passed live call.
 
 ## Agent pages
 
