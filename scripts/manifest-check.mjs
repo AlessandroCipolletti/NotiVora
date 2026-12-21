@@ -1114,6 +1114,12 @@ if (!liveSuitePage.includes('providerLive') || !liveSuitePage.includes('tested')
 if (!liveSuitePage.includes('brevo-sandbox-template-send') || !liveSuitePage.includes('JSON `headers`')) {
   fail('the live-suite page must say the Brevo sandbox drop is posted in the JSON headers object.')
 }
+if (!liveSuitePage.includes('slack-incoming-webhook-send') || !liveSuitePage.includes('HTTP 200')) {
+  fail('the live-suite page must say the Slack scenario asserts HTTP 200 ok.')
+}
+if (!liveSuitePage.includes('Slack inbound stays unclaimed')) {
+  fail('the live-suite page must leave Slack inbound unclaimed.')
+}
 if (!llmsFull.includes('docs/agents/provider-live-suite.md')) {
   fail('llms-full.txt must link docs/agents/provider-live-suite.md.')
 }
@@ -1176,6 +1182,20 @@ for (const relativePath of providerPages) {
     if (capabilitiesPkg.providerLive['brevo-sandbox-template-send'] !== 'tested' && !page.includes('`skipped`')) {
       fail('brevo page must say providerLive stays skipped until a real run exists.')
     }
+  } else if (relativePath === 'docs/agents/slack.md') {
+    if (!page.includes('never open a socket')) fail('slack page must keep the fake-suite socket sentence.')
+    if (!page.includes('https://hooks.slack.com/services/') || !page.includes('HTTP 200')) {
+      fail('slack page must say what the live suite proves.')
+    }
+    if (!page.includes('omit the webhook URL') && !page.includes('omits the webhook URL')) {
+      fail('slack page must say the webhook URL stays out of list JSON, doctor, reports, and logs.')
+    }
+    if (!page.includes('replies') || !page.includes('action buttons')) {
+      fail('slack page must leave Slack replies and action buttons unclaimed.')
+    }
+    if (capabilitiesPkg.providerLive['slack-incoming-webhook-send'] !== 'tested' && !page.includes('`skipped`')) {
+      fail('slack page must say providerLive stays skipped until a real run exists.')
+    }
   } else if (relativePath === 'docs/agents/ses.md') {
     if (!page.includes('never call AWS')) fail('ses page must keep the fake-suite AWS sentence.')
     if (!page.includes('success@simulator.amazonses.com') || !page.includes('bounce@simulator.amazonses.com')) {
@@ -1207,6 +1227,7 @@ if (!workflow.includes('--provider resend')) fail('provider-live.yml must pass -
 if (!workflow.includes('--provider ses')) fail('provider-live.yml must pass --provider ses.')
 if (!workflow.includes('--provider twilio-sms')) fail('provider-live.yml must pass --provider twilio-sms.')
 if (!workflow.includes('--provider brevo')) fail('provider-live.yml must pass --provider brevo.')
+if (!workflow.includes('--provider slack')) fail('provider-live.yml must pass --provider slack.')
 if (!workflow.includes('@aws-sdk/client-sesv2')) fail('provider-live.yml must install the optional SES peer.')
 for (const phrase of [
   'resend-send-delivered',

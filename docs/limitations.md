@@ -38,7 +38,7 @@ None yet. `providerLiveSuite` is `present`. Every `providerLive` path is skipped
 - `ses-simulator-success`, `ses-simulator-bounce` until a real SES run exists. SNS delivery to `POST /notivora/webhooks/ses` stays unverified.
 - `twilio-sms-test-credentials-success`, `twilio-sms-test-credentials-invalid-to` until a real Twilio test-credential run exists. Live handset delivery, inbound SMS, and WhatsApp stay unverified.
 - `brevo-sandbox-template-send` until a real Brevo sandbox run exists. Delivery and inbound stay unverified.
-- `slack-incoming-webhook-send`
+- `slack-incoming-webhook-send` until a real Slack test-channel run exists. Slack inbound stays unverified.
 - `discord-webhook-send`
 - `smtp-capture-send`
 - `vonage-sms-verified-send`

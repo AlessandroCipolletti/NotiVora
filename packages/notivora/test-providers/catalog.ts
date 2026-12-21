@@ -1,6 +1,7 @@
 import { brevoLiveAllowlist, runBrevoSandbox } from './scenarios/brevo.js'
 import { resendLiveAllowlist, runResendOutbound } from './scenarios/resend.js'
 import { runSesSimulator, sesSimulatorAllowlist } from './scenarios/ses.js'
+import { runSlackIncomingWebhook, slackLiveAllowlist } from './scenarios/slack.js'
 import { runTwilioSmsTestCredentials, twilioSmsLiveAllowlist } from './scenarios/twilio-sms.js'
 
 export type ScenarioTier = 'api' | 'webhook'
@@ -96,6 +97,8 @@ const TWILIO_REQUIRES = [
 const TWILIO_CLAIM = 'live run not recorded yet'
 const BREVO_REQUIRES = ['NOTIVORA_BREVO_API_KEY', 'NOTIVORA_EMAIL_FROM', 'NOTIVORA_PROVIDER_LIVE_BREVO_TEMPLATE_ID']
 const BREVO_CLAIM = 'live run not recorded yet'
+const SLACK_REQUIRES = ['NOTIVORA_PROVIDER_LIVE_SLACK_WEBHOOK_URL']
+const SLACK_CLAIM = 'live run not recorded yet'
 
 export const scenarios: Scenario[] = [
   {
@@ -178,15 +181,16 @@ export const scenarios: Scenario[] = [
     allowlist: brevoLiveAllowlist(),
     run: (env) => runBrevoSandbox(env),
   },
-  skipped({
+  {
     id: 'slack-incoming-webhook-send',
     provider: 'slack',
     features: ['slack'],
     tier: 'api',
-    requires: ['NOTIVORA_PROVIDER_LIVE_SLACK_WEBHOOK_URL'],
-    skipReason: LATER,
-    allowlist: ['https://hooks.slack.com/*'],
-  }),
+    requires: SLACK_REQUIRES,
+    claimSkipReason: SLACK_CLAIM,
+    allowlist: slackLiveAllowlist(),
+    run: (env) => runSlackIncomingWebhook(env),
+  },
   skipped({
     id: 'discord-webhook-send',
     provider: 'discord',

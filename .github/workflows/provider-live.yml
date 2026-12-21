@@ -159,7 +159,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
       - name: Run Slack live scenarios
-        run: pnpm run test:providers --scenario slack-incoming-webhook-send --report reports/slack.json
+        run: pnpm run test:providers --provider slack --scenario slack-incoming-webhook-send --report reports/slack.json
         env:
           NOTIVORA_PROVIDER_LIVE_SLACK_WEBHOOK_URL: ${{ secrets.NOTIVORA_PROVIDER_LIVE_SLACK_WEBHOOK_URL }}
       - uses: actions/upload-artifact@v4

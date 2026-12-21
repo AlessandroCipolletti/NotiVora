@@ -107,7 +107,7 @@
     "twilio-sms-test-credentials-success": "skipped: live run not recorded yet",
     "twilio-sms-test-credentials-invalid-to": "skipped: live run not recorded yet",
     "brevo-sandbox-template-send": "skipped: live run not recorded yet",
-    "slack-incoming-webhook-send": "skipped: live scenario lands in a later step",
+    "slack-incoming-webhook-send": "skipped: live run not recorded yet",
     "discord-webhook-send": "skipped: live scenario lands in a later step",
     "smtp-capture-send": "skipped: live scenario lands in a later step",
     "vonage-sms-verified-send": "skipped: live scenario lands in a later step",

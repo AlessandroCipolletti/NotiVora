@@ -103,6 +103,22 @@ export function assertBrevoLiveDestination(value: string): void {
   }
 }
 
+export function isSlackLiveWebhook(value: string): boolean {
+  if (!value.startsWith('https://hooks.slack.com/services/')) return false
+  try {
+    const parsed = new URL(value)
+    return parsed.protocol === 'https:' && parsed.hostname === 'hooks.slack.com' && parsed.pathname.startsWith('/services/')
+  } catch {
+    return false
+  }
+}
+
+export function assertSlackLiveWebhook(value: string): void {
+  if (!isSlackLiveWebhook(value)) {
+    throw new Error('refusing a Slack webhook that is not on hooks.slack.com')
+  }
+}
+
 export function assertAllowlistedDestination(
   value: string,
   allowlist: readonly string[] | ((candidate: string) => boolean),
@@ -163,7 +179,7 @@ export function invalidSecretReason(env: NodeJS.ProcessEnv, keys: readonly strin
     return 'NOTIVORA_TWILIO_SMS_FROM is present but invalid'
   }
   const slack = envValue(env, 'NOTIVORA_PROVIDER_LIVE_SLACK_WEBHOOK_URL')
-  if (check('NOTIVORA_PROVIDER_LIVE_SLACK_WEBHOOK_URL') && slack && !slack.startsWith('https://hooks.slack.com/')) {
+  if (check('NOTIVORA_PROVIDER_LIVE_SLACK_WEBHOOK_URL') && slack && !isSlackLiveWebhook(slack)) {
     return 'NOTIVORA_PROVIDER_LIVE_SLACK_WEBHOOK_URL is present but invalid'
   }
   const discord = envValue(env, 'NOTIVORA_PROVIDER_LIVE_DISCORD_WEBHOOK_URL')

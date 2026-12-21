@@ -33,8 +33,8 @@ Phase 1 paths:
 - `ses-simulator-success`, `ses-simulator-bounce` — scenarios exist. Each sends on the SES fake and on live SES to the mailbox simulator, then asserts the send was accepted. A missing `@aws-sdk/client-sesv2` peer skips SES. `providerLive` stays `skipped: live run not recorded yet` until a real run exists. After that run, set `liveRecorded: true` on those catalog rows and move the paths to the verified limitations list. SNS webhook delivery stays unclaimed.
 - `twilio-sms-test-credentials-success`, `twilio-sms-test-credentials-invalid-to` — scenarios exist. Each sends on the Twilio fake and on live Twilio test credentials to magic numbers. Success stores the Twilio `sid`. Invalid-to expects error `21211` and does not retry. `NOTIVORA_PROVIDER_LIVE_TWILIO_TEST=1` is required. `providerLive` stays `skipped: live run not recorded yet` until a real run exists. After that run, set `liveRecorded: true` on those catalog rows and move the paths to the verified limitations list. Live handset delivery, inbound SMS, and WhatsApp stay unclaimed.
 - `brevo-sandbox-template-send` — scenario exists. It sends a template id and params on the Brevo fake and on live Brevo with `X-Sib-Sandbox: drop` on the request and in the JSON `headers` object to `notivora-live+<run>@example.com`. Success stores the returned `messageId`. The production adapter does not send that header. `providerLive` stays `skipped: live run not recorded yet` until a real run exists. After that run, set `liveRecorded: true` on that catalog row and move the path to the verified limitations list. Delivery and inbound stay unclaimed.
+- `slack-incoming-webhook-send` — scenario exists. It registers a dedicated test webhook on `https://hooks.slack.com/services/`, sends `{ text }` with no `tenantId` on the Slack fake and on live Slack, and asserts HTTP 200 `ok`. Incoming webhooks do not return a message timestamp. List JSON, doctor JSON, and reports omit the webhook URL. `providerLive` stays `skipped: live run not recorded yet` until a real run exists. After that run, set `liveRecorded: true` on that catalog row and move the path to the verified limitations list. Slack inbound stays unclaimed.
 - Other phase 1 paths, skipped until a later step lands the scenario and a real run exists:
-  - `slack-incoming-webhook-send`
   - `discord-webhook-send`
 
 Phase 2 paths, skipped until those steps:
@@ -77,7 +77,7 @@ Phase 2:
 - SES: `success@simulator.amazonses.com`, `bounce@simulator.amazonses.com`
 - Twilio SMS test credentials: `From` `+15005550006`, success `To` `+15005550006`, invalid `To` `+15005550001`
 - Brevo sandbox: `notivora-live+<run>@example.com`; the suite fetch wrapper adds `X-Sib-Sandbox: drop` on the request and in the JSON `headers` object
-- Slack: `https://hooks.slack.com/`
+- Slack: `https://hooks.slack.com/services/`
 - Discord: an `https` Discord webhook host
 
 The suite refuses a destination that is not on that scenario's allowlist.
